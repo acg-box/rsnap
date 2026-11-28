@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Run 16 live drags against a built Rsnap.app on the main display. Requires an unlocked desktop."""
 import argparse
+from contextlib import contextmanager
 import os
 from pathlib import Path
+import plistlib
 from queue import Empty, Queue
 import re
 import subprocess
@@ -14,6 +16,27 @@ from lib.png_pixels import png_rgb_rows
 
 
 LIB = Path(__file__).resolve().parent / "lib"
+PREF_DOMAIN = "ink.hack.rsnap"
+
+
+def preferences():
+    result = subprocess.run(["defaults", "export", PREF_DOMAIN, "-"], capture_output=True)
+    return plistlib.loads(result.stdout) if result.returncode == 0 else {}
+
+
+@contextmanager
+def temporary_host_settings(overrides):
+    previous = preferences()
+    try:
+        yield [part for key, value in overrides.items() for part in ("-" + key, str(value))]
+    finally:
+        current = preferences()
+        for key in overrides:
+            if key in previous:
+                current[key] = previous[key]
+            else:
+                current.pop(key, None)
+        subprocess.run(["defaults", "import", PREF_DOMAIN, "-"], input=plistlib.dumps(current), check=True)
 
 
 def system_events(command):
@@ -66,7 +89,7 @@ def verify_image(path, name, scale):
                 raise ValueError(f"{name}: wrong {side} border at {sx},{sy}: {list(rgb)}")
 
 
-def smoke(app, tmp, processes):
+def smoke(app, tmp, processes, settings):
     mouse = tmp / "mouse"
     background = tmp / "background"
     for source, binary in (("live-hud-mouse-path.swift", mouse), ("visual-background-window.swift", background)):
@@ -75,8 +98,7 @@ def smoke(app, tmp, processes):
     processes.append(fixture)
     width, height, scale = map(float, fixture.stdout.readline().split())
     host = subprocess.Popen(
-        [app / "Contents/MacOS/RsnapNativeHost", "-outputDirectory", tmp,
-         "-captureHotkey", "Control-Option-Shift-X", "-outputFilenamePrefix", "edge", "-outputNaming", "sequence"],
+        [app / "Contents/MacOS/RsnapNativeHost", *settings],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     processes.append(host)
@@ -127,12 +149,15 @@ def main():
     args = parser.parse_args()
     processes = []
     with tempfile.TemporaryDirectory(prefix="rsnap-edges-") as tmp:
-        try:
-            smoke(args.app.resolve(), Path(tmp), processes)
-        finally:
-            for process in reversed(processes):
-                process.terminate()
-                process.wait()
+        overrides = dict(outputDirectory=tmp, captureHotkey="Control-Option-Shift-X",
+                         outputFilenamePrefix="edge", outputNaming="sequence")
+        with temporary_host_settings(overrides) as settings:
+            try:
+                smoke(args.app.resolve(), Path(tmp), processes, settings)
+            finally:
+                for process in reversed(processes):
+                    process.terminate()
+                    process.wait()
 
 
 if __name__ == "__main__":
