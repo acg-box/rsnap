@@ -116,8 +116,8 @@ impl ScrollSession {
 					) && (self
 						.should_prefer_preview_only_local_recovery_over_observed_sample(
 							primary, local,
-						) || local.matched.mean_abs_diff_x100
-						<= primary.matched.mean_abs_diff_x100));
+						)
+						|| local.matched.mean_abs_diff_x100 <= primary.matched.mean_abs_diff_x100));
 
 				if prefer_local {
 					DownwardRegistrationWithSource::Matched(local)
@@ -161,10 +161,12 @@ impl ScrollSession {
 					.matched
 					.motion_rows
 					.saturating_add(UNDERCONSUMED_OBSERVED_BURST_RECOVERY_GAP_ROWS)
-					>= last_hint && primary.matched.motion_rows <= last_hint
-			}) && self
-			.transient_pending_growth_cap_rows()
-			.is_some_and(|cap| primary.matched.motion_rows <= cap)
+					>= last_hint
+					&& primary.matched.motion_rows <= last_hint
+			})
+			&& self
+				.transient_pending_growth_cap_rows()
+				.is_some_and(|cap| primary.matched.motion_rows <= cap)
 	}
 
 	pub(super) fn should_prefer_preview_only_local_recovery_after_extreme_tail_block(
@@ -205,15 +207,18 @@ impl ScrollSession {
 						|| (local.matched.motion_rows
 							<= TINY_PREVIEW_ONLY_LOCAL_BURST_RECOVERY_MAX_MOTION_ROWS
 							&& self.consecutive_transient_burst_missing_downward_candidate_frames
-								>= 2)) && local.matched.motion_rows
-					<= last_hint.saturating_add(PREVIEW_ONLY_LOCAL_NEAR_CONTINUITY_ROWS)
+								>= 2))
+					&& local.matched.motion_rows
+						<= last_hint.saturating_add(PREVIEW_ONLY_LOCAL_NEAR_CONTINUITY_ROWS)
 					&& primary.matched.motion_rows
 						> local
 							.matched
 							.motion_rows
 							.saturating_add(DOWNWARD_VIEWPORT_AUTHORITY_GAP_ROWS)
-			}) || self
-			.preview_only_local_slowdown_tail_followup_can_prefer_observed_override(primary, local)
+			})
+			|| self.preview_only_local_slowdown_tail_followup_can_prefer_observed_override(
+				primary, local,
+			)
 	}
 
 	pub(super) fn preview_only_local_slowdown_tail_followup_can_prefer_observed_override(
@@ -240,13 +245,14 @@ impl ScrollSession {
 							.matched
 							.motion_rows
 							.saturating_add(DOWNWARD_VIEWPORT_AUTHORITY_GAP_ROWS)
-			}) && self.growth_history.last().is_some_and(|commit| {
-			commit.decision_source
-				== DownwardViewportCandidateSource::PreviewOnlyLocalSample.decision_source()
-				&& self
-					.last_motion_rows_hint
-					.is_some_and(|last_hint| commit.growth_rows <= last_hint)
-		})
+			})
+			&& self.growth_history.last().is_some_and(|commit| {
+				commit.decision_source
+					== DownwardViewportCandidateSource::PreviewOnlyLocalSample.decision_source()
+					&& self
+						.last_motion_rows_hint
+						.is_some_and(|last_hint| commit.growth_rows <= last_hint)
+			})
 	}
 
 	pub(super) fn record_registration_diagnostics(

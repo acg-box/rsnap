@@ -7,17 +7,18 @@ CANONICAL_FEED_URL="https://github.com/${CANONICAL_REPOSITORY}/releases/latest/d
 ARCHIVE_NAME="rsnap-aarch64-apple-darwin.zip"
 APPCAST_NAME="appcast.xml"
 CHECKSUM_NAME="${ARCHIVE_NAME}.sha256"
-EXPECTED_APPLE_IDENTITY_SUFFIX="RD3D4LH465"
-EXPECTED_SPARKLE_VERSION="2.9.5"
+EXPECTED_SPARKLE_VERSION="2.10.1"
 PUBLIC_KEY_FILE="$ROOT_DIR/scripts/release/sparkle-public-ed-key.txt"
 
 required_values=(
 	RSNAP_RELEASE_VERSION
 	RSNAP_RELEASE_TAG
 	RSNAP_SPARKLE_VERSION
-	APPLE_CERTIFICATE_P12_BASE64
-	APPLE_CERTIFICATE_PASSWORD
-	APPLE_SIGNING_IDENTITY
+	ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64
+	ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD
+	ACG_MACOS_NOTARY_API_KEY_ID
+	ACG_MACOS_NOTARY_API_ISSUER_ID
+	ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8
 	RSNAP_SPARKLE_PRIVATE_ED_KEY
 )
 for required_value in "${required_values[@]}"; do
@@ -42,23 +43,22 @@ if [[ "$RSNAP_SPARKLE_VERSION" != "$EXPECTED_SPARKLE_VERSION" ]]; then
 	echo "error: release Sparkle version must be $EXPECTED_SPARKLE_VERSION" >&2
 	exit 1
 fi
-if [[ ! "$APPLE_SIGNING_IDENTITY" =~ ^Apple\ Development:\ .+\ \(${EXPECTED_APPLE_IDENTITY_SUFFIX}\)$ ]]; then
-	echo "error: signing identity must end with $EXPECTED_APPLE_IDENTITY_SUFFIX" >&2
-	exit 1
-fi
-
 # Keep secrets in non-exported shell variables. Build tools receive only public release metadata.
-certificate_p12_base64="$APPLE_CERTIFICATE_P12_BASE64"
-certificate_password="$APPLE_CERTIFICATE_PASSWORD"
-signing_identity="$APPLE_SIGNING_IDENTITY"
+certificate_p12_base64="$ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64"
+certificate_password="$ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD"
+notary_key_id="$ACG_MACOS_NOTARY_API_KEY_ID"
+notary_issuer="$ACG_MACOS_NOTARY_API_ISSUER_ID"
+notary_key="$ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8"
 sparkle_private_key="$RSNAP_SPARKLE_PRIVATE_ED_KEY"
 release_version="$RSNAP_RELEASE_VERSION"
 release_tag="$RSNAP_RELEASE_TAG"
 sparkle_version="$RSNAP_SPARKLE_VERSION"
 unset \
-	APPLE_CERTIFICATE_P12_BASE64 \
-	APPLE_CERTIFICATE_PASSWORD \
-	APPLE_SIGNING_IDENTITY \
+	ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64 \
+	ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD \
+	ACG_MACOS_NOTARY_API_KEY_ID \
+	ACG_MACOS_NOTARY_API_ISSUER_ID \
+	ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8 \
 	RSNAP_SPARKLE_PRIVATE_ED_KEY
 
 uname_bin="${RSNAP_UNAME_BIN:-/usr/bin/uname}"
@@ -82,7 +82,8 @@ plutil_bin="${RSNAP_PLUTIL_BIN:-/usr/bin/plutil}"
 shasum_bin="${RSNAP_SHASUM_BIN:-/usr/bin/shasum}"
 base64_bin="${RSNAP_BASE64_BIN:-/usr/bin/base64}"
 openssl_bin="${RSNAP_OPENSSL_BIN:-$(command -v openssl || true)}"
-build_script="${RSNAP_BUILD_AND_RUN_BIN:-$ROOT_DIR/scripts/build_and_run.sh}"
+xcrun_bin="${RSNAP_XCRUN_BIN:-/usr/bin/xcrun}"
+spctl_bin="${RSNAP_SPCTL_BIN:-/usr/sbin/spctl}"
 sign_script="${RSNAP_SIGN_APP_BIN:-$ROOT_DIR/scripts/release/sign-macos-app.sh}"
 key_verifier="${RSNAP_VERIFY_SPARKLE_KEY_BIN:-$ROOT_DIR/scripts/release/verify-sparkle-key.swift}"
 appcast_script="${RSNAP_APPCAST_BIN:-$ROOT_DIR/scripts/release/sparkle-appcast.py}"
@@ -96,7 +97,8 @@ for executable in \
 	"$shasum_bin" \
 	"$base64_bin" \
 	"$openssl_bin" \
-	"$build_script" \
+	"$xcrun_bin" \
+	"$spctl_bin" \
 	"$sign_script" \
 	"$key_verifier" \
 	"$appcast_script" \
@@ -117,23 +119,42 @@ for output_name in "$ARCHIVE_NAME" "$APPCAST_NAME" "$CHECKSUM_NAME"; do
 		exit 1
 	fi
 done
+stage_dir="${RSNAP_NATIVE_HOST_STAGE_DIR:?missing credential-free build directory}"
 umask 077
 work_root="$(mktemp -d "$RUNNER_TEMP/rsnap-release.XXXXXX")"
-stage_dir="$work_root/stage"
-certificate_path="$work_root/apple-development.p12"
+certificate_path="$work_root/developer-id.p12"
 keychain_path="$work_root/release.keychain-db"
 archive_path="$work_root/$ARCHIVE_NAME"
 appcast_path="$work_root/$APPCAST_NAME"
 checksum_path="$work_root/$CHECKSUM_NAME"
 keychain_created=0
+original_list=""
+original_default=""
 package_complete=0
 archive_landed=0
 appcast_landed=0
 checksum_landed=0
 
+keychain_paths() {
+	"$security_bin" "$1" -d user | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//'
+}
+
 cleanup() {
+	rm -f "$certificate_path" "$work_root/notary.p8"
 	if [[ "$keychain_created" == "1" ]]; then
-		"$security_bin" delete-keychain "$keychain_path" >/dev/null 2>&1 || true
+		local restored=()
+		local path
+		while IFS= read -r path; do
+			restored+=("$path")
+		done <<<"$original_list"
+		if ! "$security_bin" list-keychains -d user -s "${restored[@]}" ||
+			! "$security_bin" default-keychain -d user -s "$original_default" ||
+			[[ "$(keychain_paths list-keychains)" != "$original_list" ||
+				"$(keychain_paths default-keychain)" != "$original_default" ]]; then
+			echo "error: could not restore original user keychains" >&2
+			exit 1
+		fi
+		"$security_bin" delete-keychain "$keychain_path"
 	fi
 	if [[ "$work_root" == "$RUNNER_TEMP"/rsnap-release.* && -d "$work_root" ]]; then
 		rm -rf "$work_root" || true
@@ -151,14 +172,7 @@ cleanup() {
 	fi
 }
 trap cleanup EXIT
-
-RSNAP_NATIVE_HOST_FORCE_REBUILD=1 \
-	RSNAP_NATIVE_HOST_APP_VERSION="$release_version" \
-	RSNAP_NATIVE_HOST_SIGN_IDENTITY="-" \
-	RSNAP_NATIVE_HOST_STAGE_DIR="$stage_dir" \
-	RSNAP_SPARKLE_APPCAST_URL="$CANONICAL_FEED_URL" \
-	RSNAP_SPARKLE_PUBLIC_ED_KEY="$sparkle_public_key" \
-	"$build_script" stage
+trap 'exit 1' HUP INT TERM
 
 app_path="$stage_dir/Rsnap.app"
 "$artifact_validator" \
@@ -176,10 +190,13 @@ printf '%s\n' "$sparkle_private_key" | "$key_verifier" "$sparkle_public_key"
 # Credentials are written only after the build and unsigned artifact checks succeed.
 printf '%s' "$certificate_p12_base64" | "$base64_bin" -D >"$certificate_path"
 if [[ ! -s "$certificate_path" ]]; then
-	echo "error: decoded Apple Development certificate is empty" >&2
+	echo "error: decoded Developer ID certificate is empty" >&2
 	exit 1
 fi
 keychain_password="$("$openssl_bin" rand -hex 24)"
+original_list="$(keychain_paths list-keychains)"
+original_default="$(keychain_paths default-keychain)"
+[[ -n "$original_list" && -n "$original_default" ]]
 "$security_bin" create-keychain -p "$keychain_password" "$keychain_path"
 keychain_created=1
 "$security_bin" set-keychain-settings -lut 21600 "$keychain_path"
@@ -189,6 +206,7 @@ keychain_created=1
 	-P "$certificate_password" \
 	-T "$codesign_bin" \
 	-T "$security_bin"
+rm -f "$certificate_path"
 "$security_bin" list-keychains -d user -s "$keychain_path"
 "$security_bin" default-keychain -d user -s "$keychain_path"
 "$security_bin" set-key-partition-list \
@@ -198,17 +216,10 @@ keychain_created=1
 	"$keychain_path"
 
 identity_list="$("$security_bin" find-identity -v -p codesigning "$keychain_path")"
-identity_matches="$(grep -F "\"$signing_identity\"" <<<"$identity_list" || true)"
-valid_identity_lines="$(
-	grep -Ec '^[[:space:]]*[0-9]+\) [0-9A-Fa-f]{40} ".+"$' <<<"$identity_list" || true
-)"
-valid_identity_footer="$(
-	grep -Ec '^[[:space:]]*1 valid identities found$' <<<"$identity_list" || true
-)"
-if [[ "$valid_identity_lines" != "1" ||
-	"$valid_identity_footer" != "1" ||
-	"$(grep -c . <<<"$identity_matches" || true)" != "1" ]]; then
-	echo "error: release keychain must contain exactly one requested certificate/private-key pair" >&2
+signing_identity="$(sed -En 's/^[[:space:]]*[0-9]+\) [0-9A-Fa-f]{40} "([^"]+)"$/\1/p' <<<"$identity_list")"
+if ! grep -Eq '^[[:space:]]*1 valid identities found$' <<<"$identity_list" ||
+	[[ -z "$signing_identity" || "$signing_identity" == *$'\n'* ]]; then
+	echo "error: expected one valid signing identity in the release keychain" >&2
 	exit 1
 fi
 
@@ -220,11 +231,31 @@ RSNAP_CODESIGN_BIN="$codesign_bin" \
 	--mode release
 "$codesign_bin" --verify --deep --strict --verbose=4 "$app_path"
 
+upload_path="$work_root/notarization.zip"
+"$ditto_bin" -c -k --sequesterRsrc --keepParent "$app_path" "$upload_path"
+printf '%s\n' "$notary_key" >"$work_root/notary.p8"
+"$ROOT_DIR/scripts/release/notarize-macos.py" "$xcrun_bin" "$upload_path" \
+	"$work_root/notary.p8" "$notary_key_id" "$notary_issuer"
+rm -f "$work_root/notary.p8"
+"$xcrun_bin" stapler staple "$app_path"
+
+verify_distribution() {
+	"$xcrun_bin" stapler validate "$1"
+	"$codesign_bin" --verify --deep --strict --verbose=2 "$1"
+	"$spctl_bin" --assess --type execute --verbose=4 "$1"
+}
+verify_distribution "$app_path"
+
 "$ditto_bin" -c -k --sequesterRsrc --keepParent "$app_path" "$archive_path"
 if [[ ! -s "$archive_path" ]]; then
 	echo "error: final release archive was not created" >&2
 	exit 1
 fi
+archive_args=(--archive "$archive_path" --repository "$CANONICAL_REPOSITORY"
+	--sparkle-version "$sparkle_version" --tag "$release_tag" --version "$release_version")
+"$artifact_validator" "${archive_args[@]}"
+"$ditto_bin" -x -k "$archive_path" "$work_root/extracted"
+verify_distribution "$work_root/extracted/Rsnap.app"
 RSNAP_SPARKLE_PRIVATE_ED_KEY="$sparkle_private_key" \
 	"$appcast_script" \
 	--archive "$archive_path" \

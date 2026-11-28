@@ -41,13 +41,13 @@ jobs:
         run: git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
 
       - name: Set up exact Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
 
       - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: false
           rustflags: ''
@@ -83,13 +83,13 @@ jobs:
         run: git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
 
       - name: Set up exact Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
 
       - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: true
           rustflags: ''
@@ -111,24 +111,35 @@ jobs:
           xcodebuild -version
 
       - name: Install cargo-make
-        uses: taiki-e/install-action@67729d5c413db75907f0ad1e39bb04b9c868ff60 # v2.85.7
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-make
 
       - name: Run release tests
         run: cargo make test-macos-release
 
-      - name: Build, sign, and package
+      - name: Stage unsigned release
         env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          RSNAP_NATIVE_HOST_FORCE_REBUILD: '1'
+          RSNAP_NATIVE_HOST_SIGN_IDENTITY: '-'
+          RSNAP_NATIVE_HOST_APP_VERSION: ${{ needs.source.outputs.version }}
+          RSNAP_NATIVE_HOST_STAGE_DIR: ${{ runner.temp }}/rsnap-release-input
+        run: scripts/build_and_run.sh stage
+
+      - name: Sign, notarize, and package
+        env:
+          RSNAP_NATIVE_HOST_STAGE_DIR: ${{ runner.temp }}/rsnap-release-input
+          ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64: ${{ secrets.ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64 }}
+          ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD: ${{ secrets.ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD }}
+          ACG_MACOS_NOTARY_API_KEY_ID: ${{ secrets.ACG_MACOS_NOTARY_API_KEY_ID }}
+          ACG_MACOS_NOTARY_API_ISSUER_ID: ${{ secrets.ACG_MACOS_NOTARY_API_ISSUER_ID }}
+          ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8: ${{ secrets.ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8 }}
           RSNAP_RELEASE_OUTPUT_DIR: dist
           RSNAP_SPARKLE_PRIVATE_ED_KEY: ${{ secrets.RSNAP_SPARKLE_PRIVATE_ED_KEY }}
         run: scripts/release/package-macos.sh
 
       - name: Upload signed release assets
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rsnap-aarch64-apple-darwin
           path: |
@@ -163,13 +174,13 @@ jobs:
         run: git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
 
       - name: Set up exact Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
 
       - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: false
           rustflags: ''
@@ -186,7 +197,7 @@ jobs:
             --expected-sparkle-version "$RSNAP_SPARKLE_VERSION"
 
       - name: Download signed release assets
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rsnap-aarch64-apple-darwin
           path: artifacts

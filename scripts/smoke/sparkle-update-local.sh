@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMMON_ROOT="$(cd "$(git -C "$ROOT_DIR" rev-parse --git-common-dir)/.." && pwd)"
+COMMON_ROOT="$(cd "$(git -C "$ROOT_DIR" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 WORK_ROOT="${RSNAP_SPARKLE_SMOKE_WORK_ROOT:-$COMMON_ROOT/target/rsnap-sparkle-update-smoke}"
 ARCHIVE_NAME="rsnap-aarch64-apple-darwin.zip"
 OLD_VERSION="${RSNAP_SPARKLE_SMOKE_OLD_VERSION:-0.1.2}"

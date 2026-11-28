@@ -24,11 +24,12 @@ set -euo pipefail
 if [[ " $* " == *" -dv "* ]]; then
 	cat >&2 <<'DETAILS'
 CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+0 location=embedded
-Authority=Apple Development: Test (RD3D4LH465)
-TeamIdentifier=T54QFA7W2S
+Authority=Developer ID Application: Test (4N949UKQ55)
+TeamIdentifier=4N949UKQ55
+Timestamp=Nov 1, 2026
 DETAILS
 fi
-if [[ " $* " == *" --entitlements :- "* ]]; then
+if [[ " $* " == *" --entitlements - "* ]]; then
 	printf '%s\n' '<plist><dict/></plist>'
 fi
 SH
@@ -111,7 +112,7 @@ done < <(sed -n '1p;3p;5p;7p;9p;11p' "$CODESIGN_LOG")
 : >"$CODESIGN_LOG"
 CODESIGN_BIN="$FAKE_CODESIGN" "$SIGNER" \
 	--app "$app" \
-	--identity "Apple Development: Test (RD3D4LH465)" \
+	--identity "Developer ID Application: Test (4N949UKQ55)" \
 	--keychain "$keychain" \
 	--mode release
 if ! grep -q -- "-dv --verbose=4" "$CODESIGN_LOG"; then
@@ -123,8 +124,8 @@ unsupported_app="$(make_fixture "$TEST_ROOT/unsupported")"
 : >"$CODESIGN_LOG"
 if CODESIGN_BIN="$FAKE_CODESIGN" "$SIGNER" \
 	--app "$unsupported_app" \
-	--identity "Developer ID Application: Test" >/dev/null 2>&1; then
-	echo "signer accepted an unsupported release identity" >&2
+	--identity "Apple Development: Test (RD3D4LH465)" --keychain "$keychain" >/dev/null 2>&1; then
+	echo "signer accepted an development release identity" >&2
 	exit 1
 fi
 if [[ -s "$CODESIGN_LOG" ]]; then
@@ -136,9 +137,9 @@ wrong_team_app="$(make_fixture "$TEST_ROOT/wrong-team")"
 : >"$CODESIGN_LOG"
 if CODESIGN_BIN="$FAKE_CODESIGN" "$SIGNER" \
 	--app "$wrong_team_app" \
-	--identity "Apple Development: Test (OTHERTEAM1)" \
+	--identity "Developer ID Application: Test (OTHERTEAM1)" \
 	--keychain "$keychain" >/dev/null 2>&1; then
-	echo "signer accepted an unexpected Personal Team" >&2
+	echo "signer accepted an unexpected team" >&2
 	exit 1
 fi
 if [[ -s "$CODESIGN_LOG" ]]; then
@@ -148,15 +149,15 @@ fi
 
 wrong_team_details_app="$(make_fixture "$TEST_ROOT/wrong-team-details")"
 wrong_team_codesign="$TEST_ROOT/wrong-team-codesign"
-sed 's/TeamIdentifier=T54QFA7W2S/TeamIdentifier=RD3D4LH465/' \
+sed 's/TeamIdentifier=4N949UKQ55/TeamIdentifier=RD3D4LH465/' \
 	"$FAKE_CODESIGN" >"$wrong_team_codesign"
 chmod +x "$wrong_team_codesign"
 : >"$CODESIGN_LOG"
 if CODESIGN_BIN="$wrong_team_codesign" "$SIGNER" \
 	--app "$wrong_team_details_app" \
-	--identity "Apple Development: Test (RD3D4LH465)" \
+	--identity "Developer ID Application: Test (4N949UKQ55)" \
 	--keychain "$keychain" >/dev/null 2>&1; then
-	echo "signer accepted the identity suffix as the code-signing TeamIdentifier" >&2
+	echo "signer accepted an incorrect code-signing TeamIdentifier" >&2
 	exit 1
 fi
 unsafe_target_app="$(make_fixture "$TEST_ROOT/unsafe-target")"

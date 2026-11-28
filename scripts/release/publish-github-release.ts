@@ -644,24 +644,46 @@ export class Publisher {
 		throw new ContractError(errorMessage);
 	}
 
-	private async validateAllStableReleases(allowSameTag: boolean): Promise<void> {
-		for (const release of await this.listAllReleases()) {
-			if (release.draft || release.prerelease) {
-				continue;
-			}
-			let version: StableVersion;
-			try {
-				version = parseStableTag(release.tagName);
-			} catch {
-				continue;
-			}
-			const comparison = compareStableVersions(this.targetVersion, version);
-			const isSameTag = release.tagName === this.environment.tag;
-			requireCondition(
-				comparison > 0 || (allowSameTag && isSameTag && comparison === 0),
-				`release version ${this.environment.version} must be higher than every published stable release`,
-			);
+	private requireOlderStableTag(tag: string, source: string): void {
+		let version: StableVersion;
+		try {
+			version = parseStableTag(tag);
+		} catch {
+			return;
 		}
+		requireCondition(
+			compareStableVersions(this.targetVersion, version) > 0,
+			`release version ${this.environment.version} must be higher than every ${source}`,
+		);
+	}
+
+	private async validateVersionAdvance(): Promise<void> {
+		for (const release of await this.listAllReleases()) {
+			if (!release.draft && !release.prerelease) {
+				this.requireOlderStableTag(release.tagName, 'published stable release');
+			}
+		}
+		for (let page = 1; page <= MAX_RELEASE_PAGES; page += 1) {
+			const tags = await this.transport.requestJson({
+				method: 'GET',
+				path: `/repos/${this.environment.repository}/tags?per_page=${String(PAGE_SIZE)}&page=${String(page)}`,
+				retrySafe: true,
+			});
+			requireCondition(Array.isArray(tags), 'GitHub tags page must be an array');
+			for (const tag of tags) {
+				requireCondition(
+					isRecord(tag) && typeof tag.name === 'string',
+					'invalid GitHub tag',
+				);
+				if (tag.name !== this.environment.tag) {
+					this.requireOlderStableTag(tag.name, 'other stable tag');
+				}
+			}
+			if (tags.length < PAGE_SIZE) {
+				return;
+			}
+		}
+		throw new ContractError('GitHub tag pagination exceeded its bound');
 	}
 
 	private async createOrRecoverDraft(): Promise<RemoteRelease> {
@@ -960,7 +982,7 @@ export class Publisher {
 			return 'already-public';
 		}
 
-		await this.validateAllStableReleases(false);
+		await this.validateVersionAdvance();
 		if (release === undefined) {
 			release = await this.createOrRecoverDraft();
 		}
@@ -973,7 +995,7 @@ export class Publisher {
 		}
 
 		await this.remoteSourceRecheck();
-		await this.validateAllStableReleases(false);
+		await this.validateVersionAdvance();
 		const finalDraft = await this.waitForSameTagRelease(
 			release.id,
 			true,

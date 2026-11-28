@@ -90,7 +90,8 @@ Download the latest macOS zip:
 
 <https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip>
 
-Unzip it and move `Rsnap.app` to `/Applications`.
+Unzip it and move `Rsnap.app` to `/Applications`. From v0.3.6, the app uses a Developer ID
+Application signature from Chang Liu (team `4N949UKQ55`) and contains an Apple notarization ticket.
 
 Release builds include Sparkle-based updates. Use `Settings...` -> `About` -> `Check` for the
 standard macOS update flow; the About Auto Update mode defaults to `Install` for signed release builds
@@ -105,30 +106,6 @@ cd rsnap
 cargo build --workspace
 cargo run -p rsnap
 ```
-
-#### macOS Gatekeeper approval for signed but unnotarized builds
-
-Current preview release builds are signed, but are not notarized by Apple. If macOS blocks
-`Rsnap.app` after you unzip a downloaded build, first try to open it. Then open `System Settings`
--> `Privacy & Security`, find the message about Rsnap, and select `Open Anyway`. Authenticate and
-confirm `Open` when macOS asks. Do this only for a bundle that you built or downloaded from this
-repository's GitHub Releases page.
-
-The release uses an Apple Development certificate whose authority label ends with `RD3D4LH465`.
-Signed code reports the code-signing `TeamIdentifier` `T54QFA7W2S` and uses Hardened Runtime.
-
-If `Open Anyway` is not available, move the trusted app to `/Applications`, then use this terminal
-fallback:
-
-```sh
-xattr -rd com.apple.quarantine /Applications/Rsnap.app
-```
-
-If Terminal reports a permission error, grant Terminal Full Disk Access in `System Settings` ->
-`Privacy & Security` -> `Full Disk Access`, then rerun the command. If you keep the app in a
-different location, replace `/Applications/Rsnap.app` with that bundle path.
-
-After Gatekeeper allows the app to open, continue with Screen Recording permission below.
 
 ### macOS permissions
 

@@ -47,7 +47,7 @@ fn stable_bundle_path(worktree_root: &Path) -> Result<PathBuf> {
 	}
 
 	let output = Command::new("git")
-		.args(["rev-parse", "--git-common-dir"])
+		.args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
 		.current_dir(worktree_root)
 		.output()
 		.context("failed to resolve git common dir for native host bundle")?;

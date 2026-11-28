@@ -5,7 +5,7 @@ type: "Spec"
 status: active
 authority: normative
 owner: acg-box/rsnap
-last_verified: 2026-07-29
+last_verified: 2026-11-28
 ---
 # Release Distribution Contract
 
@@ -23,7 +23,7 @@ Defines:
 
 - accepted release source
 - workflow permissions and jobs
-- macOS signing and Personal Team distribution
+- Developer ID signing and notarization
 - release assets and Sparkle metadata
 - draft publication
 - release secret scope
@@ -47,10 +47,10 @@ Defines:
 - The tag version matches `Cargo.toml` and the Rsnap workspace packages in `Cargo.lock`.
 - The source checks use `scripts/release/validate-release-source.ts`. They verify the actual
   `GITHUB_REF`, `GITHUB_REPOSITORY`, and `GITHUB_SHA` values.
-- The release tools use Node.js 26.5.1, npm 12.0.2, and the exact lockfile dependencies in
+- The release tools use Node.js 26.13.1, npm 12.2.3, and the exact lockfile dependencies in
   `package-lock.json`. Production release tools use only the Node.js standard library.
-- `native/macos-host/Package.swift` and `Package.resolved` must select the official Sparkle 2.9.5
-  source at revision `79bc9e872948e47877e76f194cb0c8e0412b0b90`. Swift release builds disable
+- `native/macos-host/Package.swift` and `Package.resolved` must select the official Sparkle 2.10.1
+  source at revision `ab7d71291238df6e0492143b120c9b696a35f603`. Swift release builds disable
   automatic package resolution.
 - The built app `CFBundleVersion` and `CFBundleShortVersionString` match the tag version.
 
@@ -66,22 +66,19 @@ Defines:
 - The package job runs on the standard GitHub-hosted ARM64 `macos-26` runner.
 - The job runs the release test surface before it creates release assets.
 - The app bundle name is `Rsnap.app`, and its bundle identifier is `ink.hack.rsnap`.
-- The release identity is an Apple Development identity whose certificate label ends with
-  `RD3D4LH465`. The signed code reports the code-signing `TeamIdentifier` `T54QFA7W2S`.
-- The temporary keychain contains exactly one valid certificate and private-key identity, and it
-  is the requested release identity. Before key partition access is configured, packaging makes
-  that keychain the sole user search-list keychain and the user default keychain.
-- The build and credential-free tests finish before the workflow writes signing credentials.
-- Signing starts at the innermost Sparkle code and finishes with `Rsnap.app`.
-- The signer accepts only the known Sparkle 2.9.5 code graph. `Versions/Current` must use one safe
-  direct-child version directory, and `Versions` must not contain another entry.
-- Each signed code object uses Hardened Runtime, the exact Apple Development authority,
-  code-signing `TeamIdentifier` `T54QFA7W2S`, and no timestamp. The outer app must not contain the
-  `get-task-allow` or `disable-library-validation` entitlement.
-- `codesign --deep` can verify the final bundle. It must not sign the bundle.
-- The Personal Team package is signed but not notarized.
-- Users can need the documented Gatekeeper override after download.
-- The final ZIP is created only after all inside-out signatures verify.
+- The build job runs the release tests and stages the app before the signing step receives credentials.
+- The temporary keychain must contain exactly one usable Developer ID Application identity for team
+  `4N949UKQ55`. The signing script checks the authority and team on each signed object.
+- Packaging saves the user keychain search list and default. It imports the identity into the temporary keychain
+  and selects that keychain before it sets key partition access, then restores the original settings before it deletes the keychain.
+- Sign the known Sparkle binaries and nested bundles from the inside out, followed by the outer app.
+  Each signature must use Hardened Runtime and a secure timestamp. The app must exclude the
+  `get-task-allow` and `disable-library-validation` entitlements.
+- Submit a temporary ZIP to Apple with the team App Store Connect API key. Check the accepted
+  submission ID and ZIP digest against the notarization log. Staple the ticket to the staged app.
+- Verify the ticket, the complete signature with `codesign --verify --deep --strict`, and Gatekeeper
+  acceptance. Create the final ZIP, check its structure, extract it, and repeat these checks before
+  signing the final ZIP bytes for Sparkle.
 
 ## Update and asset contract
 
@@ -113,7 +110,7 @@ file name.
 - The publisher reads all bounded release and asset pages. It validates the exact remote asset
   names, states, safe sizes, canonical URLs, SHA-256 digests, and downloaded bytes.
 - Before publication, the publisher rechecks the remote annotated tag, its direct commit target,
-  reachability from `main`, every public stable release, and the exact draft ID. Safe reads use
+  reachability from `main`, every other stable tag, every public stable release, and the exact draft ID. Safe reads use
   bounded convergence when GitHub's release listing temporarily omits the expected draft or public
   same-tag state; failure to converge before publication leaves the release private.
 - The last state-changing operation makes the draft public and latest. The publisher does not
@@ -126,11 +123,13 @@ file name.
 
 ## Secret contract
 
-The required Apple signing credentials are GitHub organization secrets with visibility `all`:
+The macOS packaging step uses these organization secrets with effective access to the repository.
 
-- `APPLE_CERTIFICATE_P12_BASE64`
-- `APPLE_CERTIFICATE_PASSWORD`
-- `APPLE_SIGNING_IDENTITY`
+- `ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64`
+- `ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD`
+- `ACG_MACOS_NOTARY_API_KEY_ID`
+- `ACG_MACOS_NOTARY_API_ISSUER_ID`
+- `ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8`
 
 `RSNAP_SPARKLE_PRIVATE_ED_KEY` is an Rsnap repository secret. It contains the private key that
 matches `scripts/release/sparkle-public-ed-key.txt`. The Sparkle private key must not be an
