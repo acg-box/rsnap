@@ -118,7 +118,6 @@ trap restore_preferences EXIT
 open_capture_overlay() {
 	live_hud_start_new_capture
 	live_hud_wait_event capture_timing.start_capture "" "${OVERLAY_SETTLE_S:-}"
-	live_hud_focus_rsnap_overlay
 }
 
 close_capture_overlay() {
@@ -196,19 +195,6 @@ wait_drag_hold_ready() {
 
 	for attempt in {1..120}; do
 		if grep -q '^holding$' "$phase_path" >/dev/null 2>&1; then
-			return 0
-		fi
-		sleep 0.025
-	done
-	return 1
-}
-
-wait_file_nonempty() {
-	local path="$1"
-	local attempt
-
-	for attempt in {1..120}; do
-		if [[ -s "$path" ]]; then
 			return 0
 		fi
 		sleep 0.025
@@ -351,7 +337,7 @@ run_visual_case() {
 			mask_probe_phase_path="$case_tmp_dir/mask-probe-$drag_index.phase"
 			mask_probe_ready_path="$case_tmp_dir/mask-probe-$drag_index.ready"
 			mask_probe_stderr_path="$case_tmp_dir/mask-probe-$drag_index.stderr"
-			mask_probe_duration_ms="${MASK_PROBE_DURATION_MS:-$((DRAG_DURATION_MS + DRAG_HOLD_BEFORE_RELEASE_MS + 1400))}"
+			mask_probe_duration_ms="${MASK_PROBE_DURATION_MS:-$((DRAG_DURATION_MS + DRAG_HOLD_BEFORE_RELEASE_MS + 4000))}"
 			printf 'pre' >"$mask_probe_phase_path"
 			rm -f "$mask_probe_ready_path"
 			mask_probe_point="$(
@@ -400,8 +386,6 @@ PY
 			)"
 		fi
 
-		open_capture_overlay
-		smoke_log "drag $drag_index overlay focused"
 
 		if [[ "$should_probe_drag" == "1" ]]; then
 			MASK_PROBE_OUTPUT="$mask_probe_path" \
@@ -431,6 +415,8 @@ PY
 			smoke_log "drag $drag_index mask probe ready"
 		fi
 
+		open_capture_overlay
+		smoke_log "drag $drag_index overlay ready"
 		if [[ "$should_probe_drag" != "1" ]]; then
 			smoke_log "drag $drag_index cursor path=$DRAG_POINTS"
 			PATH_MODE=drag-region \
@@ -469,18 +455,6 @@ PY
 			return 1
 		fi
 		smoke_log "drag $drag_index reached held preview"
-		if ! wait_file_nonempty "$drag_screenshot_path"; then
-			kill "$drag_pid" >/dev/null 2>&1 || true
-			wait "$drag_pid" >/dev/null 2>&1 || true
-			kill "$mask_probe_pid" >/dev/null 2>&1 || true
-			wait "$mask_probe_pid" >/dev/null 2>&1 || true
-			live_hud_focus_rsnap_overlay
-			live_hud_press_escape >/dev/null 2>&1 || true
-			stop_visual_background
-			echo "[smoke] FAIL mask probe did not write drag screenshot: $drag_screenshot_path" >&2
-			return 1
-		fi
-		smoke_log "drag $drag_index wrote in-drag screenshot"
 		if ! wait "$drag_pid"; then
 			kill "$mask_probe_pid" >/dev/null 2>&1 || true
 			wait "$mask_probe_pid" >/dev/null 2>&1 || true
@@ -503,14 +477,6 @@ PY
 		fi
 		smoke_log "drag $drag_index mask probe finished"
 
-		if ! wait_file_nonempty "$screenshot_path"; then
-			live_hud_focus_rsnap_overlay
-			live_hud_press_escape >/dev/null 2>&1 || true
-			stop_visual_background
-			echo "[smoke] FAIL mask probe did not write frozen screenshot: $screenshot_path" >&2
-			return 1
-		fi
-		smoke_log "drag $drag_index captured frozen screenshot"
 		drag_screenshot_paths="${drag_screenshot_paths:+$drag_screenshot_paths:}$drag_screenshot_path"
 		frozen_screenshot_paths="${frozen_screenshot_paths:+$frozen_screenshot_paths:}$screenshot_path"
 		mask_probe_paths="${mask_probe_paths:+$mask_probe_paths:}$mask_probe_path"

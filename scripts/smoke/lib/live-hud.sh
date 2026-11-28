@@ -289,14 +289,6 @@ APPLESCRIPT
   fi
 }
 
-live_hud_press_tab() {
-  osascript <<'APPLESCRIPT'
-tell application "System Events"
-    key code 48
-end tell
-APPLESCRIPT
-}
-
 live_hud_start_new_capture() {
   osascript -e 'tell application "System Events" to key code 7 using {control down, option down, shift down}' >/dev/null
 }
