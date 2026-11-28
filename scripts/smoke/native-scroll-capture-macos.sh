@@ -16,14 +16,14 @@ Runs a real macOS scroll-capture smoke:
   4. copy the stitched result and require multiple committed growth events
 
 Useful overrides:
-  SCROLL_COUNT=14
+  SCROLL_COUNT=56
   SCROLL_DRIVER=wheel                  optional: wheel,notification
   SCROLL_START_METHOD=keyboard         optional: keyboard,toolbar
-  SCROLL_DELTA_Y=36
-  SCROLL_INTERVAL_MS=220
+  SCROLL_DELTA_Y=9
+  SCROLL_INTERVAL_MS=55
   SCROLL_BACKGROUND_MODE=full_document|codex_like
   SCROLL_POINT_MODE=center|right_outside_selection
-  SCROLL_START_SETTLE_S=5.0
+  SCROLL_START_SETTLE_S                optional pause after scroll input is ready
   EXPECT_SCROLL_GROWTH=1                 defaults to 0 for codex_like
   MIN_SCROLL_COMMITS=2                   defaults to 0 when EXPECT_SCROLL_GROWTH=0
   MIN_EXPORT_GROWTH_PX=180               defaults to 0 when EXPECT_SCROLL_GROWTH=0
@@ -34,7 +34,7 @@ Useful overrides:
   EXPECT_SCROLL_COPY_CACHE_HIT=0         set to 1 to require prepared scroll export copy path
   VALIDATE_SCROLL_EXPORT_CONTINUITY=0    set to 1 with SCROLL_BACKGROUND_PROOF_STRIPE=1
   APP_POST_VERIFY_SETTLE_S=0
-  POST_FREEZE_SETTLE_S=2.0
+  POST_FREEZE_SETTLE_S                 optional pause after the frozen selection is ready
 EOF
 }
 
@@ -73,12 +73,11 @@ PREF_SNAPSHOT_EXISTS=0
 SCROLL_BACKGROUND_PID=""
 SCROLL_BACKGROUND_READY="$(mktemp "${TMPDIR:-/tmp}/rsnap-scroll-bg.XXXXXX.ready")"
 RSNAP_SMOKE_APP_EXECUTABLE="${RSNAP_NATIVE_HOST_STAGE_DIR:-$COMMON_ROOT/target/rsnap-native-host}/Rsnap.app/Contents/MacOS/RsnapNativeHost"
-SCROLL_COUNT="${SCROLL_COUNT:-14}"
+SCROLL_COUNT="${SCROLL_COUNT:-56}"
 SCROLL_DRIVER="${SCROLL_DRIVER:-wheel}"
 SCROLL_START_METHOD="${SCROLL_START_METHOD:-keyboard}"
-SCROLL_DELTA_Y="${SCROLL_DELTA_Y:-36}"
-SCROLL_INTERVAL_MS="${SCROLL_INTERVAL_MS:-220}"
-SCROLL_START_SETTLE_S="${SCROLL_START_SETTLE_S:-5.0}"
+SCROLL_DELTA_Y="${SCROLL_DELTA_Y:-9}"
+SCROLL_INTERVAL_MS="${SCROLL_INTERVAL_MS:-55}"
 SCROLL_BACKGROUND_MODE="${SCROLL_BACKGROUND_MODE:-full_document}"
 SCROLL_POINT_MODE="${SCROLL_POINT_MODE:-center}"
 SCROLL_BACKGROUND_PROOF_STRIPE="${SCROLL_BACKGROUND_PROOF_STRIPE:-0}"
@@ -110,9 +109,6 @@ MAX_SCROLL_TOOLBAR_BACKDROP_CHANGED_GAP_P95_MS="${MAX_SCROLL_TOOLBAR_BACKDROP_CH
 MAX_SCROLL_PREVIEW_EXPORT_MS="${MAX_SCROLL_PREVIEW_EXPORT_MS:-4}"
 EXPECT_SCROLL_COPY_CACHE_HIT="${EXPECT_SCROLL_COPY_CACHE_HIT:-0}"
 VALIDATE_SCROLL_EXPORT_CONTINUITY="${VALIDATE_SCROLL_EXPORT_CONTINUITY:-0}"
-OVERLAY_SETTLE_S="${OVERLAY_SETTLE_S:-0.10}"
-POST_FREEZE_SETTLE_S="${POST_FREEZE_SETTLE_S:-2.0}"
-POST_COPY_SETTLE_S="${POST_COPY_SETTLE_S:-0.30}"
 PATH_CYCLES="${PATH_CYCLES:-1}"
 EXPORT_IMAGE_PATH_WAS_PROVIDED=0
 if [[ -n "${EXPORT_IMAGE_PATH:-}" ]]; then
@@ -126,6 +122,7 @@ fi
 export SCROLL_BACKGROUND_MODE SCROLL_BACKGROUND_PROOF_STRIPE
 
 restore_preferences() {
+	live_hud_stop_events
 	live_hud_stop_awake_assertion
 	live_hud_cancel_capture_if_present
 	stop_staged_rsnap_app
@@ -272,28 +269,8 @@ PY
 		live_hud_run_mouse_path
 }
 
-press_capture_hotkey() {
-	live_hud_start_new_capture
-}
-
-press_plain_s() {
-	osascript <<'APPLESCRIPT' >/dev/null
-tell application "System Events"
-	key code 1
-end tell
-APPLESCRIPT
-}
-
-press_space() {
-	osascript <<'APPLESCRIPT' >/dev/null
-tell application "System Events"
-	key code 49
-end tell
-APPLESCRIPT
-}
-
 configure_preferences() {
-	defaults write "$PREF_DOMAIN" captureHotkey -string Option-X
+	defaults write "$PREF_DOMAIN" captureHotkey -string Control-Option-Shift-X
 	defaults write "$PREF_DOMAIN" hudGlassEnabled -bool true
 	defaults write "$PREF_DOMAIN" hudGlassMode -string liquid_glass
 	defaults write "$PREF_DOMAIN" liquidGlassStyle -string clear
@@ -668,14 +645,13 @@ case "$SCROLL_POINT_MODE" in
 esac
 configure_preferences
 
-RSNAP_NATIVE_HOST_FORCE_REBUILD="${RSNAP_NATIVE_HOST_FORCE_REBUILD:-1}" \
-	APP_POST_VERIFY_SETTLE_S="$APP_POST_VERIFY_SETTLE_S" \
+APP_POST_VERIFY_SETTLE_S="$APP_POST_VERIFY_SETTLE_S" \
 	"$ROOT_DIR/scripts/build_and_run.sh" verify
 start_scroll_background
 
-case_started_epoch="$(date +%s)"
-press_capture_hotkey
-sleep "$OVERLAY_SETTLE_S"
+live_hud_start_events
+live_hud_start_new_capture
+live_hud_wait_event capture_timing.start_capture "" "${OVERLAY_SETTLE_S:-}"
 live_hud_focus_rsnap_overlay
 
 PATH_POINTS="$DRAG_POINTS" \
@@ -685,17 +661,17 @@ PATH_POINTS="$DRAG_POINTS" \
 	PATH_RATE_HZ="${PATH_RATE_HZ:-120}" \
 	PATH_HOLD_BEFORE_RELEASE_MS="${DRAG_HOLD_BEFORE_RELEASE_MS:-180}" \
 	live_hud_run_mouse_path
-sleep "$POST_FREEZE_SETTLE_S"
+live_hud_wait_event capture_timing.frozen_first_display_handoff "" "${POST_FREEZE_SETTLE_S:-}"
 live_hud_focus_rsnap_overlay
 case "$SCROLL_START_METHOD" in
 	keyboard)
-		press_plain_s
+		live_hud_send_key 1
 		;;
 	toolbar)
 		click_scroll_toolbar_icon
 		;;
 esac
-sleep "$SCROLL_START_SETTLE_S"
+live_hud_wait_event capture.scroll_input_ready outcome=success "${SCROLL_START_SETTLE_S:-}"
 
 case "$SCROLL_DRIVER" in
 	notification)
@@ -723,8 +699,8 @@ fi
 
 live_hud_focus_rsnap_overlay
 osascript -e 'set the clipboard to ""' >/dev/null
-press_space
-sleep "$POST_COPY_SETTLE_S"
+live_hud_send_key 49
+if [[ -n "${POST_COPY_SETTLE_S:-}" ]]; then sleep "$POST_COPY_SETTLE_S"; fi
 pasteboard_ok=0
 pasteboard_info=""
 if pasteboard_info="$(
@@ -738,10 +714,8 @@ else
 	smoke_log "pasteboard unavailable: $pasteboard_info"
 fi
 
-telemetry_last="$(( $(date +%s) - case_started_epoch + 10 ))s"
-out_dir="$(RSNAP_TELEMETRY_LAST="$telemetry_last" "$ROOT_DIR/scripts/telemetry/native-host.sh" collect)"
-smoke_log "telemetry: $out_dir"
-parse_telemetry "$out_dir/native-host.oslog"
+smoke_log "telemetry: $LIVE_HUD_LOG"
+parse_telemetry "$LIVE_HUD_LOG"
 if [[ "$pasteboard_ok" != "1" ]]; then
 	echo "[smoke] FAIL no scroll capture image was copied to the pasteboard" >&2
 	exit 1
