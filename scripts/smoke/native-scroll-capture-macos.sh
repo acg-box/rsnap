@@ -61,7 +61,7 @@ live_hud_assert_interactive_session
 live_hud_assert_shareable_display
 ROOT_DIR="$(live_hud_repo_root)"
 live_hud_init_environment "$ROOT_DIR"
-COMMON_ROOT="$(cd "$(git -C "$ROOT_DIR" rev-parse --git-common-dir)/.." && pwd)"
+COMMON_ROOT="$(cd "$(git -C "$ROOT_DIR" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 
 smoke_log() {
 	printf '[smoke] +%ss %s\n' "$SECONDS" "$*"

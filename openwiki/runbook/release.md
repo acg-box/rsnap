@@ -5,7 +5,7 @@ type: "Runbook"
 status: active
 authority: normative
 owner: acg-box/rsnap
-last_verified: 2026-07-28
+last_verified: 2026-11-28
 ---
 # Release Rsnap
 
@@ -101,10 +101,17 @@ The sequence shows the tag-derived build and draft-first publication path implem
    codesign --verify --deep --strict /path/to/Rsnap.app
    ```
 
-4. Confirm that `codesign -dv --verbose=4 /path/to/Rsnap.app` reports the expected Apple
-   Development authority label suffix `RD3D4LH465`, code-signing `TeamIdentifier` `T54QFA7W2S`,
-   and Hardened Runtime.
-5. Confirm that `appcast.xml` contains `sparkle:edSignature` and references the same tag and ZIP.
-6. Launch the downloaded app and repeat the minimal user-flow check from the preparation step.
-   Follow the trusted Gatekeeper override in `README.md` when macOS blocks this intentionally
-   unnotarized Apple Development build.
+4. Check that the authority is `Developer ID Application: Chang Liu (4N949UKQ55)`, the team is
+   `4N949UKQ55`, and the runtime flag and secure timestamp are present. Verify the stapled ticket
+   and Gatekeeper assessment.
+
+   ```sh
+   codesign -dv --verbose=4 /path/to/Rsnap.app
+   xcrun stapler validate /path/to/Rsnap.app
+   spctl --assess --type execute --verbose=4 /path/to/Rsnap.app
+   ```
+
+5. Validate the downloaded ZIP, appcast, and checksum with
+   `scripts/release/validate-release-artifacts.py`. Use the tag, app version, and locked Sparkle
+   version for this release.
+6. Launch the downloaded app and repeat the user-flow checks from the preparation step.

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-EXPECTED_APPLE_IDENTITY_SUFFIX="RD3D4LH465"
-EXPECTED_APPLE_TEAM_ID="T54QFA7W2S"
+EXPECTED_APPLE_TEAM_ID="4N949UKQ55"
 SAFE_VERSION_NAME_RE='^[A-Za-z0-9][A-Za-z0-9._-]*$'
 
 usage() {
@@ -84,8 +83,8 @@ if [[ -n "$app_entitlements" && ! -f "$app_entitlements" ]]; then
 	exit 1
 fi
 if [[ "$mode" == "release" ]]; then
-	if [[ ! "$identity" =~ ^Apple\ Development:\ .+\ \(${EXPECTED_APPLE_IDENTITY_SUFFIX}\)$ ]]; then
-		echo "error: release signing identity must end with $EXPECTED_APPLE_IDENTITY_SUFFIX" >&2
+	if [[ ! "$identity" =~ ^Developer\ ID\ Application:\ .+\ \(${EXPECTED_APPLE_TEAM_ID}\)$ ]]; then
+		echo "error: release signing identity must be a Developer ID Application identity for $EXPECTED_APPLE_TEAM_ID" >&2
 		exit 1
 	fi
 	if [[ -z "$keychain_path" ]]; then
@@ -191,7 +190,12 @@ sign_one() {
 	if [[ -n "$keychain_path" ]]; then
 		command+=(--keychain "$keychain_path")
 	fi
-	command+=(--options runtime --timestamp=none)
+	command+=(--options runtime)
+	if [[ "$mode" == "release" ]]; then
+		command+=(--timestamp)
+	else
+		command+=(--timestamp=none)
+	fi
 	command+=("$@" "$target")
 	"${command[@]}"
 }
@@ -231,11 +235,11 @@ if [[ "$mode" == "release" ]]; then
 			exit 1
 		fi
 		if ! grep -Fqx "Authority=$identity" <<<"$details"; then
-			echo "error: exact Apple Development authority is missing from $target" >&2
+			echo "error: exact Developer ID Application authority is missing from $target" >&2
 			exit 1
 		fi
-		if grep -q '^Timestamp=' <<<"$details"; then
-			echo "error: Apple Development release signatures must not contain a timestamp" >&2
+		if ! grep -Eq '^Timestamp=.+' <<<"$details"; then
+			echo "error: release signature has no secure timestamp" >&2
 			exit 1
 		fi
 		if grep -q '^Signature=adhoc' <<<"$details"; then
@@ -249,7 +253,7 @@ if [[ "$mode" == "release" ]]; then
 		fi
 	done
 
-	outer_entitlements="$("$codesign_bin" -d --entitlements :- "$app_path" 2>/dev/null || true)"
+	outer_entitlements="$("$codesign_bin" -d --entitlements - "$app_path" 2>/dev/null)"
 	if grep -Eq 'com\.apple\.security\.(get-task-allow|cs\.disable-library-validation)' \
 		<<<"$outer_entitlements"; then
 		echo "error: forbidden release entitlement found on $app_path" >&2

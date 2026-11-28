@@ -1,9 +1,7 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
 
 const canvas = document.querySelector("#capture-field");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-document.documentElement.classList.add("motion-ready");
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -641,6 +639,7 @@ function revealElements() {
     { threshold: 0.14, rootMargin: "0px 0px -8% 0px" },
   );
 
+  document.documentElement.classList.add("motion-ready");
   targets.forEach((target) => observer.observe(target));
 }
 

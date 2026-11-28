@@ -21,25 +21,10 @@ make_tool() {
 }
 
 make_tool uname 'printf "%s\n" arm64'
-make_tool build '
-printf "%s\n" build >>"$RELEASE_TOOL_LOG"
-for secret in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY RSNAP_SPARKLE_PRIVATE_ED_KEY; do
-	if [[ -n "${!secret+x}" ]]; then
-		echo "error: credential leaked to build: $secret" >&2
-		exit 1
-	fi
-done
-if compgen -G "$RUNNER_TEMP/rsnap-release.*/apple-development.p12" >/dev/null; then
-	echo "error: certificate materialized before build" >&2
-	exit 1
-fi
-mkdir -p "$RSNAP_NATIVE_HOST_STAGE_DIR/Rsnap.app/Contents"
-printf "%s\n" plist >"$RSNAP_NATIVE_HOST_STAGE_DIR/Rsnap.app/Contents/Info.plist"
-'
 make_tool validator '
 printf "%s\n" validator >>"$RELEASE_TOOL_LOG"
 count="$(grep -c "^validator$" "$RELEASE_TOOL_LOG")"
-if [[ "${FAKE_FAIL_FINAL_MOVE:-0}" == "1" && "$count" == "2" ]]; then
+if [[ "${FAKE_FAIL_FINAL_MOVE:-0}" == "1" && "$count" == "3" ]]; then
 	mkdir -p "$RSNAP_RELEASE_OUTPUT_DIR/$APPCAST_NAME/$APPCAST_NAME"
 fi
 '
@@ -63,6 +48,16 @@ make_tool security '
 command_name="${1:-}"
 printf "security:%s\n" "$command_name" >>"$RELEASE_TOOL_LOG"
 case "$command_name" in
+	list-keychains|default-keychain)
+		state="$RUNNER_TEMP/../$command_name"
+		if [[ "${4:-}" == "-s" ]]; then
+			printf "\"%s\"\n" "${@:5}" >"$state"
+		elif [[ -f "$state" ]]; then
+			cat "$state"
+		else
+			echo "\"/tmp/login keychain\""
+		fi
+		;;
 	create-keychain)
 		: >"${@: -1}"
 		;;
@@ -85,9 +80,26 @@ printf "%s\n" sign >>"$RELEASE_TOOL_LOG"
 make_tool codesign '
 printf "%s\n" codesign >>"$RELEASE_TOOL_LOG"
 '
+make_tool spctl 'echo spctl >>"$RELEASE_TOOL_LOG"'
+make_tool xcrun '
+echo "$1:$2" >>"$RELEASE_TOOL_LOG"
+case "$1:$2" in
+	notarytool:submit|notarytool:info)
+		printf "{\"id\":\"fixture-id\",\"status\":\"%s\"}\n" "${FAKE_NOTARY_STATUS:-Accepted}"
+		;;
+	notarytool:log)
+		digest="$(printf "zip-bytes\n" | shasum -a 256 | cut -d" " -f1)"
+		printf "{\"jobId\":\"fixture-id\",\"sha256\":\"%s\",\"issues\":null}\n" "$digest"
+		;;
+esac
+'
 make_tool ditto '
 printf "%s\n" ditto >>"$RELEASE_TOOL_LOG"
-printf "%s\n" zip-bytes >"${@: -1}"
+if [[ "$1" == "-x" ]]; then
+	mkdir -p "${@: -1}/Rsnap.app"
+else
+	printf "%s\n" zip-bytes >"${@: -1}"
+fi
 '
 make_tool appcast '
 printf "%s\n" appcast >>"$RELEASE_TOOL_LOG"
@@ -106,7 +118,7 @@ printf "%064d  %s\n" 0 "${@: -1}"
 '
 
 PUBLIC_KEY="$(tr -d '\r\n' <"$ROOT_DIR/scripts/release/sparkle-public-ed-key.txt")"
-APPLE_IDENTITY_FIXTURE="Apple Development: Rsnap Release (RD3D4LH465)"
+APPLE_IDENTITY_FIXTURE="Developer ID Application: Rsnap Release (4N949UKQ55)"
 export \
 	APPCAST_NAME \
 	APPLE_IDENTITY_FIXTURE \
@@ -117,7 +129,9 @@ export \
 	RSNAP_APPCAST_BIN="$TOOLS_DIR/appcast" \
 	RSNAP_ARTIFACT_VALIDATOR_BIN="$TOOLS_DIR/validator" \
 	RSNAP_BASE64_BIN="$TOOLS_DIR/base64" \
-	RSNAP_BUILD_AND_RUN_BIN="$TOOLS_DIR/build" \
+	RSNAP_XCRUN_BIN="$TOOLS_DIR/xcrun" \
+	RSNAP_SPCTL_BIN="$TOOLS_DIR/spctl" \
+	RSNAP_NATIVE_HOST_STAGE_DIR="$FIXTURE_ROOT/stage" \
 	RSNAP_CODESIGN_BIN="$TOOLS_DIR/codesign" \
 	RSNAP_DITTO_BIN="$TOOLS_DIR/ditto" \
 	RSNAP_OPENSSL_BIN="$TOOLS_DIR/openssl" \
@@ -128,15 +142,19 @@ export \
 	RSNAP_UNAME_BIN="$TOOLS_DIR/uname" \
 	RSNAP_VERIFY_SPARKLE_KEY_BIN="$TOOLS_DIR/key-verifier"
 
+mkdir -p "$RSNAP_NATIVE_HOST_STAGE_DIR/Rsnap.app/Contents"
+
 release_environment() {
 	export \
-		APPLE_CERTIFICATE_P12_BASE64=Y2VydA== \
-		APPLE_CERTIFICATE_PASSWORD=fixture-password \
-		APPLE_SIGNING_IDENTITY="$APPLE_IDENTITY_FIXTURE" \
+		ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64=Y2VydA== \
+		ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD=fixture-password \
+		ACG_MACOS_NOTARY_API_KEY_ID=id \
+		ACG_MACOS_NOTARY_API_ISSUER_ID=issuer \
+		ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8=key \
 		RSNAP_RELEASE_TAG=v1.2.3 \
 		RSNAP_RELEASE_VERSION=1.2.3 \
 		RSNAP_SPARKLE_PRIVATE_ED_KEY=fixture-private-key \
-		RSNAP_SPARKLE_VERSION=2.9.5
+		RSNAP_SPARKLE_VERSION=2.10.1
 	unset SPARKLE_PRIVATE_ED_KEY
 }
 
@@ -146,24 +164,24 @@ RSNAP_RELEASE_OUTPUT_DIR="$SUCCESS_OUTPUT" "$PACKAGE_SCRIPT"
 for name in "$ARCHIVE_NAME" "$APPCAST_NAME" "$CHECKSUM_NAME"; do
 	[[ -f "$SUCCESS_OUTPUT/$name" ]]
 done
-build_line="$(grep -n '^build$' "$LOG_PATH" | cut -d: -f1)"
-base64_line="$(grep -n '^base64$' "$LOG_PATH" | cut -d: -f1)"
-sign_line="$(grep -n '^sign$' "$LOG_PATH" | cut -d: -f1)"
-ditto_line="$(grep -n '^ditto$' "$LOG_PATH" | cut -d: -f1)"
-appcast_line="$(grep -n '^appcast$' "$LOG_PATH" | cut -d: -f1)"
-[[ "$build_line" -lt "$base64_line" ]]
-[[ "$sign_line" -lt "$ditto_line" && "$ditto_line" -lt "$appcast_line" ]]
-list_keychains_line="$(grep -n '^security:list-keychains$' "$LOG_PATH" | cut -d: -f1)"
-default_keychain_line="$(grep -n '^security:default-keychain$' "$LOG_PATH" | cut -d: -f1)"
-partition_list_line="$(grep -n '^security:set-key-partition-list$' "$LOG_PATH" | cut -d: -f1)"
-[[ "$list_keychains_line" -lt "$default_keychain_line" ]]
-[[ "$default_keychain_line" -lt "$partition_list_line" ]]
+expected_steps="$(grep -E "^(sign|ditto|notarytool:.*|stapler:.*|spctl|appcast)$" "$LOG_PATH")"
+[[ "$expected_steps" == $'sign\nditto\nnotarytool:submit\nnotarytool:info\nnotarytool:log\nstapler:staple\nstapler:validate\nspctl\nditto\nditto\nstapler:validate\nspctl\nappcast' ]]
+[[ "$(cat "$FIXTURE_ROOT/list-keychains")" == '"/tmp/login keychain"' ]]
+[[ "$(cat "$FIXTURE_ROOT/default-keychain")" == '"/tmp/login keychain"' ]]
+
+: >"$LOG_PATH"
+if FAKE_NOTARY_STATUS=Invalid RSNAP_RELEASE_OUTPUT_DIR="$FIXTURE_ROOT/rejected" "$PACKAGE_SCRIPT"; then
+	echo "error: package accepted rejected notarization" >&2
+	exit 1
+fi
+! grep -Eq '^(stapler:staple|appcast)$' "$LOG_PATH"
+[[ ! -e "$FIXTURE_ROOT/rejected/$ARCHIVE_NAME" ]]
 
 : >"$LOG_PATH"
 release_environment
-unset APPLE_SIGNING_IDENTITY
+unset ACG_MACOS_NOTARY_API_KEY_ID
 if RSNAP_RELEASE_OUTPUT_DIR="$FIXTURE_ROOT/missing-credential" "$PACKAGE_SCRIPT" >/dev/null 2>&1; then
-	echo "error: package accepted a missing signing identity" >&2
+	echo "error: package accepted a missing notary credential" >&2
 	exit 1
 fi
 [[ ! -s "$LOG_PATH" ]]
@@ -178,7 +196,7 @@ if RSNAP_RELEASE_OUTPUT_DIR="$PREEXISTING_OUTPUT" "$PACKAGE_SCRIPT" >/dev/null 2
 	exit 1
 fi
 [[ "$(cat "$PREEXISTING_OUTPUT/$ARCHIVE_NAME")" == preserve ]]
-! grep -q '^build$' "$LOG_PATH"
+! grep -q '^sign$' "$LOG_PATH"
 
 : >"$LOG_PATH"
 release_environment

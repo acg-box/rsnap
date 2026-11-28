@@ -220,7 +220,9 @@ impl ScrollSession {
 					|| !self.transient_burst_search_enabled
 					|| !self.fallback_downward_growth_exceeds_continuity_budget(
 						candidate.viewport_top_y,
-					) || self.transient_burst_growth_matches_pending_hint_band(candidate.viewport_top_y)
+					)
+					|| self
+						.transient_burst_growth_matches_pending_hint_band(candidate.viewport_top_y)
 					|| self.growth_rows_for_candidate_viewport_top_y(candidate.viewport_top_y)
 						<= PREVIEW_ONLY_LOCAL_RECOVERY_MAX_MOTION_ROWS
 			});
@@ -317,8 +319,10 @@ impl ScrollSession {
 		self.transient_burst_motion_hint_exceeds_local_authority(candidate.motion_rows)
 			&& self.last_motion_rows_hint.is_some_and(|last_hint| {
 				candidate.motion_rows.saturating_add(UNDERCONSUMED_OBSERVED_BURST_RECOVERY_GAP_ROWS)
-					>= last_hint && candidate.motion_rows <= last_hint
-			}) && candidate.mean_abs_diff_x100 <= DIRECTION_WARNING_MARGIN_X100.saturating_mul(6)
+					>= last_hint
+					&& candidate.motion_rows <= last_hint
+			})
+			&& candidate.mean_abs_diff_x100 <= DIRECTION_WARNING_MARGIN_X100.saturating_mul(6)
 			&& self.transient_pending_growth_cap_rows().is_some_and(|cap| growth_rows <= cap)
 	}
 
@@ -339,11 +343,12 @@ impl ScrollSession {
 					last_hint >= PREVIEW_ONLY_LOCAL_RECOVERY_MAX_MOTION_ROWS
 						&& growth_rows.saturating_add(PREVIEW_ONLY_LOCAL_NEAR_CONTINUITY_ROWS)
 							>= last_hint
-				}) || self.last_motion_rows_hint.is_some_and(|last_hint| {
-				last_hint >= DOWNWARD_VIEWPORT_AUTHORITY_GAP_ROWS
-					&& candidate.motion_rows.abs_diff(last_hint)
-						<= PREVIEW_ONLY_LOCAL_NEAR_CONTINUITY_ROWS
-			})
+				})
+				|| self.last_motion_rows_hint.is_some_and(|last_hint| {
+					last_hint >= DOWNWARD_VIEWPORT_AUTHORITY_GAP_ROWS
+						&& candidate.motion_rows.abs_diff(last_hint)
+							<= PREVIEW_ONLY_LOCAL_NEAR_CONTINUITY_ROWS
+				})
 		}
 	}
 
@@ -462,10 +467,11 @@ impl ScrollSession {
 				|| committed_is_not_materially_worse_than_local_anchor)
 			|| self.transient_burst_growth_matches_pending_hint_band(
 				committed_candidate.viewport_top_y,
-			) || self.committed_candidate_can_override_untrustworthy_observed_local_recovery(
-			local_anchor,
-			committed_candidate,
-		)
+			)
+			|| self.committed_candidate_can_override_untrustworthy_observed_local_recovery(
+				local_anchor,
+				committed_candidate,
+			)
 	}
 
 	pub(super) fn committed_candidate_can_override_untrustworthy_observed_local_recovery(
@@ -498,8 +504,9 @@ impl ScrollSession {
 				<= PREVIEW_ONLY_LOCAL_RECOVERY_MAX_MOTION_ROWS.saturating_mul(2)
 				|| self.transient_burst_growth_matches_pending_hint_band(
 					committed_candidate.viewport_top_y,
-				)) && committed_candidate.mean_abs_diff_x100
-			<= DIRECTION_WARNING_MARGIN_X100.saturating_mul(2)
+				))
+			&& committed_candidate.mean_abs_diff_x100
+				<= DIRECTION_WARNING_MARGIN_X100.saturating_mul(2)
 			&& committed_candidate
 				.mean_abs_diff_x100
 				.saturating_add(DIRECTION_WARNING_MARGIN_X100.saturating_mul(3))
@@ -637,11 +644,12 @@ impl ScrollSession {
 					&& commit.growth_rows
 						>= last_motion_rows_hint
 							.saturating_sub(PREVIEW_ONLY_LOCAL_NEAR_CONTINUITY_ROWS)
-			}) && committed_candidates.iter().any(|committed| {
-			committed.source == DownwardViewportCandidateSource::CommittedKeyframe
-				&& committed.motion_rows == candidate.motion_rows
-				&& committed.viewport_top_y == candidate.viewport_top_y
-		})
+			})
+			&& committed_candidates.iter().any(|committed| {
+				committed.source == DownwardViewportCandidateSource::CommittedKeyframe
+					&& committed.motion_rows == candidate.motion_rows
+					&& committed.viewport_top_y == candidate.viewport_top_y
+			})
 	}
 
 	pub(super) fn should_fail_closed_committed_followup_after_suppressed_huge_preview_local_jump(
@@ -664,10 +672,11 @@ impl ScrollSession {
 				== Some(pending_candidate.motion_rows)
 			&& candidates.iter().all(|candidate| {
 				candidate.source == DownwardViewportCandidateSource::CommittedKeyframe
-			}) && candidates.iter().any(|candidate| {
-			candidate.viewport_top_y == pending_candidate.viewport_top_y
-				&& candidate.motion_rows == pending_candidate.motion_rows
-		})
+			})
+			&& candidates.iter().any(|candidate| {
+				candidate.viewport_top_y == pending_candidate.viewport_top_y
+					&& candidate.motion_rows == pending_candidate.motion_rows
+			})
 	}
 
 	pub(super) fn should_fail_closed_committed_followup_after_extreme_preview_local_tail_block(
@@ -686,10 +695,11 @@ impl ScrollSession {
 		self.transient_burst_search_enabled
 			&& candidates.iter().all(|candidate| {
 				candidate.source == DownwardViewportCandidateSource::CommittedKeyframe
-			}) && candidates.iter().any(|candidate| {
-			candidate.viewport_top_y == pending_candidate.viewport_top_y
-				&& candidate.motion_rows == pending_candidate.motion_rows
-		})
+			})
+			&& candidates.iter().any(|candidate| {
+				candidate.viewport_top_y == pending_candidate.viewport_top_y
+					&& candidate.motion_rows == pending_candidate.motion_rows
+			})
 	}
 
 	pub(super) fn suppressed_huge_preview_only_local_followup_block_budget(

@@ -58,6 +58,7 @@ class MockTransport implements ReleaseTransport {
 	failRemoteSourceCheck: number | undefined;
 	failDigest = false;
 	stableRaceVersion: string | undefined;
+	laterTag: string | undefined;
 	failPatchAfterApply = false;
 	releaseListScans = 0;
 	mutateAssetsAfterFinalSourceCheck = false;
@@ -114,6 +115,9 @@ class MockTransport implements ReleaseTransport {
 
 	async requestJson(request: Parameters<ReleaseTransport['requestJson']>[0]): Promise<unknown> {
 		this.log.push(`${request.method} ${request.path}`);
+		if (request.path.includes('/tags?per_page=')) {
+			return this.laterTag === undefined ? [] : [{ name: this.laterTag }];
+		}
 		if (request.path.includes('/git/ref/tags/')) {
 			return { object: { type: 'tag', sha: TAG_OBJECT } };
 		}
@@ -265,7 +269,7 @@ async function publisher(
 			githubSha: COMMIT,
 			tag: `v${version}`,
 			version,
-			sparkleVersion: '2.9.5',
+			sparkleVersion: '2.10.1',
 			inputDir: fixtureValue.input,
 			validator: join(fixtureValue.root, 'validator'),
 		},
@@ -462,6 +466,24 @@ void test('finds a higher stable release on a bounded later page', async () => {
 	}
 });
 
+void test('a newer stable tag without a published release blocks draft creation', async () => {
+	const fixtureValue = await fixture();
+	const transport = new MockTransport();
+	try {
+		transport.laterTag = 'v1.2.4';
+		await assert.rejects(
+			(await publisher(fixtureValue, transport, [])).publish(),
+			/higher than every other stable tag/,
+		);
+		assert.equal(
+			transport.log.some((entry) => entry.startsWith('POST ')),
+			false,
+		);
+	} finally {
+		await rm(fixtureValue.root, { recursive: true, force: true });
+	}
+});
+
 void test('a final remote source race leaves the release as a draft', async () => {
 	const fixtureValue = await fixture();
 	const transport = new MockTransport();
@@ -596,7 +618,7 @@ void test('publisher rejects a workflow SHA that differs from the validated rele
 					githubSha: 'c'.repeat(40),
 					tag: 'v1.2.3',
 					version: '1.2.3',
-					sparkleVersion: '2.9.5',
+					sparkleVersion: '2.10.1',
 					inputDir: fixtureValue.input,
 					validator: join(fixtureValue.root, 'validator'),
 				},

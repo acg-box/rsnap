@@ -25,7 +25,7 @@ impl ScrollSession {
 		}
 
 		let fingerprint = scroll_capture::scroll_capture_fingerprint(&frame);
-		let previous_worker_frame = self.worker_pairwise_previous_frame.clone();
+		let previous_worker_frame = &self.worker_pairwise_previous_frame;
 
 		if self.worker_pairwise_requires_committed_reacquire {
 			if frame == self.last_committed_frame {
@@ -51,7 +51,7 @@ impl ScrollSession {
 
 			return Ok(self.block_worker_pairwise_until_committed_reacquire(frame, fingerprint));
 		}
-		if frame == previous_worker_frame {
+		if &frame == previous_worker_frame {
 			let reason = if frame == self.last_committed_frame {
 				"frame_matches_last_committed_frame"
 			} else {
@@ -62,7 +62,7 @@ impl ScrollSession {
 		}
 
 		let (matched, corroborated_shift_rows) = if let Some(matched) =
-			pairwise_shift::trusted_pairwise_downward_shift_match(&previous_worker_frame, &frame)
+			pairwise_shift::trusted_pairwise_downward_shift_match(previous_worker_frame, &frame)
 		{
 			let max_pixel_fallback_motion_rows =
 				previous_worker_frame.height().saturating_div(2).max(1);
@@ -87,13 +87,13 @@ impl ScrollSession {
 			(matched, Some(matched.motion_rows))
 		} else if let Some(matched) =
 			pairwise_shift::classify_pairwise_downward_sample_motion_against(
-				&previous_worker_frame,
+				previous_worker_frame,
 				&frame,
 			) {
 			(
 				matched,
 				pairwise_shift::trusted_pairwise_downward_shift_rows_near_motion(
-					&previous_worker_frame,
+					previous_worker_frame,
 					&frame,
 					matched.motion_rows,
 					WORKER_PAIRWISE_CORROBORATION_TOLERANCE_ROWS,
@@ -101,7 +101,7 @@ impl ScrollSession {
 			)
 		} else {
 			if let Some(upward_motion_rows) =
-				pairwise_shift::trusted_pairwise_upward_shift_rows(&previous_worker_frame, &frame)
+				pairwise_shift::trusted_pairwise_upward_shift_rows(previous_worker_frame, &frame)
 			{
 				return Ok(self.observe_worker_pairwise_upward_motion(
 					frame,
