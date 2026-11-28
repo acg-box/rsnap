@@ -77,7 +77,7 @@ package struct PrimaryInteractionState: Equatable {
 			return nil
 		}
 		let current = dragReleasedGlobal ?? current ?? dragStartGlobal
-		guard windowFrame.contains(dragStartGlobal) else {
+		guard windowFrame.inclusivelyContains(dragStartGlobal) else {
 			return nil
 		}
 		let normalized = windowFrame.normalizedRect(anchor: dragStartGlobal, current: current)
@@ -85,8 +85,8 @@ package struct PrimaryInteractionState: Equatable {
 			return nil
 		}
 		return CGRect(
-			x: normalized.minX,
-			y: normalized.minY,
+			x: min(normalized.minX, windowFrame.maxX - 1),
+			y: min(normalized.minY, windowFrame.maxY - 1),
 			width: max(normalized.width, 1),
 			height: max(normalized.height, 1)
 		)
