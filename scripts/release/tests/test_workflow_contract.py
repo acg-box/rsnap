@@ -46,9 +46,11 @@ class WorkflowContractTests(unittest.TestCase):
 		self.assertIn("needs: [source, build-macos]", workflow)
 		self.assertIn("environment:\n      name: release", workflow)
 		for secret in (
-			"APPLE_CERTIFICATE_P12_BASE64",
-			"APPLE_CERTIFICATE_PASSWORD",
-			"APPLE_SIGNING_IDENTITY",
+			"ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_BASE64",
+			"ACG_MACOS_DEVELOPER_ID_APPLICATION_P12_PASSWORD",
+			"ACG_MACOS_NOTARY_API_KEY_ID",
+			"ACG_MACOS_NOTARY_API_ISSUER_ID",
+			"ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8",
 		):
 			self.assertIn(f"secrets.{secret}", workflow)
 		self.assertIn(
@@ -58,7 +60,7 @@ class WorkflowContractTests(unittest.TestCase):
 		self.assertNotIn("secrets.SPARKLE_PRIVATE_ED_KEY", workflow)
 		self.assertNotIn("APPLE_DEVELOPER_ID_APPLICATION", workflow)
 		self.assertNotIn("APPLE_NOTARY_", workflow)
-		self.assertNotIn("notarytool", workflow)
+		self.assertLess(workflow.index("scripts/build_and_run.sh stage"), workflow.index("secrets."))
 		self.assertIn("retention-days: 7", workflow)
 		self.assertIn("cargo make test-macos-release", workflow)
 		self.assertIn("scripts/release/package-macos.sh", workflow)

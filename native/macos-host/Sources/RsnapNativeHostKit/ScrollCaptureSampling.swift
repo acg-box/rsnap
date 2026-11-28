@@ -117,8 +117,8 @@ extension CaptureSessionController {
 			Self.scrollCaptureMaxPendingSampleFrames - state.pendingSampleFrames.count,
 			0
 		)
-		let acceptedFrames = Array(batch.frames.prefix(availablePendingFrameSlots))
-		state.pendingSampleFrames.append(contentsOf: acceptedFrames)
+		state.pendingSampleFrames.append(
+			contentsOf: batch.frames.prefix(availablePendingFrameSlots))
 		scrollCaptureState = state
 		startScrollCaptureObservationsIfNeeded(captureID: captureID)
 		scheduleNativeScrollCaptureSampleIfNeeded()

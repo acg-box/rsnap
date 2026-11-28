@@ -508,9 +508,10 @@ impl ScrollSession {
 			&& self.transient_burst_motion_hint_exceeds_local_authority(candidate.motion_rows)
 			&& self.last_motion_rows_hint.is_some_and(|last_hint| {
 				last_hint >= TINY_PREVIEW_ONLY_LOCAL_BURST_RECOVERY_MIN_LAST_HINT_ROWS
-			}) || candidate.source == DownwardViewportCandidateSource::PreviewOnlyLocalSample
-			&& small_recovery_lags_recent_continuity
-			&& self.transient_burst_motion_hint_exceeds_local_authority(candidate.motion_rows)
+			})
+			|| candidate.source == DownwardViewportCandidateSource::PreviewOnlyLocalSample
+				&& small_recovery_lags_recent_continuity
+				&& self.transient_burst_motion_hint_exceeds_local_authority(candidate.motion_rows)
 	}
 
 	fn should_fail_closed_exactly_corroborated_preview_local_tail_in_extreme_burst(
@@ -536,14 +537,15 @@ impl ScrollSession {
 			&& self.growth_history.iter().rev().take(2).all(|commit| {
 				commit.decision_source
 					== DownwardViewportCandidateSource::PreviewOnlyLocalSample.decision_source()
-			}) && self.last_downward_viewport_candidates_before_prune.as_ref().is_some_and(|value| {
-			let exact_committed = format!(
-				"CommittedKeyframe@{}/{}:",
-				candidate.viewport_top_y, candidate.motion_rows
-			);
+			})
+			&& self.last_downward_viewport_candidates_before_prune.as_ref().is_some_and(|value| {
+				let exact_committed = format!(
+					"CommittedKeyframe@{}/{}:",
+					candidate.viewport_top_y, candidate.motion_rows
+				);
 
-			value.contains(&exact_committed)
-		})
+				value.contains(&exact_committed)
+			})
 	}
 
 	fn should_fail_closed_preview_only_local_tail_after_unresolved_burst(

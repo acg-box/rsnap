@@ -168,7 +168,7 @@ def resolve_sparkle_layout(app: pathlib.Path) -> tuple[pathlib.Path, pathlib.Pat
 
 
 def validate_sparkle_graph(app: pathlib.Path, sparkle_version: str) -> None:
-    """Validate the known Sparkle 2.9.5 code graph without hard-coding its version letter."""
+    """Validate the known Sparkle 2.10.1 code graph without hard-coding its version letter."""
     framework, version_root = resolve_sparkle_layout(app)
     for relative_path in SPARKLE_COMPONENTS:
         require(
@@ -638,6 +638,10 @@ def main(argv: list[str] | None = None) -> int:
                 args.sparkle_version,
                 SPARKLE_PUBLIC_ED_KEY,
             )
+        elif args.archive is not None and args.appcast is None and args.checksum is None:
+            require(args.repository == CANONICAL_REPOSITORY, "unexpected repository")
+            require(args.tag == f"v{args.version}", "release tag and version differ")
+            validate_archive(args.archive, args.version, SPARKLE_PUBLIC_ED_KEY, args.sparkle_version)
         else:
             require(
                 args.archive is not None

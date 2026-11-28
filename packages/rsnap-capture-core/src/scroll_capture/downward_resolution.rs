@@ -641,7 +641,8 @@ impl ScrollSession {
 								.saturating_add(PREVIEW_ONLY_LOCAL_RECOVERY_MAX_TOLERANCE_ROWS)
 				} else {
 					previous <= PREVIEW_ONLY_LOCAL_RECOVERY_MAX_MOTION_ROWS
-						&& growth_rows > 1 && growth_rows <= PREVIEW_ONLY_LOCAL_RECOVERY_MAX_MOTION_ROWS
+						&& growth_rows > 1
+						&& growth_rows <= PREVIEW_ONLY_LOCAL_RECOVERY_MAX_MOTION_ROWS
 						&& growth_rows <= previous
 				}
 			})

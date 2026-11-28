@@ -20,10 +20,7 @@ mod startup;
 #[cfg(not(target_os = "macos"))]
 mod unsupported_platform;
 
-#[cfg(target_os = "macos")]
-pub use self::native_launcher_macos::run;
 pub use self::runtime::{
-	RUST_TELEMETRY_SCHEMA, StartupBuildInfo, init_logging, startup_build_info, telemetry_run_id,
+	RUST_TELEMETRY_SCHEMA, StartupBuildInfo, init_logging, run, startup_build_info,
+	telemetry_run_id,
 };
-#[cfg(not(target_os = "macos"))]
-pub use self::unsupported_platform::run;

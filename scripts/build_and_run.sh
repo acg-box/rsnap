@@ -10,7 +10,7 @@ MIN_SYSTEM_VERSION="14.0"
 DEFAULT_SIGN_IDENTITY="x@acg.box"
 
 PACKAGE_DIR="$ROOT_DIR/native/macos-host"
-COMMON_ROOT="$(cd "$(git -C "$ROOT_DIR" rev-parse --git-common-dir)/.." && pwd)"
+COMMON_ROOT="$(cd "$(git -C "$ROOT_DIR" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 STAGE_DIR="${RSNAP_NATIVE_HOST_STAGE_DIR:-$COMMON_ROOT/target/rsnap-native-host}"
 APP_BUNDLE="$STAGE_DIR/$APP_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
@@ -18,7 +18,6 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_FRAMEWORKS="$APP_CONTENTS/Frameworks"
 APP_BINARY="$APP_MACOS/$EXECUTABLE_NAME"
-APP_SOURCE_BINARY_CACHE="$STAGE_DIR/.${EXECUTABLE_NAME}.source-bin"
 STAGE_FINGERPRINT_FILE="$STAGE_DIR/.stage-fingerprint"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 APP_ICON_SOURCE="$ROOT_DIR/assets/app-icon/generated/app-icon.icns"
@@ -34,7 +33,6 @@ BUILD_BINARY=""
 SWIFT_BUILD_FLAGS=()
 RUST_BUILD_ARGS=(-p rsnap-host-ffi)
 RESOLVED_SIGN_IDENTITY=""
-STAGED_APP_DIRTY=0
 
 RUST_PROFILE="final-release"
 SWIFT_CONFIGURATION="release"
@@ -122,43 +120,6 @@ relink_native_host_if_missing() {
 	codesign --force --sign - --entitlements "$BUILD_ROOT/$EXECUTABLE_NAME-entitlement.plist" "$BUILD_BINARY"
 }
 
-copy_if_changed() {
-	local source="$1"
-	local destination="$2"
-	if [[ -f "$destination" ]] && cmp -s "$source" "$destination"; then
-		return 1
-	fi
-	mkdir -p "$(dirname "$destination")"
-	cp "$source" "$destination"
-	return 0
-}
-
-sync_bundle_dir() {
-	local source_dir="$1"
-	local destination_dir="$2"
-	if [[ ! -d "$source_dir" ]]; then
-		return 1
-	fi
-
-	mkdir -p "$(dirname "$destination_dir")"
-	rm -rf "$destination_dir"
-	cp -R "$source_dir" "$destination_dir"
-	return 0
-}
-
-sync_framework_dir() {
-	local source_dir="$1"
-	local destination_dir="$2"
-	if [[ ! -d "$source_dir" ]]; then
-		return 1
-	fi
-
-	mkdir -p "$(dirname "$destination_dir")"
-	rm -rf "$destination_dir"
-	ditto "$source_dir" "$destination_dir"
-	return 0
-}
-
 stage_sparkle_framework() {
 	local source_framework=""
 	if [[ -d "$PACKAGE_DIR/.build/artifacts" ]]; then
@@ -175,9 +136,8 @@ stage_sparkle_framework() {
 		echo "error: run swift package resolve/build for the Sparkle SwiftPM artifact first." >&2
 		exit 1
 	fi
-	if sync_framework_dir "$source_framework" "$APP_FRAMEWORKS/Sparkle.framework"; then
-		STAGED_APP_DIRTY=1
-	fi
+	rm -rf "$APP_FRAMEWORKS/Sparkle.framework"
+	ditto "$source_framework" "$APP_FRAMEWORKS/Sparkle.framework"
 }
 
 staged_app_rpaths() {
@@ -214,24 +174,8 @@ sanitize_staged_app_rpaths() {
 		[[ -n "$rpath" ]] || continue
 		if is_local_toolchain_rpath "$rpath"; then
 			install_name_tool -delete_rpath "$rpath" "$APP_BINARY"
-			STAGED_APP_DIRTY=1
 		fi
 	done < <(staged_app_rpaths)
-}
-
-write_if_changed() {
-	local destination="$1"
-	local contents="$2"
-	local tmp
-	tmp="$(mktemp)"
-	printf '%s' "$contents" >"$tmp"
-	if [[ -f "$destination" ]] && cmp -s "$tmp" "$destination"; then
-		rm -f "$tmp"
-		return 1
-	fi
-	mkdir -p "$(dirname "$destination")"
-	mv "$tmp" "$destination"
-	return 0
 }
 
 canonicalize_app_bundle_name() {
@@ -252,44 +196,33 @@ canonicalize_app_bundle_name() {
 			mv "$existing_bundle" "$tmp_bundle"
 			mv "$tmp_bundle" "$APP_BUNDLE"
 		fi
-		STAGED_APP_DIRTY=1
 	done < <(find "$STAGE_DIR" -maxdepth 1 -type d -iname "$desired_name" -print)
 }
 
 stage_app_bundle() {
-	canonicalize_app_bundle_name
 	mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$APP_FRAMEWORKS"
-	if [[ ! -x "$APP_BINARY" ]] || copy_if_changed "$BUILD_BINARY" "$APP_SOURCE_BINARY_CACHE"; then
-		mkdir -p "$(dirname "$APP_SOURCE_BINARY_CACHE")"
-		cp "$BUILD_BINARY" "$APP_BINARY"
-		STAGED_APP_DIRTY=1
-		chmod +x "$APP_BINARY"
-	fi
+	cp "$BUILD_BINARY" "$APP_BINARY"
+	chmod +x "$APP_BINARY"
 
 	if otool -L "$APP_BINARY" | grep 'Sparkle.framework' >/dev/null \
 		&& ! otool -l "$APP_BINARY" | grep '@executable_path/../Frameworks' >/dev/null; then
 		install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP_BINARY"
-		STAGED_APP_DIRTY=1
 	fi
 	sanitize_staged_app_rpaths
 
 	if [[ -f "$APP_ICON_SOURCE" ]]; then
-		if copy_if_changed "$APP_ICON_SOURCE" "$APP_RESOURCES/$APP_ICON_NAME"; then
-			STAGED_APP_DIRTY=1
-		fi
+		cp "$APP_ICON_SOURCE" "$APP_RESOURCES/$APP_ICON_NAME"
 	fi
 	if [[ -f "$STATUS_ICON_SOURCE" ]]; then
-		if copy_if_changed "$STATUS_ICON_SOURCE" "$APP_RESOURCES/$STATUS_ICON_NAME"; then
-			STAGED_APP_DIRTY=1
-		fi
+		cp "$STATUS_ICON_SOURCE" "$APP_RESOURCES/$STATUS_ICON_NAME"
 	fi
 
-	local resource_bundle
+	local resource_bundle destination
 	while IFS= read -r resource_bundle; do
 		[[ -n "$resource_bundle" ]] || continue
-		if sync_bundle_dir "$resource_bundle" "$APP_RESOURCES/$(basename "$resource_bundle")"; then
-			STAGED_APP_DIRTY=1
-		fi
+		destination="$APP_RESOURCES/$(basename "$resource_bundle")"
+		rm -rf "$destination"
+		cp -R "$resource_bundle" "$destination"
 	done < <(find "$BUILD_ROOT" -maxdepth 1 -name '*.bundle' -type d | sort)
 
 	stage_sparkle_framework
@@ -342,9 +275,7 @@ stage_app_bundle() {
 	info_plist_contents+='</dict>'
 	info_plist_contents+=$'\n</plist>'
 
-	if write_if_changed "$INFO_PLIST" "$info_plist_contents"; then
-		STAGED_APP_DIRTY=1
-	fi
+	printf '%s' "$info_plist_contents" >"$INFO_PLIST"
 }
 
 resolve_signing_identity() {
@@ -388,9 +319,6 @@ sign_staged_app_bundle() {
 	local requested_identity
 	local signer_args
 	requested_identity="${RSNAP_NATIVE_HOST_SIGN_IDENTITY:-$DEFAULT_SIGN_IDENTITY}"
-	if [[ "$STAGED_APP_DIRTY" != "1" ]] && codesign --verify --deep --strict "$APP_BUNDLE" >/dev/null 2>&1; then
-		return
-	fi
 	if resolve_signing_identity; then
 		signer_args=(
 			--app "$APP_BUNDLE"
@@ -426,7 +354,7 @@ import hashlib
 import os
 import sys
 
-root, rust_profile, swift_configuration, app_version, swift_toolchain = sys.argv[1:]
+root, *build_inputs = sys.argv[1:]
 targets = [
 	"Cargo.toml",
 	"Cargo.lock",
@@ -446,7 +374,7 @@ skip_dirs = {".git", ".worktrees", "target", ".build"}
 
 hasher = hashlib.sha256()
 # Toolchain changes can flip Swift compile-time availability gates, including Liquid Glass.
-for value in (rust_profile, swift_configuration, app_version, swift_toolchain):
+for value in build_inputs:
 	hasher.update(value.encode("utf-8"))
 	hasher.update(b"\0")
 
@@ -471,7 +399,9 @@ for target in targets:
 			update_file(os.path.join(dirpath, filename))
 
 print(hasher.hexdigest())
-' "$ROOT_DIR" "$RUST_PROFILE" "$SWIFT_CONFIGURATION" "$APP_VERSION" "$swift_toolchain"
+' "$ROOT_DIR" "$RUST_PROFILE" "$SWIFT_CONFIGURATION" "$APP_VERSION" "$swift_toolchain" \
+		"$SPARKLE_APPCAST_URL" "$SPARKLE_PUBLIC_ED_KEY" \
+		"${RSNAP_NATIVE_HOST_SIGN_IDENTITY:-$DEFAULT_SIGN_IDENTITY}" "${RSNAP_NATIVE_HOST_SIGN_KEYCHAIN:-}"
 }
 
 write_stage_fingerprint() {
@@ -492,20 +422,24 @@ staged_bundle_is_current() {
 	[[ -n "$expected" && "$expected" == "$actual" ]]
 }
 
+running_stage_pids() {
+	local pid executable
+	while IFS= read -r pid; do
+		executable="$(ps -p "$pid" -o comm=)" || continue
+		if [[ "$executable" -ef "$APP_BINARY" ]]; then
+			printf '%s\n' "$pid"
+		fi
+	done < <(pgrep -x "$EXECUTABLE_NAME" || true)
+}
+
 terminate_running_host() {
 	local remaining_pids=""
-	collect_running_host_pids() {
-		{
-			pgrep -x "$EXECUTABLE_NAME" || true
-			pgrep -f "$APP_BINARY" || true
-		} | awk 'NF && !seen[$0]++'
-	}
 	while IFS= read -r pid; do
 		[[ -n "$pid" ]] || continue
 		kill "$pid" >/dev/null 2>&1 || true
-	done <<<"$(collect_running_host_pids)"
+	done <<<"$(running_stage_pids)"
 	for ((attempt = 0; attempt < 20; attempt++)); do
-		remaining_pids="$(collect_running_host_pids)"
+		remaining_pids="$(running_stage_pids)"
 		[[ -z "$remaining_pids" ]] && return 0
 		sleep 0.1
 	done
@@ -515,7 +449,7 @@ terminate_running_host() {
 	done <<<"$remaining_pids"
 }
 
-if [[ "$MODE" != "stage" ]]; then
+if [[ "$MODE" != "stage" && "$MODE" != "--stage" ]]; then
 	terminate_running_host
 fi
 
@@ -582,7 +516,7 @@ case "$MODE" in
 	--verify|verify)
 		open_app
 		sleep 1
-		pgrep -x "$EXECUTABLE_NAME" >/dev/null
+		[[ -n "$(running_stage_pids)" ]]
 		;;
 	*)
 		echo "usage: $0 [run|stage|--debug|--logs|--telemetry|--verify]" >&2
