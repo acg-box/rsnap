@@ -22,7 +22,7 @@ Useful overrides:
   PATH_DURATION_MS=2500            smooth path duration
   PATH_CYCLES=3                    smooth path lissajous cycles
   HUD_FOLLOW_CASES=hud,loupe       run collapsed HUD and expanded loupe cases
-  LOUPE_TOGGLE_SETTLE_S=0.8        settle after Tab before measuring loupe follow
+  LOUPE_TOGGLE_SETTLE_S            optional pause after Tab
   MAX_SAMPLE_REFRESH_GAP_P95_MS    default: pointer/sample target budget + 1ms
   MAX_ACTIVE_LAYER_CHROME_RENDER_GAP_P95_MS default: active display target budget + 1ms
   MAX_FRAME_TICK_GAP_P95_MS        default: active display target budget + 1ms
@@ -64,8 +64,6 @@ PATH_DURATION_MS="${USER_PATH_DURATION_MS:-2500}"
 PATH_RATE_HZ="${USER_PATH_RATE_HZ:-120}"
 PATH_CYCLES="${USER_PATH_CYCLES:-3}"
 HUD_FOLLOW_CASES="${USER_HUD_FOLLOW_CASES:-hud,loupe}"
-LOUPE_TOGGLE_SETTLE_S="${LOUPE_TOGGLE_SETTLE_S:-0.8}"
-POST_PATH_SETTLE_S="${POST_PATH_SETTLE_S:-0.6}"
 export PATH_MODE PATH_DRIVER PATH_DURATION_MS PATH_RATE_HZ PATH_CYCLES
 
 if [[ -z "$DISPLAY_BOUNDS" ]]; then
@@ -104,9 +102,8 @@ run_hud_follow_case() {
 			;;
 		loupe)
 			echo "[smoke] case: loupe"
-			live_hud_focus_rsnap_overlay
-			live_hud_press_tab
-			sleep "$LOUPE_TOGGLE_SETTLE_S"
+			live_hud_send_key 48
+			if [[ -n "${LOUPE_TOGGLE_SETTLE_S:-}" ]]; then sleep "$LOUPE_TOGGLE_SETTLE_S"; fi
 			live_hud_run_mouse_path
 			;;
 		"")
@@ -117,9 +114,8 @@ run_hud_follow_case() {
 			exit 2
 			;;
 	esac
-	sleep "$POST_PATH_SETTLE_S"
-	live_hud_focus_rsnap_overlay
-	live_hud_press_escape >/dev/null 2>&1 || true
+	if [[ -n "${POST_PATH_SETTLE_S:-}" ]]; then sleep "$POST_PATH_SETTLE_S"; fi
+	live_hud_send_key 53
 	live_hud_wait_event capture.teardown "" "${POST_CLOSE_SETTLE_S:-}"
 	live_hud_stop_events
 
