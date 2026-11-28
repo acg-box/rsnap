@@ -14,7 +14,6 @@ pub(super) fn drag_preview(
 ) -> Option<GlobalRect> {
 	let live_press_start = live_press_start?;
 	let active_monitor = active_monitor?;
-
 	// Drag endpoints describe rectangle edges, including the far edge after host rounding.
 	let (left, width) =
 		drag_axis(live_press_start.x, point.x, active_monitor.origin.x, active_monitor.width)?;
@@ -26,18 +25,6 @@ pub(super) fn drag_preview(
 	}
 
 	Some(GlobalRect::new(left, top, width.max(1), height.max(1)))
-}
-
-fn drag_axis(anchor: i32, current: i32, origin: i32, extent: u32) -> Option<(i32, u32)> {
-	let end = origin.saturating_add_unsigned(extent);
-	let start = anchor.min(current);
-
-	if end <= origin || start < origin || anchor.max(current) > end {
-		return None;
-	}
-
-	// Keep a one-point selection along the far edge inside the display.
-	Some((start.min(end - 1), anchor.abs_diff(current)))
 }
 
 pub(super) fn default_selection(
@@ -152,6 +139,18 @@ pub(super) fn frozen_cursor_intent(
 	CursorIntent::Default
 }
 
+fn drag_axis(anchor: i32, current: i32, origin: i32, extent: u32) -> Option<(i32, u32)> {
+	let end = origin.saturating_add_unsigned(extent);
+	let start = anchor.min(current);
+
+	if end <= origin || start < origin || anchor.max(current) > end {
+		return None;
+	}
+
+	// Keep a one-point selection along the far edge inside the display.
+	Some((start.min(end - 1), anchor.abs_diff(current)))
+}
+
 fn point_in_handle(point: GlobalPoint, handle_x: i32, handle_y: i32, radius: i32) -> bool {
 	(point.x - handle_x).abs() <= radius && (point.y - handle_y).abs() <= radius
 }
@@ -213,6 +212,7 @@ mod tests {
 				edge.x.abs_diff(center.x).max(1),
 				edge.y.abs_diff(center.y).max(1),
 			);
+
 			for (anchor, current) in [(edge, center), (center, edge)] {
 				assert_eq!(
 					selection_interaction::drag_preview(Some(anchor), current, Some(display)),
