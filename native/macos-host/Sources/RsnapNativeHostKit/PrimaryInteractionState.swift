@@ -71,7 +71,8 @@ package struct PrimaryInteractionState: Equatable {
 
 	package func immediateDragSelectionGlobal(
 		current: CGPoint?,
-		in windowFrame: CGRect
+		in windowFrame: CGRect,
+		backingScale: CGFloat
 	) -> CGRect? {
 		guard let dragStartGlobal, dragExceededThreshold else {
 			return nil
@@ -80,7 +81,8 @@ package struct PrimaryInteractionState: Equatable {
 		guard windowFrame.inclusivelyContains(dragStartGlobal) else {
 			return nil
 		}
-		let normalized = windowFrame.normalizedRect(anchor: dragStartGlobal, current: current)
+		let normalized = windowFrame.normalizedRect(
+			anchor: dragStartGlobal, current: current, backingScale: backingScale)
 		guard max(normalized.width, normalized.height) >= 1 else {
 			return nil
 		}

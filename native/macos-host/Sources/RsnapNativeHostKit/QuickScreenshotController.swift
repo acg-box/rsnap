@@ -9,6 +9,11 @@ struct QuickScreenshotDisplayFrame {
 	let frame: CGRect
 	let image: CGImage
 	let capturedAtUptime: TimeInterval
+
+	func selectionRect(from anchor: CGPoint, to current: CGPoint) -> CGRect {
+		frame.normalizedRect(
+			anchor: anchor, current: current, backingScale: CGFloat(image.width) / frame.width)
+	}
 }
 
 struct QuickScreenshotSelection {
@@ -241,11 +246,7 @@ private final class QuickScreenshotAcquisitionController {
 			?? QuickScreenshotSelectionOverlayController(displayFrames: [displayFrame])
 		self.overlayController = overlayController
 		overlayController.prepare()
-		let initialSelection = Self.normalizedRect(
-			anchor: point,
-			current: point,
-			in: displayFrame.frame
-		)
+		let initialSelection = displayFrame.selectionRect(from: point, to: point)
 		overlayController.show(initialSelection: initialSelection)
 		updateSelection(to: point)
 		let frameAgeMilliseconds =
@@ -262,12 +263,8 @@ private final class QuickScreenshotAcquisitionController {
 		guard case .selecting(let anchor, _, let displayFrame) = state else {
 			return
 		}
-		let clampedPoint = Self.clamped(point, to: displayFrame.frame)
-		let rect = Self.normalizedRect(
-			anchor: anchor,
-			current: clampedPoint,
-			in: displayFrame.frame
-		)
+		let clampedPoint = displayFrame.frame.clampedPoint(point)
+		let rect = displayFrame.selectionRect(from: anchor, to: clampedPoint)
 		state = .selecting(anchor: anchor, current: clampedPoint, displayFrame: displayFrame)
 		overlayController?.update(selection: rect)
 	}
@@ -278,12 +275,8 @@ private final class QuickScreenshotAcquisitionController {
 			return
 		}
 		state = .finishing
-		let clampedPoint = Self.clamped(point, to: displayFrame.frame)
-		let rect = Self.normalizedRect(
-			anchor: anchor,
-			current: clampedPoint,
-			in: displayFrame.frame
-		)
+		let clampedPoint = displayFrame.frame.clampedPoint(point)
+		let rect = displayFrame.selectionRect(from: anchor, to: clampedPoint)
 		guard
 			rect.width >= Self.minimumSelectionSide,
 			rect.height >= Self.minimumSelectionSide
@@ -422,28 +415,6 @@ private final class QuickScreenshotAcquisitionController {
 		}
 		return displayCreateImageForRect?(displayID, quartzRect)?
 			.takeRetainedValue()
-	}
-
-	private static func clamped(_ point: CGPoint, to frame: CGRect) -> CGPoint {
-		CGPoint(
-			x: point.x.clamped(to: frame.minX...frame.maxX),
-			y: point.y.clamped(to: frame.minY...frame.maxY)
-		)
-	}
-
-	private static func normalizedRect(
-		anchor: CGPoint,
-		current: CGPoint,
-		in frame: CGRect
-	) -> CGRect {
-		let clampedAnchor = clamped(anchor, to: frame)
-		let clampedCurrent = clamped(current, to: frame)
-		return CGRect(
-			x: min(clampedAnchor.x, clampedCurrent.x),
-			y: min(clampedAnchor.y, clampedCurrent.y),
-			width: abs(clampedCurrent.x - clampedAnchor.x),
-			height: abs(clampedCurrent.y - clampedAnchor.y)
-		)
 	}
 
 	private typealias DisplayCreateImageForRect =

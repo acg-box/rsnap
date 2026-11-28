@@ -650,7 +650,8 @@ final class CaptureHostView: NSView {
 		guard
 			let globalRect = livePrimaryInteraction.immediateDragSelectionGlobal(
 				current: livePointerPreview.currentPoint(fallback: scene.pointer),
-				in: window.frame
+				in: window.frame,
+				backingScale: window.backingScaleFactor
 			)
 		else {
 			return nil
