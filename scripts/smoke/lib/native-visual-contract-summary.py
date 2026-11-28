@@ -45,18 +45,6 @@ def int_field(values: dict[str, str], key: str) -> int:
     return int(values.get(key, "0"))
 
 
-def paeth(left: int, up: int, up_left: int) -> int:
-    estimate = left + up - up_left
-    left_distance = abs(estimate - left)
-    up_distance = abs(estimate - up)
-    up_left_distance = abs(estimate - up_left)
-    if left_distance <= up_distance and left_distance <= up_left_distance:
-        return left
-    if up_distance <= up_left_distance:
-        return up
-    return up_left
-
-
 def count_leaked_drag_border(
     path: str, display_bounds: str, drag_points: str
 ) -> tuple[float, int] | None:

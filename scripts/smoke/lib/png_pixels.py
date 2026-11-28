@@ -10,6 +10,18 @@ def png_dimensions(path: str) -> tuple[int, int] | None:
     return struct.unpack(">II", header[16:24])
 
 
+def paeth(left: int, up: int, up_left: int) -> int:
+    estimate = left + up - up_left
+    left_distance = abs(estimate - left)
+    up_distance = abs(estimate - up)
+    up_left_distance = abs(estimate - up_left)
+    if left_distance <= up_distance and left_distance <= up_left_distance:
+        return left
+    if up_distance <= up_left_distance:
+        return up
+    return up_left
+
+
 def png_rgb_rows(path: str) -> tuple[int, int, int, list[bytes]] | None:
     with open(path, "rb") as handle:
         data = handle.read()
