@@ -209,6 +209,7 @@ Native-host local loop:
 Smoke/perf entrypoints:
 
 ```sh
+scripts/smoke/native-drag-edges-macos.py /Applications/Rsnap.app
 scripts/smoke/native-hud-follow-macos.sh
 scripts/smoke/native-visual-contract-macos.sh
 scripts/smoke/native-scroll-capture-macos.sh
@@ -223,6 +224,9 @@ scripts/perf/macos.sh
 
 `scripts/smoke/macos.sh` runs the native visual contract and HUD-follow smoke. `scripts/perf/macos.sh`
 runs the deterministic Rust perf sweep plus the native-host HUD-follow and visual-contract smokes.
+
+The edge smoke starts the specified app with a temporary export directory. On an unlocked Mac, it
+checks PNG dimensions and the outermost pixel for inward and outward drags at eight positions.
 
 For durable command selection, verification order, baseline workflow, and asset ownership:
 

@@ -420,7 +420,7 @@ enum RsnapNativeHostKitProbe {
 			state.completionPoint(for: CGPoint(x: 4, y: 30)) == CGPoint(x: 4, y: 30),
 			state.immediateDragSelectionGlobal(
 				current: CGPoint(x: 4, y: 30),
-				in: CGRect(x: 0, y: 0, width: 100, height: 100)
+				in: CGRect(x: 0, y: 0, width: 100, height: 100), backingScale: 2
 			) == CGRect(x: 4, y: 20, width: 6, height: 10)
 		else {
 			fatalError("live primary state should preserve drag threshold behavior")
@@ -433,7 +433,7 @@ enum RsnapNativeHostKitProbe {
 			state.hoverChromeSuppressed == false,
 			state.immediateDragSelectionGlobal(
 				current: nil,
-				in: CGRect(x: 0, y: 0, width: 100, height: 100)
+				in: CGRect(x: 0, y: 0, width: 100, height: 100), backingScale: 2
 			) == CGRect(x: 4, y: 20, width: 6, height: 10)
 		else {
 			fatalError("live primary state should preserve release behavior")
@@ -458,7 +458,8 @@ enum RsnapNativeHostKitProbe {
 			state.begin(at: corner)
 			guard
 				state.updateDragThreshold(from: current, threshold: 3),
-				state.immediateDragSelectionGlobal(current: current, in: frame) == expected
+				state.immediateDragSelectionGlobal(current: current, in: frame, backingScale: 2)
+					== expected
 			else {
 				fatalError("Edge drags must preview the selected region inside the display.")
 			}

@@ -1,4 +1,5 @@
 import CoreGraphics
+import RsnapHostBridge
 
 extension CGRect {
 	package func inclusivelyContains(_ point: CGPoint) -> Bool {
@@ -17,16 +18,17 @@ extension CGRect {
 		)
 	}
 
-	private func clampedPoint(_ point: CGPoint) -> CGPoint {
+	func clampedPoint(_ point: CGPoint) -> CGPoint {
 		CGPoint(
 			x: point.x.clamped(to: minX...maxX),
 			y: point.y.clamped(to: minY...maxY)
 		)
 	}
 
-	package func normalizedRect(anchor: CGPoint, current: CGPoint) -> CGRect {
-		let clampedAnchor = clampedPoint(anchor)
-		let clampedCurrent = clampedPoint(current)
+	package func normalizedRect(anchor: CGPoint, current: CGPoint, backingScale: CGFloat) -> CGRect
+	{
+		let clampedAnchor = dragEndpoint(clampedPoint(anchor), backingScale: backingScale)
+		let clampedCurrent = dragEndpoint(clampedPoint(current), backingScale: backingScale)
 		return CGRect(
 			x: min(clampedAnchor.x, clampedCurrent.x),
 			y: min(clampedAnchor.y, clampedCurrent.y),
