@@ -227,6 +227,9 @@ runs the deterministic Rust perf sweep plus the native-host HUD-follow and visua
 
 The edge smoke starts the specified app with a temporary export directory. On an unlocked Mac, it
 checks PNG dimensions and the outermost pixel for inward and outward drags at eight positions.
+The visual, HUD, scroll, and prepared-export smokes keep a log of the tested app in
+`target/telemetry/`. They advance on capture events and use the current staged build when its
+inputs match. Performance probes keep their sampling windows.
 
 For durable command selection, verification order, baseline workflow, and asset ownership:
 
