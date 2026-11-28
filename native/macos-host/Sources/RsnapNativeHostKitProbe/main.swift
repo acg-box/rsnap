@@ -34,6 +34,7 @@ enum RsnapNativeHostKitProbe {
 		assertPointerDispatchSupport()
 		assertPointerDispatchQueueSemantics()
 		assertPrimaryInteractionState()
+		assertDisplayEdgeDragPreview()
 		assertDisplayHandoffState()
 		assertToolbarBackdropState()
 		assertToolbarBackdropWorker()
@@ -441,6 +442,26 @@ enum RsnapNativeHostKitProbe {
 		state.reset()
 		guard state == PrimaryInteractionState() else {
 			fatalError("live primary state should reset to idle")
+		}
+	}
+
+	private static func assertDisplayEdgeDragPreview() {
+		let frame = CGRect(x: -200, y: -100, width: 200, height: 100)
+		let corner = CGPoint(x: frame.maxX, y: frame.maxY)
+		let cases: [(CGPoint, CGRect)] = [
+			(CGPoint(x: -40, y: -20), CGRect(x: -40, y: -20, width: 40, height: 20)),
+			(CGPoint(x: 0, y: -20), CGRect(x: -1, y: -20, width: 1, height: 20)),
+			(CGPoint(x: -40, y: 0), CGRect(x: -40, y: -1, width: 40, height: 1)),
+		]
+		for (current, expected) in cases {
+			var state = PrimaryInteractionState()
+			state.begin(at: corner)
+			guard
+				state.updateDragThreshold(from: current, threshold: 3),
+				state.immediateDragSelectionGlobal(current: current, in: frame) == expected
+			else {
+				fatalError("Edge drags must preview the selected region inside the display.")
+			}
 		}
 	}
 

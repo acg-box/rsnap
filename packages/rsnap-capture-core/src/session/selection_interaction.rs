@@ -15,20 +15,29 @@ pub(super) fn drag_preview(
 	let live_press_start = live_press_start?;
 	let active_monitor = active_monitor?;
 
-	if !active_monitor.contains(live_press_start) || !active_monitor.contains(point) {
-		return None;
-	}
-
-	let left = live_press_start.x.min(point.x);
-	let top = live_press_start.y.min(point.y);
-	let width = live_press_start.x.abs_diff(point.x);
-	let height = live_press_start.y.abs_diff(point.y);
+	// Drag endpoints describe rectangle edges, including the far edge after host rounding.
+	let (left, width) =
+		drag_axis(live_press_start.x, point.x, active_monitor.origin.x, active_monitor.width)?;
+	let (top, height) =
+		drag_axis(live_press_start.y, point.y, active_monitor.origin.y, active_monitor.height)?;
 
 	if width.max(height) < LIVE_SELECTION_DRAG_THRESHOLD_POINTS {
 		return None;
 	}
 
 	Some(GlobalRect::new(left, top, width.max(1), height.max(1)))
+}
+
+fn drag_axis(anchor: i32, current: i32, origin: i32, extent: u32) -> Option<(i32, u32)> {
+	let end = origin.saturating_add_unsigned(extent);
+	let start = anchor.min(current);
+
+	if end <= origin || start < origin || anchor.max(current) > end {
+		return None;
+	}
+
+	// Keep a one-point selection along the far edge inside the display.
+	Some((start.min(end - 1), anchor.abs_diff(current)))
 }
 
 pub(super) fn default_selection(
@@ -178,6 +187,61 @@ mod tests {
 				Some(GlobalPoint::new(120, 220)),
 				GlobalPoint::new(90, 300),
 				Some(monitor()),
+			),
+			None
+		);
+	}
+
+	#[test]
+	fn drag_preview_accepts_display_boundaries_in_either_direction() {
+		let display = MonitorRect { origin: GlobalPoint::new(-640, -240), ..monitor() };
+		let center = GlobalPoint::new(-320, 0);
+
+		for edge in [
+			GlobalPoint::new(-640, 0),
+			GlobalPoint::new(0, 0),
+			GlobalPoint::new(-320, -240),
+			GlobalPoint::new(-320, 240),
+			GlobalPoint::new(-640, -240),
+			GlobalPoint::new(0, -240),
+			GlobalPoint::new(-640, 240),
+			GlobalPoint::new(0, 240),
+		] {
+			let expected = GlobalRect::new(
+				edge.x.min(center.x),
+				edge.y.min(center.y),
+				edge.x.abs_diff(center.x).max(1),
+				edge.y.abs_diff(center.y).max(1),
+			);
+			for (anchor, current) in [(edge, center), (center, edge)] {
+				assert_eq!(
+					selection_interaction::drag_preview(Some(anchor), current, Some(display)),
+					Some(expected)
+				);
+			}
+		}
+
+		assert_eq!(
+			selection_interaction::drag_preview(
+				Some(GlobalPoint::new(0, 240)),
+				GlobalPoint::new(0, 100),
+				Some(display)
+			),
+			Some(GlobalRect::new(-1, 100, 1, 140))
+		);
+		assert_eq!(
+			selection_interaction::drag_preview(
+				Some(GlobalPoint::new(0, 240)),
+				GlobalPoint::new(-100, 240),
+				Some(display)
+			),
+			Some(GlobalRect::new(-100, 239, 100, 1))
+		);
+		assert_eq!(
+			selection_interaction::drag_preview(
+				Some(center),
+				GlobalPoint::new(1, 0),
+				Some(display)
 			),
 			None
 		);
