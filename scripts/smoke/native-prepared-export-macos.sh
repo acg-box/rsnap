@@ -17,14 +17,10 @@ Runs focused native-host prepared-export smokes:
 
 Useful overrides:
   PREPARED_EXPORT_CASES=annotation-copy,annotation-save,plain-ocr,annotation-ocr-disabled
-  POST_FREEZE_SETTLE_S=0.25
-  POST_PREPARED_SETTLE_S=0.75
-  POST_ANNOTATION_SETTLE_S=0.75
-  POST_ACTION_SETTLE_S=0.35
+  POST_ACTION_SETTLE_S                  optional pause after an action
   EXPECT_ANNOTATION_COPY_CACHE_HIT=1
   EXPECT_ANNOTATION_SAVE_CACHE_HIT=1
   EXPECT_OCR_CACHE_HIT=1
-  POST_DRAG_FREEZE_SETTLE_S=2.4
   MAX_FREEZE_COMMIT_TOTAL_MS=1800
   MAX_FREEZE_SNAPSHOT_WAIT_MS=2200
   MAX_FROZEN_FIRST_DISPLAY_HANDOFF_MS=120
@@ -63,11 +59,6 @@ PREF_DOMAIN="${RSNAP_PREF_DOMAIN:-ink.hack.rsnap}"
 PREF_SNAPSHOT="$(mktemp "${TMPDIR:-/tmp}/rsnap-prepared-export-prefs.XXXXXX.plist")"
 PREF_SNAPSHOT_EXISTS=0
 PREPARED_EXPORT_CASES="${PREPARED_EXPORT_CASES:-annotation-copy,annotation-save,plain-ocr,annotation-ocr-disabled}"
-POST_FREEZE_SETTLE_S="${POST_FREEZE_SETTLE_S:-0.25}"
-POST_DRAG_FREEZE_SETTLE_S="${POST_DRAG_FREEZE_SETTLE_S:-2.4}"
-POST_PREPARED_SETTLE_S="${POST_PREPARED_SETTLE_S:-0.75}"
-POST_ANNOTATION_SETTLE_S="${POST_ANNOTATION_SETTLE_S:-0.75}"
-POST_ACTION_SETTLE_S="${POST_ACTION_SETTLE_S:-0.35}"
 EXPECT_ANNOTATION_COPY_CACHE_HIT="${EXPECT_ANNOTATION_COPY_CACHE_HIT:-1}"
 EXPECT_ANNOTATION_SAVE_CACHE_HIT="${EXPECT_ANNOTATION_SAVE_CACHE_HIT:-1}"
 EXPECT_OCR_CACHE_HIT="${EXPECT_OCR_CACHE_HIT:-${EXPECT_ANNOTATION_OCR_CACHE_HIT:-1}}"
@@ -78,6 +69,7 @@ PATH_CYCLES="${PATH_CYCLES:-1}"
 SAVE_OUTPUT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rsnap-prepared-export-save.XXXXXX")"
 
 restore_preferences() {
+	live_hud_stop_events
 	live_hud_stop_awake_assertion
 	live_hud_cancel_capture_if_present
 	if [[ "$PREF_SNAPSHOT_EXISTS" == "1" ]]; then
@@ -97,7 +89,7 @@ fi
 trap restore_preferences EXIT
 
 configure_preferences() {
-	defaults write "$PREF_DOMAIN" captureHotkey -string Option-X
+	defaults write "$PREF_DOMAIN" captureHotkey -string Control-Option-Shift-X
 	defaults write "$PREF_DOMAIN" hudGlassEnabled -bool true
 	defaults write "$PREF_DOMAIN" hudGlassMode -string liquid_glass
 	defaults write "$PREF_DOMAIN" liquidGlassStyle -string clear
@@ -106,34 +98,6 @@ configure_preferences() {
 	defaults write "$PREF_DOMAIN" outputDirectory -string "$SAVE_OUTPUT_DIR"
 	defaults write "$PREF_DOMAIN" outputFilenamePrefix -string rsnap-smoke
 	defaults write "$PREF_DOMAIN" outputNaming -string sequence
-}
-
-press_capture_hotkey() {
-	live_hud_start_new_capture
-}
-
-press_space() {
-	osascript <<'APPLESCRIPT' >/dev/null
-tell application "System Events"
-	key code 49
-end tell
-APPLESCRIPT
-}
-
-press_command_s() {
-	osascript <<'APPLESCRIPT' >/dev/null
-tell application "System Events"
-	key code 1 using command down
-end tell
-APPLESCRIPT
-}
-
-press_plain_r() {
-	osascript <<'APPLESCRIPT' >/dev/null
-tell application "System Events"
-	key code 15
-end tell
-APPLESCRIPT
 }
 
 click_frozen_toolbar_item() {
@@ -430,12 +394,8 @@ PY
 
 run_prepared_export_case() {
 	local case_name="$1"
-	local case_started_epoch telemetry_last out_dir
-
-	case_started_epoch="$(date +%s)"
-	press_capture_hotkey
-	sleep "$POST_FREEZE_SETTLE_S"
-	live_hud_focus_rsnap_overlay
+	live_hud_start_new_capture
+	live_hud_wait_event capture_timing.start_capture "" "${POST_FREEZE_SETTLE_S:-}"
 	PATH_POINTS="$DRAG_POINTS" \
 		PATH_MODE="drag-region" \
 		PATH_DRIVER="${PATH_DRIVER:-event}" \
@@ -443,8 +403,7 @@ run_prepared_export_case() {
 		PATH_RATE_HZ="${PATH_RATE_HZ:-120}" \
 		PATH_HOLD_BEFORE_RELEASE_MS="${DRAG_HOLD_BEFORE_RELEASE_MS:-180}" \
 		live_hud_run_mouse_path
-	sleep "$POST_DRAG_FREEZE_SETTLE_S"
-	live_hud_focus_rsnap_overlay
+	live_hud_wait_event capture_timing.frozen_first_display_handoff "" "${POST_DRAG_FREEZE_SETTLE_S:-}"
 
 	if [[ "$case_name" == annotation-* ]]; then
 		click_frozen_toolbar_item 1
@@ -456,33 +415,40 @@ run_prepared_export_case() {
 			PATH_RATE_HZ="${PATH_RATE_HZ:-120}" \
 			PATH_HOLD_BEFORE_RELEASE_MS="${ANNOTATION_HOLD_BEFORE_RELEASE_MS:-40}" \
 			live_hud_run_mouse_path
-		sleep "$POST_ANNOTATION_SETTLE_S"
+		live_hud_wait_event capture_timing.prepared_frozen_export reason=annotation_finish "${POST_ANNOTATION_SETTLE_S:-}"
 	else
-		sleep "$POST_PREPARED_SETTLE_S"
+		live_hud_wait_event capture_timing.prepared_recognize_text_image reason=freeze_commit "${POST_PREPARED_SETTLE_S:-}"
 	fi
-	live_hud_focus_rsnap_overlay
 
 	case "$case_name" in
 		annotation-copy)
 			osascript -e 'set the clipboard to ""' >/dev/null
-			press_space
+			live_hud_send_key 49
+			live_hud_wait_event capture_timing.copy_capture
 			;;
 		annotation-save)
-			press_command_s
+			live_hud_send_key "1 using command down"
+			live_hud_wait_event capture_timing.save_capture
 			;;
-		annotation-ocr-disabled|plain-ocr)
-			press_plain_r
+		plain-ocr)
+			live_hud_send_key 15
+			live_hud_wait_event capture_timing.recognize_text
+			;;
+		annotation-ocr-disabled)
+			live_hud_send_key 15
+			# Observe the disabled shortcut for an unexpected OCR request.
+			sleep "${POST_ACTION_SETTLE_S:-0.35}"
 			;;
 		*)
 			echo "[smoke] FAIL unknown prepared export case=$case_name" >&2
 			return 2
 			;;
 	esac
-	sleep "$POST_ACTION_SETTLE_S"
-	telemetry_last="$(( $(date +%s) - case_started_epoch + 10 ))s"
-	out_dir="$(RSNAP_TELEMETRY_LAST="$telemetry_last" "$ROOT_DIR/scripts/telemetry/native-host.sh" collect)"
-	smoke_log "telemetry: $out_dir"
-	parse_telemetry "$out_dir/native-host.oslog" \
+	if [[ "$case_name" != annotation-ocr-disabled ]]; then
+		live_hud_wait_event capture.teardown "" "${POST_ACTION_SETTLE_S:-}"
+	fi
+	smoke_log "telemetry: $LIVE_HUD_LOG"
+	parse_telemetry "$LIVE_HUD_LOG" \
 		"$case_name" \
 		"$EXPECT_ANNOTATION_COPY_CACHE_HIT" \
 		"$EXPECT_ANNOTATION_SAVE_CACHE_HIT" \
@@ -500,10 +466,10 @@ smoke_log "display bounds: $DISPLAY_BOUNDS"
 smoke_log "drag points: $DRAG_POINTS annotation_points=$ANNOTATION_POINTS"
 smoke_log "cases: $PREPARED_EXPORT_CASES"
 configure_preferences
-RSNAP_NATIVE_HOST_FORCE_REBUILD="${RSNAP_NATIVE_HOST_FORCE_REBUILD:-1}" \
-	APP_POST_VERIFY_SETTLE_S="${APP_POST_VERIFY_SETTLE_S:-0}" \
+APP_POST_VERIFY_SETTLE_S="${APP_POST_VERIFY_SETTLE_S:-0}" \
 	"$ROOT_DIR/scripts/build_and_run.sh" verify
 
+live_hud_start_events
 IFS=',' read -r -a PREPARED_EXPORT_CASE_ARRAY <<<"$PREPARED_EXPORT_CASES"
 for case_name in "${PREPARED_EXPORT_CASE_ARRAY[@]}"; do
 	case_name="$(echo "$case_name" | tr -d '[:space:]')"

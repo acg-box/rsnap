@@ -210,8 +210,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sleep 0.5
-curl -fsSL "$APPCAST_URL" >/dev/null
+for attempt in {1..40}; do
+	if curl -fsSL "$APPCAST_URL" >/dev/null 2>&1; then break; fi
+	if ! kill -0 "$server_pid" 2>/dev/null || [[ "$attempt" == 40 ]]; then
+		echo "error: the local update feed did not become available" >&2
+		exit 1
+	fi
+	sleep 0.05
+done
 
 cat <<EOF
 Local Sparkle update smoke is ready.

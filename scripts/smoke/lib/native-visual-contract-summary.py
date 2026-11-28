@@ -46,9 +46,8 @@ def int_field(values: dict[str, str], key: str) -> int:
 
 
 def count_leaked_drag_border(
-    path: str, display_bounds: str, drag_points: str
+    decoded, display_bounds: str, drag_points: str
 ) -> tuple[float, int] | None:
-    decoded = png_rgb_rows(path)
     if decoded is None:
         return None
     width, height, channels, rows = decoded
@@ -90,9 +89,8 @@ def count_leaked_drag_border(
 
 
 def count_leaked_horizontal_seam(
-    path: str, display_bounds: str, drag_points: str
+    decoded, display_bounds: str, drag_points: str
 ) -> tuple[float, int] | None:
-    decoded = png_rgb_rows(path)
     if decoded is None:
         return None
     width, height, channels, rows = decoded
@@ -468,8 +466,9 @@ if drag_screenshot_path:
                 if width < 500 or height < 400:
                     failures.append(f"drag screenshot too small: {width}x{height}")
                 if visual_display_bounds and visual_drag_points:
+                    decoded = png_rgb_rows(drag_path)
                     leak = count_leaked_drag_border(
-                        drag_path, visual_display_bounds, visual_drag_points
+                        decoded, visual_display_bounds, visual_drag_points
                     )
                     if leak is None:
                         failures.append("drag screenshot could not be decoded for border-leak check")
@@ -487,7 +486,7 @@ if drag_screenshot_path:
                                 f"(ratio={leak_ratio:.5f}, pixels={leak_pixels})"
                             )
                     seam = count_leaked_horizontal_seam(
-                        drag_path, visual_display_bounds, visual_drag_points
+                        decoded, visual_display_bounds, visual_drag_points
                     )
                     if seam is None:
                         failures.append("drag screenshot could not be decoded for seam check")

@@ -78,9 +78,6 @@ PATH_RATE_HZ="${PATH_RATE_HZ:-120}"
 VISUAL_CONTRACT_CASES="${VISUAL_CONTRACT_CASES:-liquid}"
 VISUAL_BACKGROUND_MODE="${VISUAL_BACKGROUND_MODE:-none}"
 APP_POST_VERIFY_SETTLE_S="${APP_POST_VERIFY_SETTLE_S:-0}"
-OVERLAY_SETTLE_S="${OVERLAY_SETTLE_S:-0.35}"
-POST_FREEZE_SETTLE_S="${POST_FREEZE_SETTLE_S:-0.08}"
-POST_CLOSE_SETTLE_S="${POST_CLOSE_SETTLE_S:-0.18}"
 REPEATED_CLICK_FREEZES="${REPEATED_CLICK_FREEZES:-1}"
 VERIFY_CLICK_FROZEN_MOVE="${VERIFY_CLICK_FROZEN_MOVE:-0}"
 REPEATED_DRAG_FREEZES="${REPEATED_DRAG_FREEZES:-2}"
@@ -97,6 +94,7 @@ PREF_SNAPSHOT_EXISTS=0
 VISUAL_BACKGROUND_PID=""
 
 restore_preferences() {
+	live_hud_stop_events
 	live_hud_stop_awake_assertion
 	live_hud_cancel_capture_if_present
 	if [[ -n "$VISUAL_BACKGROUND_PID" ]]; then
@@ -117,20 +115,16 @@ if defaults export "$PREF_DOMAIN" "$PREF_SNAPSHOT" >/dev/null 2>&1; then
 fi
 trap restore_preferences EXIT
 
-press_capture_hotkey() {
-	live_hud_start_new_capture
-}
-
 open_capture_overlay() {
-	press_capture_hotkey
-	sleep "$OVERLAY_SETTLE_S"
+	live_hud_start_new_capture
+	live_hud_wait_event capture_timing.start_capture "" "${OVERLAY_SETTLE_S:-}"
 	live_hud_focus_rsnap_overlay
 }
 
 close_capture_overlay() {
 	live_hud_focus_rsnap_overlay >/dev/null 2>&1 || true
 	live_hud_press_escape >/dev/null 2>&1 || true
-	sleep "$POST_CLOSE_SETTLE_S"
+	live_hud_wait_event capture.teardown "" "${POST_CLOSE_SETTLE_S:-}"
 }
 
 start_visual_background() {
@@ -281,7 +275,7 @@ PY
 configure_case_preferences() {
 	local case_name="$1"
 
-	defaults write "$PREF_DOMAIN" captureHotkey -string Option-X
+	defaults write "$PREF_DOMAIN" captureHotkey -string Control-Option-Shift-X
 	defaults write "$PREF_DOMAIN" hudGlassEnabled -bool true
 	defaults write "$PREF_DOMAIN" liquidGlassStyle -string clear
 	defaults write "$PREF_DOMAIN" toolbarPlacement -string bottom
@@ -302,7 +296,7 @@ configure_case_preferences() {
 
 run_visual_case() {
 	local case_name="$1"
-	local case_tmp_dir drag_screenshot_path drag_screenshot_paths frozen_screenshot_paths screenshot_path background_ready_path case_started_epoch out_dir
+	local case_tmp_dir drag_screenshot_path drag_screenshot_paths frozen_screenshot_paths screenshot_path background_ready_path case_started_epoch
 	local mask_probe_path
 	local cursor_helper_bin mask_probe_bin
 
@@ -331,7 +325,7 @@ run_visual_case() {
 	"$ROOT_DIR/scripts/build_and_run.sh" verify >/tmp/rsnap-native-visual-contract-build.out
 	smoke_log "native host verified"
 	sleep "$APP_POST_VERIFY_SETTLE_S"
-	close_capture_overlay
+	live_hud_start_events
 
 	for ((drag_index = 1; drag_index <= REPEATED_DRAG_FREEZES; drag_index++)); do
 		smoke_log "repeated drag freeze $drag_index/$REPEATED_DRAG_FREEZES"
@@ -446,7 +440,7 @@ PY
 			PATH_RATE_HZ="$PATH_RATE_HZ" \
 			PATH_HOLD_BEFORE_RELEASE_MS="$DRAG_HOLD_BEFORE_RELEASE_MS" \
 			"$cursor_helper_bin"
-			sleep "$POST_FREEZE_SETTLE_S"
+			live_hud_wait_event capture_timing.frozen_first_display_handoff "" "${POST_FREEZE_SETTLE_S:-}"
 			close_capture_overlay
 			smoke_log "drag $drag_index closed overlay"
 			continue
@@ -509,7 +503,6 @@ PY
 		fi
 		smoke_log "drag $drag_index mask probe finished"
 
-		sleep "$POST_FREEZE_SETTLE_S"
 		if ! wait_file_nonempty "$screenshot_path"; then
 			live_hud_focus_rsnap_overlay
 			live_hud_press_escape >/dev/null 2>&1 || true
@@ -533,7 +526,7 @@ PY
 		PATH_DRIVER=event \
 		PATH_POINTS="$CLICK_POINTS" \
 		"$cursor_helper_bin"
-		sleep "$POST_FREEZE_SETTLE_S"
+		live_hud_wait_event capture_timing.frozen_first_display_handoff "" "${POST_FREEZE_SETTLE_S:-}"
 		live_hud_focus_rsnap_overlay
 		if [[ "$VERIFY_CLICK_FROZEN_MOVE" == "1" ]]; then
 			PATH_MODE=drag-region \
@@ -543,13 +536,14 @@ PY
 			PATH_RATE_HZ=120 \
 			PATH_HOLD_BEFORE_RELEASE_MS=0 \
 			"$cursor_helper_bin"
-			sleep "$POST_FREEZE_SETTLE_S"
+			sleep "${POST_FREEZE_SETTLE_S:-0.08}"
 			live_hud_focus_rsnap_overlay
 			smoke_log "click guard $click_index attempted forbidden frozen move"
 		fi
 		close_capture_overlay
 		smoke_log "click guard $click_index closed overlay"
 	done
+	live_hud_stop_events
 	stop_visual_background
 
 	local expected_editability
@@ -570,24 +564,12 @@ PY
 	else
 		max_transform_commits=""
 	fi
-	local telemetry_last
-	telemetry_last="${RSNAP_TELEMETRY_LAST:-}"
-	if [[ -z "$telemetry_last" ]]; then
-		local elapsed_seconds
-		elapsed_seconds="$(($(date +%s) - case_started_epoch + 10))"
-		if ((elapsed_seconds < 20)); then
-			elapsed_seconds=20
-		fi
-		telemetry_last="${elapsed_seconds}s"
-	fi
 	local summary_screenshot_path
 	summary_screenshot_path="$screenshot_path"
 	if ((REPEATED_DRAG_FREEZES == 0)); then
 		summary_screenshot_path=""
 	fi
-	smoke_log "collect telemetry last=$telemetry_last"
-	out_dir="$(RSNAP_TELEMETRY_LAST="$telemetry_last" "$ROOT_DIR/scripts/telemetry/native-host.sh" collect)"
-	smoke_log "telemetry: $out_dir"
+	smoke_log "telemetry: $LIVE_HUD_LOG"
 	EXPECTED_HUD_GLASS_MODE="$case_name" \
 	EXPECTED_MIN_FREEZE_COMMITS="$((REPEATED_CLICK_FREEZES + REPEATED_DRAG_FREEZES))" \
 	EXPECTED_MIN_FROZEN_TRANSFORM_COMMITS="$expected_transform_commits" \
@@ -600,7 +582,7 @@ PY
 	VISUAL_SCREENSHOT_PATH="$summary_screenshot_path" \
 	MASK_PROBE_PATH="$mask_probe_paths" \
 	SMOKE_STARTED_EPOCH="$case_started_epoch" \
-	python3 "$SCRIPT_DIR/lib/native-visual-contract-summary.py" "$out_dir/all.log"
+	python3 "$SCRIPT_DIR/lib/native-visual-contract-summary.py" "$LIVE_HUD_LOG"
 }
 
 IFS=',' read -r -a VISUAL_CONTRACT_CASE_ARRAY <<<"$VISUAL_CONTRACT_CASES"
