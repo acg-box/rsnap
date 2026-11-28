@@ -27,6 +27,18 @@ public struct MonitorSnapshot: Equatable, Sendable {
 	}
 }
 
+extension CGRect {
+	/// Quartz counts pixels from the top left. In AppKit, the last column approaches
+	/// maxX and the last row approaches minY. Both select the outer rectangle edge.
+	package func dragEndpoint(_ point: CGPoint, backingScale: CGFloat) -> CGPoint {
+		let pixel = 1 / max(1, backingScale)
+		return CGPoint(
+			x: (maxX - pixel...maxX).contains(point.x) ? maxX : point.x.rounded(),
+			y: (minY...minY + pixel).contains(point.y) ? minY : point.y.rounded()
+		)
+	}
+}
+
 public struct WindowSnapshot: Equatable, Sendable {
 	public var windowID: UInt32?
 	public var frame: CGRect
@@ -361,45 +373,18 @@ public final class RsnapHostSession {
 				has_highlighted_window: highlightedWindow == nil ? 0 : 1,
 				toolbar_item_kind: 0
 			)
-		case .primaryInteractionStarted(let point, let activeMonitor, let highlightedWindow):
-			return RsnapHostEvent(
-				kind: RSNAP_HOST_EVENT_PRIMARY_INTERACTION_STARTED.rawValue,
-				point: encode(point: point),
-				has_point: 1,
-				rgb: RsnapRgb(),
-				has_rgb: 0,
-				active_monitor: encode(monitor: activeMonitor),
-				has_active_monitor: activeMonitor == nil ? 0 : 1,
-				highlighted_window: encode(window: highlightedWindow),
-				has_highlighted_window: highlightedWindow == nil ? 0 : 1,
-				toolbar_item_kind: 0
-			)
-		case .primaryInteractionUpdated(let point, let activeMonitor, let highlightedWindow):
-			return RsnapHostEvent(
-				kind: RSNAP_HOST_EVENT_PRIMARY_INTERACTION_UPDATED.rawValue,
-				point: encode(point: point),
-				has_point: 1,
-				rgb: RsnapRgb(),
-				has_rgb: 0,
-				active_monitor: encode(monitor: activeMonitor),
-				has_active_monitor: activeMonitor == nil ? 0 : 1,
-				highlighted_window: encode(window: highlightedWindow),
-				has_highlighted_window: highlightedWindow == nil ? 0 : 1,
-				toolbar_item_kind: 0
-			)
-		case .primaryInteractionCompleted(let point, let activeMonitor, let highlightedWindow):
-			return RsnapHostEvent(
-				kind: RSNAP_HOST_EVENT_PRIMARY_INTERACTION_COMPLETED.rawValue,
-				point: encode(point: point),
-				has_point: 1,
-				rgb: RsnapRgb(),
-				has_rgb: 0,
-				active_monitor: encode(monitor: activeMonitor),
-				has_active_monitor: activeMonitor == nil ? 0 : 1,
-				highlighted_window: encode(window: highlightedWindow),
-				has_highlighted_window: highlightedWindow == nil ? 0 : 1,
-				toolbar_item_kind: 0
-			)
+		case .primaryInteractionStarted(let point, let monitor, let window):
+			return primaryEvent(
+				RSNAP_HOST_EVENT_PRIMARY_INTERACTION_STARTED.rawValue, point: point,
+				monitor: monitor, window: window)
+		case .primaryInteractionUpdated(let point, let monitor, let window):
+			return primaryEvent(
+				RSNAP_HOST_EVENT_PRIMARY_INTERACTION_UPDATED.rawValue, point: point,
+				monitor: monitor, window: window)
+		case .primaryInteractionCompleted(let point, let monitor, let window):
+			return primaryEvent(
+				RSNAP_HOST_EVENT_PRIMARY_INTERACTION_COMPLETED.rawValue, point: point,
+				monitor: monitor, window: window)
 		case .cancelRequested:
 			return eventWith(kind: RSNAP_HOST_EVENT_CANCEL_REQUESTED.rawValue)
 		case .copyRequested:
@@ -551,6 +536,23 @@ public final class RsnapHostSession {
 			rawBuffer.initializeMemory(as: UInt8.self, repeating: 0)
 			rawBuffer.prefix(data.count).copyBytes(from: data)
 		}
+	}
+
+	private func primaryEvent(
+		_ kind: UInt32, point: CGPoint, monitor: MonitorSnapshot?, window: WindowSnapshot?
+	) -> RsnapHostEvent {
+		let endpoint =
+			monitor.map {
+				$0.frame.dragEndpoint(point, backingScale: CGFloat($0.scaleFactorX1000) / 1_000)
+			} ?? point
+		var event = eventWith(kind: kind)
+		event.point = encode(point: endpoint)
+		event.has_point = 1
+		event.active_monitor = encode(monitor: monitor)
+		event.has_active_monitor = monitor == nil ? 0 : 1
+		event.highlighted_window = encode(window: window)
+		event.has_highlighted_window = window == nil ? 0 : 1
+		return event
 	}
 
 	private func encode(point: CGPoint) -> RsnapPoint {

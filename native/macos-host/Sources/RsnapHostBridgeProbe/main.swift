@@ -6,6 +6,7 @@ import RsnapHostBridge
 enum RsnapHostBridgeProbe {
 	static func main() throws {
 		let session = try RsnapHostSession()
+		verifyDragEndpointRounding()
 		try verifyLiveDragFreezeLifecycle(session)
 		try verifyClickWindowFreezeLifecycle(session)
 		try verifyFullscreenFreezeLifecycle(session)
@@ -19,6 +20,24 @@ enum RsnapHostBridgeProbe {
 		try verifyFrozenOverlayEditSession()
 
 		print("rsnap-host-bridge probe ok")
+	}
+
+	private static func verifyDragEndpointRounding() {
+		let frame = CGRect(x: -100, y: 50, width: 80, height: 60)
+		for scale: CGFloat in [1, 2] {
+			let pixel = 1 / scale
+			let lastPixel = CGPoint(x: frame.maxX - pixel, y: frame.minY + pixel)
+			let nextPixel = CGPoint(x: frame.maxX - 2 * pixel, y: frame.minY + 2 * pixel)
+			guard
+				frame.dragEndpoint(lastPixel, backingScale: scale)
+					== CGPoint(x: frame.maxX, y: frame.minY),
+				frame.dragEndpoint(nextPixel, backingScale: scale) == nextPixel,
+				frame.dragEndpoint(CGPoint(x: frame.minX, y: frame.maxY), backingScale: scale)
+					== CGPoint(x: frame.minX, y: frame.maxY)
+			else {
+				fatalError("Only the outer display pixel should extend a drag to the boundary.")
+			}
+		}
 	}
 
 	private static func verifyLiveDragFreezeLifecycle(_ session: RsnapHostSession) throws {
