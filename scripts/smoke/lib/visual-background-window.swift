@@ -27,6 +27,7 @@ final class VisualBackgroundDelegate: NSObject, NSApplicationDelegate {
 		window.backgroundColor = NSColor(calibratedWhite: 0.88, alpha: 1)
 		window.isOpaque = true
 		window.ignoresMouseEvents = true
+		window.level = .floating
 		if perimeter {
 			window.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue - 1)
 			window.hasShadow = false

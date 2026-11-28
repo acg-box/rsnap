@@ -22,7 +22,7 @@ Useful overrides:
   PATH_DURATION_MS=2500            smooth path duration
   PATH_CYCLES=3                    smooth path lissajous cycles
   HUD_FOLLOW_CASES=hud,loupe       run collapsed HUD and expanded loupe cases
-  LOUPE_TOGGLE_SETTLE_S=0.8        settle after Tab before measuring loupe follow
+  LOUPE_TOGGLE_SETTLE_S            optional pause after Tab
   MAX_SAMPLE_REFRESH_GAP_P95_MS    default: pointer/sample target budget + 1ms
   MAX_ACTIVE_LAYER_CHROME_RENDER_GAP_P95_MS default: active display target budget + 1ms
   MAX_FRAME_TICK_GAP_P95_MS        default: active display target budget + 1ms
@@ -64,12 +64,7 @@ PATH_DURATION_MS="${USER_PATH_DURATION_MS:-2500}"
 PATH_RATE_HZ="${USER_PATH_RATE_HZ:-120}"
 PATH_CYCLES="${USER_PATH_CYCLES:-3}"
 HUD_FOLLOW_CASES="${USER_HUD_FOLLOW_CASES:-hud,loupe}"
-OVERLAY_SETTLE_S="${OVERLAY_SETTLE_S:-0.35}"
-LOUPE_TOGGLE_SETTLE_S="${LOUPE_TOGGLE_SETTLE_S:-0.8}"
-POST_PATH_SETTLE_S="${POST_PATH_SETTLE_S:-0.6}"
-POST_CLOSE_SETTLE_S="${POST_CLOSE_SETTLE_S:-0.25}"
-RSNAP_TELEMETRY_LAST="${RSNAP_TELEMETRY_LAST:-10s}"
-export PATH_MODE PATH_DRIVER PATH_DURATION_MS PATH_RATE_HZ PATH_CYCLES RSNAP_TELEMETRY_LAST
+export PATH_MODE PATH_DRIVER PATH_DURATION_MS PATH_RATE_HZ PATH_CYCLES
 
 if [[ -z "$DISPLAY_BOUNDS" ]]; then
 	DISPLAY_BOUNDS="$(live_hud_read_main_display_bounds | tr -d ' ')"
@@ -94,18 +89,11 @@ APPLESCRIPT
 run_hud_follow_case() {
 	local case_name="$1"
 
-	"$ROOT_DIR/scripts/build_and_run.sh" verify >/tmp/rsnap-native-hud-follow-build.out
-	sleep 1.0
+	live_hud_start_events
 	live_hud_release_primary_button
-	sleep 0.05
 	press_capture_hotkey
-	sleep 0.4
-	press_capture_hotkey
-	sleep 0.2
+	live_hud_wait_event capture_timing.start_capture "" "${OVERLAY_SETTLE_S:-}"
 	live_hud_focus_rsnap_overlay
-	sleep "$OVERLAY_SETTLE_S"
-	live_hud_release_primary_button
-	sleep 0.05
 
 	case "$case_name" in
 		hud)
@@ -114,9 +102,8 @@ run_hud_follow_case() {
 			;;
 		loupe)
 			echo "[smoke] case: loupe"
-			live_hud_focus_rsnap_overlay
-			live_hud_press_tab
-			sleep "$LOUPE_TOGGLE_SETTLE_S"
+			live_hud_send_key 48
+			if [[ -n "${LOUPE_TOGGLE_SETTLE_S:-}" ]]; then sleep "$LOUPE_TOGGLE_SETTLE_S"; fi
 			live_hud_run_mouse_path
 			;;
 		"")
@@ -127,16 +114,17 @@ run_hud_follow_case() {
 			exit 2
 			;;
 	esac
-	sleep "$POST_PATH_SETTLE_S"
-	live_hud_focus_rsnap_overlay
-	live_hud_press_escape >/dev/null 2>&1 || true
-	sleep "$POST_CLOSE_SETTLE_S"
+	if [[ -n "${POST_PATH_SETTLE_S:-}" ]]; then sleep "$POST_PATH_SETTLE_S"; fi
+	live_hud_send_key 53
+	live_hud_wait_event capture.teardown "" "${POST_CLOSE_SETTLE_S:-}"
+	live_hud_stop_events
 
-	OUT_DIR="$("$ROOT_DIR/scripts/telemetry/native-host.sh" collect)"
-	echo "[smoke] telemetry: $OUT_DIR"
-	python3 "$SCRIPT_DIR/lib/native-hud-follow-summary.py" "$OUT_DIR/all.log"
+	echo "[smoke] telemetry: $LIVE_HUD_LOG"
+	python3 "$SCRIPT_DIR/lib/native-hud-follow-summary.py" "$LIVE_HUD_LOG"
 }
 
+trap live_hud_stop_events EXIT
+"$ROOT_DIR/scripts/build_and_run.sh" verify >/tmp/rsnap-native-hud-follow-build.out
 IFS=',' read -r -a HUD_FOLLOW_CASE_ARRAY <<<"$HUD_FOLLOW_CASES"
 for case_name in "${HUD_FOLLOW_CASE_ARRAY[@]}"; do
 	case_name="$(echo "$case_name" | tr -d '[:space:]')"

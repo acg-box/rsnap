@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import CoreImage
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -49,39 +48,15 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 	private let outputPath: String
 	private let phasePath: String
 	private let readyPath: String?
-	private let screenshotPath: String?
-	private let releasedScreenshotPath: String?
-	private let screenshotDelaySeconds: TimeInterval
-	private let point: CGPoint
-	private let displayFrame: CGRect
 	private let lock = NSLock()
 	private var samples: [Sample] = []
 	private var wroteReady = false
-	private var wroteScreenshot = false
-	private var wroteReleasedScreenshot = false
-	private var completedReleasedScreenshot = false
-	private var observedPhase = ""
-	private var observedPhaseStartedAt: TimeInterval = 0
+	private var lastLuminance: Double?
 
-	init(
-		outputPath: String,
-		phasePath: String,
-		readyPath: String?,
-		screenshotPath: String?,
-		releasedScreenshotPath: String?,
-		screenshotDelayMilliseconds: Int,
-		point: CGPoint,
-		displayFrame: CGRect
-	) {
+	init(outputPath: String, phasePath: String, readyPath: String?) {
 		self.outputPath = outputPath
 		self.phasePath = phasePath
 		self.readyPath = readyPath
-		self.screenshotPath = screenshotPath
-		self.releasedScreenshotPath = releasedScreenshotPath
-		self.screenshotDelaySeconds =
-			TimeInterval(max(0, screenshotDelayMilliseconds)) / 1_000.0
-		self.point = point
-		self.displayFrame = displayFrame
 	}
 
 	func stream(
@@ -89,29 +64,21 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 		didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
 		of type: SCStreamOutputType
 	) {
-		guard type == .screen,
-			sampleBuffer.isValid,
-			let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-			let luminance = sampleLuminance(pixelBuffer)
-		else {
-			return
+		guard type == .screen, sampleBuffer.isValid else { return }
+		let attachments =
+			CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
+			as? [[SCStreamFrameInfo: Any]]
+		let status = (attachments?.first?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
+		if status == .complete || status == .started {
+			lastLuminance = CMSampleBufferGetImageBuffer(sampleBuffer).flatMap(sampleLuminance)
+		} else if status != .idle {
+			lastLuminance = nil
 		}
+		guard let luminance = lastLuminance else { return }
 		let phase = currentPhase()
 		let now = ProcessInfo.processInfo.systemUptime
-		let screenshotToWrite: (path: String, phase: String)?
 		lock.lock()
-		let phaseIsStable = updateObservedPhase(phase, now: now)
-		if phase == "holding", let screenshotPath, !wroteScreenshot, phaseIsStable {
-			wroteScreenshot = true
-			screenshotToWrite = (screenshotPath, phase)
-		} else if phase == "released", let releasedScreenshotPath, !wroteReleasedScreenshot,
-			phaseIsStable
-		{
-			wroteReleasedScreenshot = true
-			screenshotToWrite = (releasedScreenshotPath, phase)
-		} else {
-			screenshotToWrite = nil
-		}
+		defer { lock.unlock() }
 		samples.append(
 			Sample(
 				phase: phase,
@@ -120,24 +87,6 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 			)
 		)
 		writeReadyIfNeeded()
-		lock.unlock()
-		if let screenshotToWrite {
-			let wroteScreenshot = writeScreenshot(pixelBuffer, to: screenshotToWrite.path)
-			if screenshotToWrite.phase == "released", wroteScreenshot {
-				lock.lock()
-				completedReleasedScreenshot = true
-				lock.unlock()
-			}
-		}
-	}
-
-	private func updateObservedPhase(_ phase: String, now: TimeInterval) -> Bool {
-		guard phase == observedPhase else {
-			observedPhase = phase
-			observedPhaseStartedAt = now
-			return screenshotDelaySeconds <= 0
-		}
-		return now - observedPhaseStartedAt >= screenshotDelaySeconds
 	}
 
 	func writeSamples() {
@@ -161,8 +110,6 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 	func hasRequiredSamples(minDraggingSamples: Int, minReleasedSamples: Int) -> Bool {
 		lock.lock()
 		let samples = self.samples
-		let releasedScreenshotComplete =
-			releasedScreenshotPath == nil || completedReleasedScreenshot
 		lock.unlock()
 
 		var draggingSamples = 0
@@ -179,10 +126,9 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 		}
 		return draggingSamples >= minDraggingSamples
 			&& releasedSamples >= minReleasedSamples
-			&& releasedScreenshotComplete
 	}
 
-	private func currentPhase() -> String {
+	func currentPhase() -> String {
 		guard
 			let phase = try? String(contentsOfFile: phasePath, encoding: .utf8)
 				.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -205,34 +151,6 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 		}
 	}
 
-	private func writeScreenshot(_ pixelBuffer: CVPixelBuffer, to path: String) -> Bool {
-		let width = CVPixelBufferGetWidth(pixelBuffer)
-		let height = CVPixelBufferGetHeight(pixelBuffer)
-		let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-		let context = CIContext(options: nil)
-		guard
-			let cgImage = context.createCGImage(
-				ciImage,
-				from: CGRect(x: 0, y: 0, width: width, height: height)
-			)
-		else {
-			fputs("failed to create drag screenshot image\n", stderr)
-			return false
-		}
-		let bitmap = NSBitmapImageRep(cgImage: cgImage)
-		guard let data = bitmap.representation(using: .png, properties: [:]) else {
-			fputs("failed to encode drag screenshot PNG\n", stderr)
-			return false
-		}
-		do {
-			try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-			return true
-		} catch {
-			fputs("failed to write drag screenshot: \(error)\n", stderr)
-			return false
-		}
-	}
-
 	private func sampleLuminance(_ pixelBuffer: CVPixelBuffer) -> Double? {
 		CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
 		defer {
@@ -244,25 +162,11 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 		let width = CVPixelBufferGetWidth(pixelBuffer)
 		let height = CVPixelBufferGetHeight(pixelBuffer)
 		let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
-		guard width > 0, height > 0, displayFrame.width > 0, displayFrame.height > 0 else {
-			return nil
-		}
-
-		let normalizedX = (point.x - displayFrame.minX) / displayFrame.width
-		let normalizedY = (point.y - displayFrame.minY) / displayFrame.height
-		let centerX = Int((normalizedX * CGFloat(width)).rounded())
-		let centerY = Int((normalizedY * CGFloat(height)).rounded())
-		let radius = 2
-		let minX = max(0, centerX - radius)
-		let maxX = min(width - 1, centerX + radius)
-		let minY = max(0, centerY - radius)
-		let maxY = min(height - 1, centerY + radius)
-
 		let pointer = baseAddress.assumingMemoryBound(to: UInt8.self)
 		var total = 0.0
 		var count = 0
-		for y in minY...maxY {
-			for x in minX...maxX {
+		for y in 0..<height {
+			for x in 0..<width {
 				let index = y * bytesPerRow + x * 4
 				let blue = Double(pointer[index]) / 255.0
 				let green = Double(pointer[index + 1]) / 255.0
@@ -275,7 +179,7 @@ final class MaskProbeCapture: NSObject, SCStreamOutput {
 	}
 }
 
-@available(macOS 12.3, *)
+@available(macOS 14, *)
 func runMaskProbe() async throws {
 	let outputPath = readRequiredString("MASK_PROBE_OUTPUT")
 	let phasePath = readRequiredString("MASK_PROBE_PHASE_PATH")
@@ -300,23 +204,30 @@ func runMaskProbe() async throws {
 	}
 
 	let configuration = SCStreamConfiguration()
-	configuration.width = display.width
-	configuration.height = display.height
+	// Monitor the same five-by-five display-point patch at the requested sample rate.
+	let offset = CGPoint(x: point.x - display.frame.minX, y: point.y - display.frame.minY)
+	configuration.sourceRect = CGRect(
+		x: offset.x.rounded() - 2, y: offset.y.rounded() - 2,
+		width: 5, height: 5
+	).intersection(CGRect(origin: .zero, size: display.frame.size))
+	configuration.width = Int(configuration.sourceRect.width)
+	configuration.height = Int(configuration.sourceRect.height)
 	configuration.pixelFormat = kCVPixelFormatType_32BGRA
 	configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, rateHz)))
 	configuration.queueDepth = 4
 
 	let filter = SCContentFilter(display: display, excludingWindows: [])
 	let capture = MaskProbeCapture(
-		outputPath: outputPath,
-		phasePath: phasePath,
-		readyPath: readyPath,
-		screenshotPath: screenshotPath,
-		releasedScreenshotPath: releasedScreenshotPath,
-		screenshotDelayMilliseconds: screenshotDelayMs,
-		point: point,
-		displayFrame: display.frame
-	)
+		outputPath: outputPath, phasePath: phasePath, readyPath: readyPath)
+	let fullDisplay = SCStreamConfiguration()
+	fullDisplay.width = display.width
+	fullDisplay.height = display.height
+	let paths = ["holding": screenshotPath, "released": releasedScreenshotPath].compactMapValues {
+		$0
+	}
+	var images: [String: CGImage] = [:]
+	var previousPhase = ""
+	var phaseStarted = 0.0
 	let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
 	try stream.addStreamOutput(
 		capture,
@@ -326,10 +237,32 @@ func runMaskProbe() async throws {
 	try await stream.startCapture()
 	let started = ProcessInfo.processInfo.systemUptime
 	while (ProcessInfo.processInfo.systemUptime - started) * 1_000 < Double(max(1, durationMs)) {
-		if capture.hasRequiredSamples(
-			minDraggingSamples: minPhaseSamples,
-			minReleasedSamples: minPhaseSamples
-		) {
+		let phase = capture.currentPhase()
+		let now = ProcessInfo.processInfo.systemUptime
+		if phase != previousPhase {
+			previousPhase = phase
+			phaseStarted = now
+		}
+		if paths[phase] != nil, images[phase] == nil,
+			(now - phaseStarted) * 1_000 >= Double(screenshotDelayMs)
+		{
+			let image = try await SCScreenshotManager.captureImage(
+				contentFilter: filter, configuration: fullDisplay)
+			guard capture.currentPhase() == phase else {
+				throw NSError(
+					domain: "MaskProbe", code: 1,
+					userInfo: [
+						NSLocalizedDescriptionKey: "Phase changed during the \(phase) screenshot"
+					])
+			}
+			images[phase] = image
+		}
+		if images.count == paths.count,
+			capture.hasRequiredSamples(
+				minDraggingSamples: minPhaseSamples,
+				minReleasedSamples: minPhaseSamples
+			)
+		{
 			break
 		}
 		try await Task.sleep(nanoseconds: UInt64(max(1, pollMs)) * 1_000_000)
@@ -338,9 +271,27 @@ func runMaskProbe() async throws {
 		try await stream.stopCapture()
 	}
 	capture.writeSamples()
+	guard
+		capture.hasRequiredSamples(
+			minDraggingSamples: minPhaseSamples, minReleasedSamples: minPhaseSamples)
+	else {
+		throw NSError(
+			domain: "MaskProbe", code: 3,
+			userInfo: [NSLocalizedDescriptionKey: "Insufficient drag or release samples"])
+	}
+	for (phase, path) in paths {
+		guard let image = images[phase],
+			let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+		else {
+			throw NSError(
+				domain: "MaskProbe", code: 2,
+				userInfo: [NSLocalizedDescriptionKey: "Missing \(phase) screenshot"])
+		}
+		try png.write(to: URL(fileURLWithPath: path), options: .atomic)
+	}
 }
 
-if #available(macOS 12.3, *) {
+if #available(macOS 14, *) {
 	let semaphore = DispatchSemaphore(value: 0)
 	Task {
 		do {
@@ -353,6 +304,6 @@ if #available(macOS 12.3, *) {
 	}
 	semaphore.wait()
 } else {
-	fputs("mask probe requires macOS 12.3 or newer\n", stderr)
+	fputs("mask probe requires macOS 14 or newer\n", stderr)
 	exit(1)
 }

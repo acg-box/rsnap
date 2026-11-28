@@ -41,7 +41,7 @@ func sleepMs(_ ms: useconds_t) {
 }
 
 final class MousePathDriver {
-	private let source = CGEventSource(stateID: .hidSystemState)
+	private let source = CGEventSource(stateID: .combinedSessionState)
 	private let mode = readString("PATH_DRIVER", default: "event")
 
 	func mouseEvent(_ type: CGEventType, at point: CGPoint) {
