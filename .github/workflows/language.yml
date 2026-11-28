@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up exact Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -43,10 +43,10 @@ jobs:
         run: |
           expected_node_version="$(cat .node-version)"
           cd "$RUNNER_TEMP"
-          npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
+          npm install --global npm@12.2.3 --ignore-scripts --no-audit --no-fund
           hash -r
           test "$(node --version)" = "v$expected_node_version"
-          test "$(npm --version)" = "12.0.2"
+          test "$(npm --version)" = "12.2.3"
           cd "$GITHUB_WORKSPACE"
           npm ci --ignore-scripts
 
@@ -63,7 +63,7 @@ jobs:
         run: npm test
 
       - name: Install cargo-make
-        uses: taiki-e/install-action@67729d5c413db75907f0ad1e39bb04b9c868ff60 # v2.85.7
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-make
 
@@ -77,23 +77,8 @@ jobs:
       - name: Fetch latest code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install Linux desktop build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libayatana-appindicator3-dev \
-            libdbus-1-dev \
-            libegl-dev \
-            libgbm-dev \
-            libgtk-3-dev \
-            libpipewire-0.3-dev \
-            libwayland-dev \
-            libxcb1-dev \
-            libxdo-dev \
-            libxrandr-dev
-
       - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: true
           rustflags: ''
@@ -103,12 +88,12 @@ jobs:
         run: rustup toolchain install nightly --component rustfmt
 
       - name: Install cargo-make
-        uses: taiki-e/install-action@67729d5c413db75907f0ad1e39bb04b9c868ff60 # v2.85.7
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-make
 
       - name: Install nextest
-        uses: taiki-e/install-action@67729d5c413db75907f0ad1e39bb04b9c868ff60 # v2.85.7
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest
 
@@ -116,12 +101,12 @@ jobs:
         run: cargo make fmt-rust-check
 
       - name: Run Rust style check
-        uses: acg-box/vibe-style@3a0959eac5363c4c427382bae1d80d87ecadb702 # v0.2.3
+        uses: acg-box/vibe-style@dea96c3de39354f1b42da1a52a37812e525c6f52 # v0.2.9
         with:
           language: rust
           workspace: true
           args: --all-features
-          version: v0.2.3
+          version: v0.2.9
 
       - name: Run Rust clippy
         run: cargo make check-rust
@@ -137,18 +122,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: true
           rustflags: ''
 
       - name: Install cargo-make
-        uses: taiki-e/install-action@67729d5c413db75907f0ad1e39bb04b9c868ff60 # v2.85.7
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-make
 
       - name: Install taplo
-        uses: taiki-e/install-action@67729d5c413db75907f0ad1e39bb04b9c868ff60 # v2.85.7
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: taplo
 

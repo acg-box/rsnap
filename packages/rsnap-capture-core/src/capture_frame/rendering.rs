@@ -200,7 +200,7 @@ fn apply_black_overlay(canvas: &mut [u8], alpha: f64) {
 		return;
 	}
 
-	for pixel in canvas.chunks_exact_mut(4) {
+	for pixel in canvas.as_chunks_mut::<4>().0 {
 		blend_black_alpha(pixel, alpha);
 	}
 }

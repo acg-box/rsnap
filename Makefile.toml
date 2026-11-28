@@ -431,7 +431,7 @@ swift run --package-path native/macos-host RsnapNativeHostKitProbe
 workspace = false
 script = '''
 ./scripts/build_and_run.sh stage
-COMMON_ROOT="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+COMMON_ROOT="$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 STAGE_DIR="${RSNAP_NATIVE_HOST_STAGE_DIR:-$COMMON_ROOT/target/rsnap-native-host}"
 APP_PATH="$STAGE_DIR/Rsnap.app"
 ACTUAL_APP_BUNDLE="$(find "$STAGE_DIR" -maxdepth 1 -type d -iname 'Rsnap.app' -print -quit)"

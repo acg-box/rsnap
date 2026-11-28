@@ -1206,7 +1206,7 @@ fn abi_version_matches_constant() {
 fn auto_center_frame(width: u32, height: u32, content: Option<RsnapPixelRect>) -> Vec<u8> {
 	let mut rgba = vec![180_u8; (width * height * 4) as usize];
 
-	for pixel in rgba.chunks_exact_mut(4) {
+	for pixel in rgba.as_chunks_mut::<4>().0 {
 		pixel[3] = 255;
 	}
 

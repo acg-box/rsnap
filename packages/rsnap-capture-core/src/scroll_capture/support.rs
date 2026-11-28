@@ -35,19 +35,12 @@ pub(crate) fn scroll_capture_fingerprint_delta(left: &[u8], right: &[u8]) -> u32
 		return u32::MAX;
 	}
 
-	let mut total_abs_diff = 0_u64;
-	let mut comparisons = 0_u64;
+	let total_abs_diff = left
+		.iter()
+		.zip(right)
+		.fold(0_u64, |sum, (a, b)| sum.saturating_add(u64::from(a.abs_diff(*b))));
 
-	for (left_pixel, right_pixel) in left.chunks_exact(4).zip(right.chunks_exact(4)) {
-		total_abs_diff = total_abs_diff
-			.saturating_add(u64::from(left_pixel[0].abs_diff(right_pixel[0])))
-			.saturating_add(u64::from(left_pixel[1].abs_diff(right_pixel[1])))
-			.saturating_add(u64::from(left_pixel[2].abs_diff(right_pixel[2])))
-			.saturating_add(u64::from(left_pixel[3].abs_diff(right_pixel[3])));
-		comparisons = comparisons.saturating_add(4);
-	}
-
-	total_abs_diff.checked_div(comparisons).map_or(u32::MAX, |mean_abs_diff| mean_abs_diff as u32)
+	(total_abs_diff / left.len() as u64) as u32
 }
 
 #[cfg(test)]
