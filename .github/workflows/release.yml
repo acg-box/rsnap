@@ -65,7 +65,7 @@ jobs:
   build-macos:
     name: Build macOS release
     needs: source
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 75
     env:
       RSNAP_RELEASE_COMMIT: ${{ needs.source.outputs.tag_commit }}
