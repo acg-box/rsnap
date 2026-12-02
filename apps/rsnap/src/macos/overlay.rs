@@ -198,15 +198,31 @@ impl Overlay {
 	pub(super) fn benchmark_marks(&self) {
 		self.material.as_ref().expect("native material").live_chrome.tracking_marks();
 	}
+	#[cfg(feature = "hud-bench")]
+	pub(super) fn benchmark_submit(
+		&mut self,
+		point: Point<Pixels>,
+		w: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		assert!(self.apply_pointer(point, Phase::Move, w, cx));
+		self.update_live(w);
+		objc2_quartz_core::CATransaction::flush();
+	}
 	pub fn listen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
 		#[cfg(feature = "hud-bench")]
-		if self.quick && std::env::var_os("RSNAP_QUICK_TRACE").is_some() {
+		if self.trace_path().is_some() {
 			display_clock::start_trace();
 		}
 
 		let submit = self.native_pointer(window, cx);
 
-		self.input = platform::DragInput::install(window, self.frame.monitor, self.quick, submit);
+		self.input = platform::DragInput::install(
+			window,
+			self.frame.monitor,
+			self.quick || self.material.is_some(),
+			submit,
+		);
 
 		if !self.quick {
 			let id = self.frame.monitor.id;
@@ -245,6 +261,10 @@ impl Overlay {
 			})
 			.detach();
 		}
+	}
+	#[cfg(feature = "hud-bench")]
+	fn trace_path(&self) -> Option<std::ffi::OsString> {
+		std::env::var_os(if self.quick { "RSNAP_QUICK_TRACE" } else { "RSNAP_LIVE_TRACE" })
 	}
 	#[cfg(feature = "hud-bench")]
 	pub(super) fn benchmark_live_watcher(
@@ -1096,11 +1116,10 @@ impl Overlay {
 impl Drop for Overlay {
 	fn drop(&mut self) {
 		#[cfg(feature = "hud-bench")]
-		if self.quick
-			&& let Some(path) = std::env::var_os("RSNAP_QUICK_TRACE")
+		if let Some(path) = self.trace_path()
 			&& let Err(error) = display_clock::write_trace(&path)
 		{
-			tracing::warn!(%error, "Cannot write Quick Screenshot timing trace");
+			tracing::warn!(%error, "Cannot write capture timing trace");
 		}
 
 		platform::capture_event(self.capture_id, "capture.teardown", "mode=hidden");

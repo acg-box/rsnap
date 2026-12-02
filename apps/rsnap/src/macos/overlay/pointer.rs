@@ -42,8 +42,9 @@ impl Overlay {
 		cx: &mut Context<Self>,
 	) -> impl Fn(Point<Pixels>, Phase) + Clone + use<> {
 		let pending = self.pending_pointer.clone();
-		let direct = self.quick_backdrop.is_some();
-		let clock = self.display_clock.clone().filter(|_| !direct);
+		let quick = self.quick_backdrop.is_some();
+		let live_hover = !self.quick && self.material.is_some();
+		let clock = self.display_clock.clone();
 		let this = cx.weak_entity();
 		let app = window.to_async(cx);
 		let (wake, wakeups) = async_channel::bounded(1);
@@ -61,15 +62,16 @@ impl Overlay {
 			let only_event = pending.push(point, phase);
 
 			if phase.is_motion() {
-				if let Some(clock) = &clock {
+				let immediate = quick || live_hover && phase == Phase::Move;
+				if !immediate && let Some(clock) = &clock {
 					clock.request(Change::Pointer);
 
 					return;
 				}
 
-				// Finish a Quick move in the AppKit callback, before the next compositor
-				// deadline. A nested event or a queued button waits for the normal drain.
-				if direct
+				// Prepare native hover layers while AppKit still owns the input batch.
+				// A nested event or queued button goes through the ordered drain.
+				if immediate
 					&& only_event
 					&& this.update_in(&mut app.clone(), Self::present_native_pointer).is_ok()
 				{
@@ -87,7 +89,7 @@ impl Overlay {
 		if !self.drain_native_pointer(w, cx) || self.core.scene_model().mode != CaptureMode::Live {
 			return;
 		}
-		if self.quick_backdrop.is_none() {
+		if self.material.is_none() || self.quick && self.quick_backdrop.is_none() {
 			self.request_live_frame(Change::Pointer, w, cx);
 
 			return;

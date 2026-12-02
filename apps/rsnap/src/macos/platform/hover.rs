@@ -1,4 +1,4 @@
-//! Present the latest Quick Screenshot hover position at AppKit run-loop boundaries.
+//! Present the latest native hover position at AppKit run-loop boundaries.
 use std::{cell::Cell, rc::Rc};
 
 use block2::RcBlock;
@@ -60,7 +60,7 @@ impl Sampler {
 
 			CATransaction::flush();
 			#[cfg(feature = "hud-bench")]
-			crate::macos::overlay::display_clock::record_quick_flush(
+			crate::macos::overlay::display_clock::record_hover_flush(
 				f32::from(point.x).floor() as i32,
 				began,
 			);
