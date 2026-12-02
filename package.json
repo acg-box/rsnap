@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "check": "npm run format:check && npm run typecheck && npm run lint && npm test",
-    "format": "oxfmt scripts/release/*.ts scripts/release/tests/*.ts",
-    "format:check": "oxfmt --check scripts/release/*.ts scripts/release/tests/*.ts",
-    "lint": "oxlint --type-aware --type-check --deny-warnings scripts/release/*.ts scripts/release/tests/*.ts",
-    "test": "node --test scripts/release/tests/*.test.ts",
+    "format": "oxfmt scripts/*.ts scripts/perf/*.ts scripts/release/*.ts scripts/release/tests/*.ts",
+    "format:check": "oxfmt --check scripts/*.ts scripts/perf/*.ts scripts/release/*.ts scripts/release/tests/*.ts",
+    "lint": "oxlint --type-aware --type-check --deny-warnings scripts/*.ts scripts/perf/*.ts scripts/release/*.ts scripts/release/tests/*.ts",
+    "test": "node --test scripts/perf/*.test.ts scripts/release/tests/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

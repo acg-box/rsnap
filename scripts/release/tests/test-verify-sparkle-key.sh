@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-VERIFIER="$ROOT_DIR/scripts/release/verify-sparkle-key.swift"
+VERIFIER="$ROOT_DIR/scripts/release/verify-sparkle-key.ts"
 PUBLIC_KEY="11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
 SEED="nWGxne/9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A="
 # The zero prefix cannot be the seed for PUBLIC_KEY. This fixture proves that the

@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 
 use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, WindowRect};
 use crate::protocol::{
-	CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, PermissionKind,
-	SceneModel, SessionConfig, ToolbarItemKind, ToolbarItemModel,
+	CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, SceneModel,
+	SessionConfig, ToolbarItemKind, ToolbarItemModel,
 };
 
 /// Reference capture-session core that owns semantic state and emits host requests.
@@ -163,21 +163,6 @@ impl CaptureSessionCore {
 				self.scene.status_message = None;
 
 				self.refresh_toolbar_actions();
-			},
-			HostReport::HostEffectCompleted { effect } => {
-				self.scene.status_message = Some(match effect {
-					HostEffectKind::CopyCapture => String::from("Copied capture."),
-					HostEffectKind::SaveCapture => String::from("Saved capture."),
-					HostEffectKind::RecognizeText => String::from("Recognized text."),
-				});
-			},
-			HostReport::PermissionChanged { kind, granted } => {
-				let permission = match kind {
-					PermissionKind::ScreenRecording => "Screen Recording",
-				};
-				let verb = if granted { "granted" } else { "revoked" };
-
-				self.scene.status_message = Some(format!("{permission} permission {verb}."));
 			},
 			HostReport::StatusMessage { message } => {
 				self.scene.status_message = Some(message);

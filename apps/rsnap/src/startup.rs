@@ -96,7 +96,7 @@ pub fn init_logging() -> Option<WorkerGuard> {
 }
 
 fn init_console_logging(filter: EnvFilter) {
-	tracing_subscriber::fmt().with_env_filter(filter).init();
+	tracing_subscriber::fmt().with_writer(std::io::stderr).with_env_filter(filter).init();
 }
 
 fn default_log_filter() -> EnvFilter {

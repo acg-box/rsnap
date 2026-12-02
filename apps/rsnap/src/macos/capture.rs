@@ -1,0 +1,485 @@
+//! Display geometry and ScreenCaptureKit acquisition use a top-left origin.
+mod windows;
+
+use std::ptr::NonNull;
+use std::sync::Arc;
+use std::sync::OnceLock;
+
+use async_channel::Receiver;
+use block2::RcBlock;
+use gpui::RenderImage;
+use image::{Frame, RgbaImage};
+use objc2::rc::Retained;
+use objc2::{AnyThread as _, MainThreadMarker};
+use objc2_app_kit::NSScreen;
+use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
+use objc2_core_graphics::CGDisplayBounds;
+use objc2_core_graphics::CGRectContainsPoint;
+use objc2_core_graphics::{
+	CGBitmapContextCreate, CGColorSpace, CGContext, CGEvent, CGImage, CGImageAlphaInfo,
+	kCGColorSpaceSRGB,
+};
+use objc2_core_media::CMSampleBuffer;
+use objc2_core_media::CMTime;
+use objc2_foundation::NSNumber;
+use objc2_foundation::{NSArray, NSError};
+use objc2_screen_capture_kit::SCStreamConfigurationPreset;
+use objc2_screen_capture_kit::{
+	SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
+};
+
+use crate::macos::export::ScreenshotFormat;
+use crate::macos::hdr;
+use crate::macos::settings;
+use crate::macos::stream::{LiveFeed, ScreenPixels};
+use rsnap_capture_core::RectPoints;
+use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
+
+type CaptureResult = Result<DesktopFrame, String>;
+
+type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, MonitorRect);
+
+#[derive(Clone)]
+pub(super) struct DesktopFrame {
+	pub format: ScreenshotFormat,
+	pub monitor: MonitorRect,
+	pub windows: Vec<WindowRect>,
+	fallback: Arc<OnceLock<Option<Arc<RenderImage>>>>,
+	pub native_image: Option<CFRetained<CGImage>>,
+	pub pixels: Option<ScreenPixels>,
+}
+impl DesktopFrame {
+	pub fn window_at(&self, point: GlobalPoint) -> Option<WindowRect> {
+		self.windows.iter().copied().find(|w| w.global_rect().is_some_and(|r| r.contains(point)))
+	}
+
+	pub fn render_image(&self) -> Option<Arc<RenderImage>> {
+		self.fallback
+			.get_or_init(|| {
+				let mut bitmap = draw_rgba(self.native_image.as_deref()?).ok()?;
+
+				for p in bitmap.pixels_mut() {
+					p.0.swap(0, 2);
+				}
+
+				Some(Arc::new(RenderImage::new([Frame::new(bitmap)])))
+			})
+			.clone()
+	}
+
+	pub fn selection_pixels(&self, selection: GlobalRect) -> Option<RectPoints> {
+		let m = self.monitor;
+		let rect = m.clip_global_rect(
+			selection.x,
+			selection.y,
+			selection.x.saturating_add_unsigned(selection.width),
+			selection.y.saturating_add_unsigned(selection.height),
+		)?;
+
+		Some(rect.scaled(m.scale_factor()))
+	}
+	pub fn native_crop(&self, selection: GlobalRect) -> Option<CFRetained<CGImage>> {
+		let rect = self.selection_pixels(selection)?;
+
+		CGImage::with_image_in_rect(self.native_image.as_deref(), hdr::pixel_rect(rect))
+	}
+	pub fn crop(&self, selection: GlobalRect) -> Option<RgbaExportImage> {
+		if let Some(pixels) = &self.pixels {
+			return pixels.crop(self.selection_pixels(selection)?);
+		}
+
+		draw_rgba(&*self.native_crop(selection)?).ok().map(RgbaExportImage::from_image)
+	}
+}
+
+pub(super) struct HdrRegion {
+	filter: Retained<SCContentFilter>,
+	config: Retained<SCStreamConfiguration>,
+}
+// The immutable capture request moves to one scroll worker. Captures run serially.
+unsafe impl Send for HdrRegion {}
+
+impl HdrRegion {
+	fn new(filter: Retained<SCContentFilter>, rect: RectPoints, scale: f32) -> Self {
+		let config = hdr_configuration();
+		let pixels = rect.scaled(scale);
+
+		unsafe {
+			config.setSourceRect(hdr::pixel_rect(rect));
+			config.setWidth(pixels.width as usize);
+			config.setHeight(pixels.height as usize);
+			config.setShowsCursor(false);
+		}
+
+		Self { filter, config }
+	}
+	pub fn capture(&self) -> Receiver<Result<CFRetained<CGImage>, String>> {
+		let (tx, rx) = async_channel::bounded(1);
+
+		capture_hdr(&self.filter, &self.config, move |result| {
+			let _ = tx.try_send(result);
+		});
+
+		rx
+	}
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum StreamPurpose {
+	Pointer,
+	Scroll(Option<RectPoints>),
+}
+
+/// Convert only the requested image into sRGB. Core Graphics retains the full
+/// display in its native format for the frozen backdrop.
+pub(super) fn draw_rgba(source: &CGImage) -> Result<RgbaImage, String> {
+	let width = CGImage::width(Some(source));
+	let height = CGImage::height(Some(source));
+	let mut bytes = vec![
+		0;
+		width
+			.checked_mul(height)
+			.and_then(|n| n.checked_mul(4))
+			.ok_or("Invalid screen size.")?
+	];
+	// Keep the Vec alive until Core Graphics releases the context that borrows it.
+	let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+		.ok_or("Missing sRGB color space.")?;
+	let info = CGImageAlphaInfo::PremultipliedLast.0 | (4 << 12); // kCGBitmapByteOrder32Big
+	let context = unsafe {
+		CGBitmapContextCreate(
+			bytes.as_mut_ptr().cast(),
+			width,
+			height,
+			8,
+			width * 4,
+			Some(&space),
+			info,
+		)
+	}
+	.ok_or("Cannot create a screen bitmap.")?;
+	let bounds = CGRect::new(CGPoint::ZERO, CGSize::new(width as f64, height as f64));
+	let sdr = if CGImage::bits_per_component(Some(source)) > 8 {
+		Some(hdr::sdr_image(source, &space).ok_or("Could not convert HDR to SDR.")?)
+	} else {
+		None
+	};
+
+	CGContext::draw_image(Some(&context), bounds, Some(sdr.as_deref().unwrap_or(source)));
+
+	drop(context);
+
+	RgbaImage::from_raw(width as u32, height as u32, bytes)
+		.ok_or_else(|| "Invalid screen bitmap.".to_owned())
+}
+
+pub(super) fn capture_snapshot(
+	filter: &SCContentFilter,
+	config: &SCStreamConfiguration,
+	monitor: MonitorRect,
+	format: ScreenshotFormat,
+) -> Receiver<CaptureResult> {
+	let (tx, rx) = async_channel::bounded(1);
+
+	unsafe {
+		if format == ScreenshotFormat::Hdr {
+			capture_hdr(filter, config, move |result| {
+				let _ = tx.try_send(result.map(|image| DesktopFrame {
+					native_image: Some(image),
+					pixels: None,
+					format,
+					monitor,
+					windows: Vec::new(),
+					fallback: Default::default(),
+				}));
+			});
+
+			return rx;
+		}
+
+		let callback = RcBlock::new(move |sample: *mut CMSampleBuffer, error: *mut NSError| {
+			let result = sample
+				.as_ref()
+				.and_then(|s| s.image_buffer())
+				.map(ScreenPixels)
+				.ok_or_else(|| error_message(error, "No screen pixels were available."))
+				.and_then(|pixels| {
+					let image = pixels
+						.native_image()
+						.ok_or_else(|| "Cannot display the captured frame.".to_owned())?;
+
+					Ok(DesktopFrame {
+						native_image: Some(image),
+						format,
+						pixels: Some(pixels),
+						monitor,
+						windows: Vec::new(),
+						fallback: Default::default(),
+					})
+				});
+			let _ = tx.try_send(result);
+		});
+
+		SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(
+			filter,
+			config,
+			Some(&callback),
+		);
+	}
+
+	rx
+}
+
+pub(super) fn display_configuration(
+	display: &SCDisplay,
+	filter: &SCContentFilter,
+	format: ScreenshotFormat,
+) -> (MonitorRect, Retained<SCStreamConfiguration>) {
+	unsafe {
+		let bounds = display.frame();
+		let scale = filter.pointPixelScale();
+		let monitor = monitor_rect(display.displayID(), bounds, scale.into());
+		let config = stream_configuration(format);
+
+		config.setWidth((bounds.size.width * f64::from(scale)).round() as usize);
+		config.setHeight((bounds.size.height * f64::from(scale)).round() as usize);
+		config.setShowsCursor(false);
+
+		(monitor, config)
+	}
+}
+
+pub(super) fn stream_configuration(format: ScreenshotFormat) -> Retained<SCStreamConfiguration> {
+	unsafe {
+		match format {
+			ScreenshotFormat::Hdr => hdr_configuration(),
+			ScreenshotFormat::Sdr => {
+				let config = SCStreamConfiguration::new();
+
+				config.setPixelFormat(u32::from_be_bytes(*b"BGRA"));
+				config.setColorSpaceName(kCGColorSpaceSRGB);
+
+				config
+			},
+		}
+	}
+}
+
+/// Start the display snapshot and Dock measurement before the overlay exists.
+pub(super) async fn selection_frame(quick: bool, mtm: MainThreadMarker) -> CaptureResult {
+	let format = settings::screenshot_format();
+	let pointer = CGEvent::location(CGEvent::new(None).as_deref());
+	let monitor = NSScreen::screens(mtm)
+		.iter()
+		.find_map(|screen| {
+			let number = screen
+				.deviceDescription()
+				.objectForKey(objc2_foundation::ns_string!("NSScreenNumber"))?
+				.downcast::<NSNumber>()
+				.ok()?;
+			let id = number.unsignedIntValue();
+			let bounds = CGDisplayBounds(id);
+
+			CGRectContainsPoint(bounds, pointer)
+				.then(|| monitor_rect(id, bounds, screen.backingScaleFactor()))
+		})
+		.ok_or("The selected display is no longer available.")?;
+	let candidates = windows::candidates()?;
+
+	if quick {
+		let content = shareable_content(true).await?;
+		let (filter, config, monitor) = capture_target(&content, monitor.id, None, format)?;
+		let snapshot = capture_snapshot(&filter, &config, monitor, format);
+		let windows = windows::resolve(candidates, Some(&content)).await;
+		let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;
+
+		frame.windows = windows;
+
+		return Ok(frame);
+	}
+
+	let content = if candidates.iter().any(|w| matches!(w, windows::Candidate::Dock(_))) {
+		shareable_content(true).await.ok()
+	} else {
+		None
+	};
+	let windows = windows::resolve(candidates, content.as_deref()).await;
+
+	Ok(DesktopFrame {
+		format,
+		monitor,
+		windows,
+		native_image: None,
+		pixels: None,
+		fallback: Default::default(),
+	})
+}
+
+pub(super) async fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> CaptureResult {
+	let content = shareable_content(false).await?;
+	let (filter, config, monitor) = capture_target(&content, display, Some(overlay), format)?;
+
+	capture_snapshot(&filter, &config, monitor, format).recv().await.map_err(|e| e.to_string())?
+}
+
+pub(super) async fn opened_feed(
+	display: u32,
+	purpose: StreamPurpose,
+	overlay: u32,
+) -> Result<LiveFeed, String> {
+	let feed = start_live(display, purpose, overlay).recv().await.map_err(|e| e.to_string())??;
+
+	feed.first_frame().await?;
+
+	Ok(feed)
+}
+
+fn hdr_configuration() -> Retained<SCStreamConfiguration> {
+	unsafe {
+		SCStreamConfiguration::streamConfigurationWithPreset(
+			SCStreamConfigurationPreset::CaptureHDRScreenshotCanonicalDisplay,
+		)
+	}
+}
+
+fn capture_hdr(
+	filter: &SCContentFilter,
+	config: &SCStreamConfiguration,
+	receive: impl Fn(Result<CFRetained<CGImage>, String>) + Send + Sync + 'static,
+) {
+	let callback = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
+		receive(
+			NonNull::new(image)
+				.map(|p| unsafe { CFRetained::retain(p) })
+				.ok_or_else(|| error_message(error, "Could not capture the HDR display.")),
+		);
+	});
+
+	unsafe {
+		SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
+			filter,
+			config,
+			Some(&callback),
+		);
+	}
+}
+
+fn start_live(
+	display: u32,
+	purpose: StreamPurpose,
+	overlay: u32,
+) -> Receiver<Result<LiveFeed, String>> {
+	let (tx, rx) = async_channel::bounded(1);
+	let callback = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
+		let result = (unsafe { content.as_ref() })
+			.ok_or_else(|| error_message(error, "Cannot start the live sample stream."))
+			.and_then(|content| {
+				let (filter, config, monitor) =
+					capture_target(content, display, Some(overlay), ScreenshotFormat::Sdr)?;
+
+				unsafe {
+					match purpose {
+						StreamPurpose::Pointer => {
+							config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero)
+						},
+						StreamPurpose::Scroll(_) => {
+							config.setMinimumFrameInterval(CMTime::new(1, 120));
+						},
+					}
+				}
+
+				let mut feed = LiveFeed::start(&filter, &config)?;
+
+				if let StreamPurpose::Scroll(Some(rect)) = purpose {
+					feed.hdr_region = Some(HdrRegion::new(filter, rect, monitor.scale_factor()));
+				}
+
+				Ok(feed)
+			});
+		let _ = tx.try_send(result);
+	});
+
+	unsafe {
+		// The overlay can still be offscreen in the first WindowServer inventory.
+		SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, false, &callback)
+	};
+
+	rx
+}
+
+fn error_message(error: *mut NSError, fallback: &str) -> String {
+	unsafe { error.as_ref() }
+		.map_or_else(|| fallback.to_owned(), |e| e.localizedDescription().to_string())
+}
+
+fn capture_target(
+	content: &SCShareableContent,
+	display_id: u32,
+	overlay: Option<u32>,
+	format: ScreenshotFormat,
+) -> Result<Target, String> {
+	unsafe {
+		let displays = content.displays();
+		let display = displays
+			.iter()
+			.find(|d| d.displayID() == display_id)
+			.ok_or("The selected display is no longer available.")?;
+		let filter = capture_filter(content, &display, overlay)?;
+		let (monitor, config) = display_configuration(&display, &filter, format);
+
+		Ok((filter, config, monitor))
+	}
+}
+
+fn capture_filter(
+	content: &SCShareableContent,
+	display: &SCDisplay,
+	overlay: Option<u32>,
+) -> Result<Retained<SCContentFilter>, String> {
+	unsafe {
+		// Initial snapshots precede the overlay. Live capture and scrolling share
+		// one overlay window. All other app windows are valid screenshot subjects.
+		let excluded = if let Some(id) = overlay {
+			let window = content
+				.windows()
+				.iter()
+				.find(|window| window.windowID() == id)
+				.ok_or("ScreenCaptureKit has not registered the capture window.")?;
+
+			NSArray::from_slice(&[&*window])
+		} else {
+			NSArray::new()
+		};
+
+		Ok(SCContentFilter::initWithDisplay_excludingWindows(
+			SCContentFilter::alloc(),
+			display,
+			&excluded,
+		))
+	}
+}
+
+fn monitor_rect(id: u32, bounds: CGRect, scale: f64) -> MonitorRect {
+	MonitorRect {
+		id,
+		origin: GlobalPoint::new(bounds.origin.x as i32, bounds.origin.y as i32),
+		width: bounds.size.width.round() as u32,
+		height: bounds.size.height.round() as u32,
+		scale_factor_x1000: (scale * 1_000.).round() as u32,
+	}
+}
+
+async fn shareable_content(on_screen_only: bool) -> Result<Retained<SCShareableContent>, String> {
+	let (tx, rx) = async_channel::bounded(1);
+	let callback = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
+		let result = unsafe { Retained::retain(content) }
+			.ok_or_else(|| error_message(error, "Cannot read the screen."));
+		let _ = tx.try_send(result);
+	});
+
+	unsafe {
+		SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, on_screen_only, &callback)
+	};
+
+	rx.recv().await.map_err(|e| e.to_string())?
+}

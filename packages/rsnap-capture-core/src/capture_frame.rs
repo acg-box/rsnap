@@ -6,7 +6,7 @@ mod rendering;
 pub use self::model::{
 	CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameColorStop,
 	CaptureFramePlan, CaptureFrameRenderImageRef, CaptureFrameRenderKind, CaptureFrameShadow,
-	CaptureFrameSourceKind, CaptureFrameWallpaperRequest,
+	CaptureFrameSourceKind,
 };
 pub use self::rendering::render_capture_frame_effect;
 
@@ -129,36 +129,6 @@ pub fn capture_frame_background_plan(
 			wallpaper_overlay_alpha: 0.0,
 		},
 	}
-}
-
-/// Resolves whether a platform wallpaper thumbnail should be requested for a destination.
-#[must_use]
-pub fn capture_frame_wallpaper_request_plan(
-	kind: CaptureFrameBackgroundKind,
-	destination_width: f64,
-	destination_height: f64,
-) -> Option<CaptureFrameWallpaperRequest> {
-	if !destination_width.is_finite()
-		|| !destination_height.is_finite()
-		|| destination_width <= 0.0
-		|| destination_height <= 0.0
-	{
-		return None;
-	}
-
-	let background = capture_frame_background_plan(kind);
-
-	if !background.prefers_wallpaper {
-		return None;
-	}
-
-	let target_pixel_size =
-		destination_width.max(destination_height).ceil().clamp(1.0, f64::from(u32::MAX)) as u32;
-
-	Some(CaptureFrameWallpaperRequest {
-		target_pixel_size,
-		overlay_alpha: background.wallpaper_overlay_alpha,
-	})
 }
 
 fn capture_frame_padding(image_width: f64, image_height: f64) -> f64 {
@@ -395,43 +365,6 @@ mod tests {
 				CaptureFrameColorStop::new(0.58, 0.70, 0.71, 1.0),
 				CaptureFrameColorStop::new(0.24, 0.36, 0.47, 1.0),
 			]
-		);
-	}
-
-	#[test]
-	fn capture_frame_wallpaper_request_plan_matches_native_thumbnail_policy() {
-		let request = capture_frame::capture_frame_wallpaper_request_plan(
-			CaptureFrameBackgroundKind::SystemWallpaper,
-			1_535.2,
-			996.0,
-		)
-		.expect("wallpaper request");
-
-		assert_eq!(request.target_pixel_size, 1_536);
-		assert_eq!(request.overlay_alpha, 0.10);
-	}
-
-	#[test]
-	fn capture_frame_wallpaper_request_plan_skips_non_wallpaper_backgrounds() {
-		assert_eq!(
-			capture_frame::capture_frame_wallpaper_request_plan(
-				CaptureFrameBackgroundKind::Aurora,
-				1_536.0,
-				996.0
-			),
-			None
-		);
-	}
-
-	#[test]
-	fn capture_frame_wallpaper_request_plan_rejects_empty_destination() {
-		assert_eq!(
-			capture_frame::capture_frame_wallpaper_request_plan(
-				CaptureFrameBackgroundKind::SystemWallpaper,
-				0.0,
-				996.0
-			),
-			None
 		);
 	}
 

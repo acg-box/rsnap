@@ -1,6 +1,11 @@
 //! Frozen auto-center content detection owned by the Rust product core.
 
-use crate::RectPoints;
+use std::array;
+
+use image::RgbaImage;
+
+use crate::GlobalPoint;
+use crate::{GlobalRect, RectPoints};
 
 /// Error returned when an auto-center image payload is invalid.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,66 +16,397 @@ pub enum AutoCenterImageError {
 	InvalidRgbaLength,
 }
 
-#[derive(Clone, Copy)]
-struct EdgeMeans {
-	top: [f64; 3],
-	bottom: [f64; 3],
-	left: [f64; 3],
-	right: [f64; 3],
+/// Result of separating screenshot content from its surrounding background.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AutoCenterContent {
+	/// Subject bounds in selection pixels.
+	Subject(RectPoints),
+	/// No useful crop for this selection.
+	NoChange,
+	/// The perimeter has texture that a flat or gradient background cannot describe.
+	Textured,
 }
 
-/// Detects the salient content bounds used by frozen auto-center.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MarginPattern {
+	Rows(usize),
+	Columns(usize),
+}
+impl MarginPattern {
+	fn detect(w: usize, h: usize, pixels: &[u8]) -> Option<Self> {
+		for rows in [true, false] {
+			let (length, span) = if rows { (h, w) } else { (w, h) };
+			let offset = |line: usize, i: usize| 4 * if rows { line * w + i } else { i * w + line };
+
+			for period in 1..=32.min(length / 4) {
+				let equal = |a: usize, b: usize, i: usize| {
+					let x = offset(a, i);
+					let y = offset(b, i);
+
+					pixels[x..x + 4] == pixels[y..y + 4]
+				};
+
+				if !(0..span).step_by((span / 32).max(1)).all(|i| equal(0, period, i)) {
+					continue;
+				}
+
+				let repeats = (0..period).all(|line| {
+					let last = line + (length - 1 - line) / period * period;
+
+					(0..span).all(|i| {
+						equal(line, line + period, i)
+							&& equal(line, last, i)
+							&& equal(line, last - period, i)
+					})
+				});
+
+				if repeats {
+					return Some(if rows { Self::Rows(period) } else { Self::Columns(period) });
+				}
+			}
+		}
+
+		None
+	}
+	fn matches(self, width: usize, pixels: &[u8], x: usize, y: usize) -> bool {
+		let height = pixels.len() / (4 * width);
+		let (first, last) = match self {
+			Self::Rows(period) => {
+				let row = y % period;
+
+				(row * width + x, (row + (height - 1 - row) / period * period) * width + x)
+			},
+			Self::Columns(period) => {
+				let col = x % period;
+
+				(y * width + col, y * width + col + (width - 1 - col) / period * period)
+			},
+		};
+		let here = 4 * (y * width + x);
+		let pixel = &pixels[here..here + 4];
+
+		pixel == &pixels[4 * first..4 * first + 4] && pixel == &pixels[4 * last..4 * last + 4]
+	}
+}
+
+/// Background sampled from the original selection. Use the same colors when
+/// checking pixels that would enter a translated frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SelectionBackground {
+	corners: [[u32; 4]; 4],
+	width: u32,
+	height: u32,
+	threshold: u32,
+	flat: bool,
+	protected: RectPoints,
+	pattern: Option<MarginPattern>,
+}
+impl SelectionBackground {
+	/// Check that a proposed frame retains all detected original detail, including isolated pixels.
+	pub fn preserves_detail(&self, source: RectPoints, proposed: RectPoints) -> bool {
+		let fits = |origin: u32, offset: u32, length: u32, target: u32, extent: u32| {
+			let start = u64::from(origin) + u64::from(offset);
+
+			start >= u64::from(target)
+				&& start + u64::from(length) <= u64::from(target) + u64::from(extent)
+		};
+
+		fits(source.x, self.protected.x, self.protected.width, proposed.x, proposed.width)
+			&& fits(source.y, self.protected.y, self.protected.height, proposed.y, proposed.height)
+	}
+
+	/// Test an incoming pixel against the source colors and the destination's background margins.
+	pub fn exterior_foreground(
+		&self,
+		scan: &RgbaImage,
+		offset: (i64, i64),
+		x: u32,
+		y: u32,
+	) -> bool {
+		!self.matches(offset.0 + i64::from(x), offset.1 + i64::from(y), scan.get_pixel(x, y).0)
+			|| self.pattern.is_some_and(|p| {
+				!p.matches(scan.width() as usize, scan.as_raw(), x as usize, y as usize)
+			})
+	}
+
+	/// Test a pixel at an offset from the original selection, including offsets outside it.
+	fn matches(&self, x: i64, y: i64, rgba: [u8; 4]) -> bool {
+		let [tl, tr, bl, br] = self.corners;
+		let expected = if self.flat {
+			tl
+		} else {
+			let tx = x as f64 / f64::from(self.width - 1);
+			let ty = y as f64 / f64::from(self.height - 1);
+
+			array::from_fn(|c| {
+				let top = f64::from(tl[c]) + (f64::from(tr[c]) - f64::from(tl[c])) * tx;
+				let bottom = f64::from(bl[c]) + (f64::from(br[c]) - f64::from(bl[c])) * tx;
+
+				(top + (bottom - top) * ty).round().clamp(0., 255.) as u32
+			})
+		};
+
+		distance(color(rgba), expected) <= self.threshold
+	}
+}
+
+/// A frame centered on the selected subject and constrained to the display.
+pub struct CenterPlacement {
+	/// The centered frame at the original size.
+	pub frame: GlobalRect,
+	subject: GlobalRect,
+}
+impl CenterPlacement {
+	/// Translate at the original size. Keep the original selection if the move would leave the display.
+	pub fn new(
+		original: GlobalRect,
+		pixel_size: (u32, u32),
+		subject: RectPoints,
+		screen: GlobalRect,
+	) -> Option<Self> {
+		let axis = |origin: i32,
+		            points: u32,
+		            pixels: u32,
+		            start: u32,
+		            length: u32,
+		            edge: i32,
+		            extent: u32| {
+			let end = start.checked_add(length)?;
+
+			if length == 0 || end > pixels || points == 0 {
+				return None;
+			}
+
+			let lo = i64::from(origin)
+				+ i64::try_from(u64::from(start) * u64::from(points) / u64::from(pixels)).ok()?;
+			let hi = i64::from(origin)
+				+ i64::try_from((u64::from(end) * u64::from(points)).div_ceil(u64::from(pixels)))
+					.ok()?;
+			let start = (lo + hi - i64::from(points)).div_euclid(2);
+
+			if start < i64::from(edge)
+				|| start + i64::from(points) > i64::from(edge) + i64::from(extent)
+			{
+				return None;
+			}
+
+			Some((i32::try_from(start).ok()?, i32::try_from(lo).ok()?, (hi - lo) as u32))
+		};
+		let (x, sx, sw) = axis(
+			original.x,
+			original.width,
+			pixel_size.0,
+			subject.x,
+			subject.width,
+			screen.x,
+			screen.width,
+		)?;
+		let (y, sy, sh) = axis(
+			original.y,
+			original.height,
+			pixel_size.1,
+			subject.y,
+			subject.height,
+			screen.y,
+			screen.height,
+		)?;
+
+		Some(Self {
+			frame: GlobalRect::new(x, y, original.width, original.height),
+			subject: GlobalRect::new(sx, sy, sw, sh),
+		})
+	}
+
+	/// Find the largest centered subrectangle that excludes new foreground pixels.
+	/// For each possible horizontal trim, the remaining obstacles determine the vertical trim.
+	pub fn avoid_new_content(
+		&self,
+		original: GlobalRect,
+		size: (u32, u32),
+		foreground: impl Fn(u32, u32) -> bool,
+	) -> GlobalRect {
+		let r = self.frame;
+		let sx = (self.subject.x - r.x) as u32;
+		let sy = (self.subject.y - r.y) as u32;
+		let max_x = sx.min(r.width - sx - self.subject.width);
+		let max_y = sy.min(r.height - sy - self.subject.height);
+		let mut cuts = vec![0; max_x as usize + 2];
+
+		for y in 0..size.1 {
+			let py = (u64::from(y) * u64::from(r.height) / u64::from(size.1)) as u32;
+
+			for x in 0..size.0 {
+				let px = (u64::from(x) * u64::from(r.width) / u64::from(size.0)) as u32;
+				let point = GlobalPoint::new(r.x + px as i32, r.y + py as i32);
+
+				if original.contains(point) || !foreground(x, y) {
+					continue;
+				}
+
+				let trim_x = (px + 1).min(r.width - px).min(max_x + 1) as usize;
+
+				cuts[trim_x] = cuts[trim_x].max((py + 1).min(r.height - py));
+			}
+		}
+
+		let mut best = self.subject;
+		let mut dy = 0;
+
+		for dx in (0..=max_x).rev() {
+			dy = dy.max(cuts[dx as usize + 1]);
+
+			if dy > max_y {
+				break;
+			}
+
+			let width = r.width - 2 * dx;
+			let height = r.height - 2 * dy;
+
+			if u64::from(width) * u64::from(height)
+				>= u64::from(best.width) * u64::from(best.height)
+			{
+				best = GlobalRect::new(r.x + dx as i32, r.y + dy as i32, width, height);
+			}
+		}
+
+		best
+	}
+}
+
+/// Identify the selected subject and retain the background model for placement.
+pub fn analyze_content(
+	width: u32,
+	height: u32,
+	rgba: &[u8],
+) -> Result<(AutoCenterContent, Option<SelectionBackground>), AutoCenterImageError> {
+	let (w, h) = (width as usize, height as usize);
+
+	if w < 2 || h < 2 {
+		return Ok((AutoCenterContent::NoChange, None));
+	}
+
+	let expected = w
+		.checked_mul(h)
+		.and_then(|n| n.checked_mul(4))
+		.ok_or(AutoCenterImageError::InvalidDimensions)?;
+
+	if rgba.len() != expected {
+		return Err(AutoCenterImageError::InvalidRgbaLength);
+	}
+
+	let pixel = |x: usize, y: usize| {
+		let i = 4 * (y * w + x);
+
+		color([rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]])
+	};
+	let perimeter: Vec<_> = (0..64)
+		.flat_map(|i| {
+			let x = i * (w - 1) / 63;
+			let y = i * (h - 1) / 63;
+
+			[(x, 0), (x, h - 1), (0, y), (w - 1, y)]
+		})
+		.collect();
+	let solid = median(&perimeter.iter().map(|&(x, y)| pixel(x, y)).collect::<Vec<_>>());
+	let flat = perimeter.iter().filter(|&&(x, y)| distance(pixel(x, y), solid) <= 9).count()
+		>= perimeter.len() * 3 / 4;
+	let corner = |x: usize, y: usize| {
+		if flat {
+			return solid;
+		}
+
+		let patch: Vec<_> = (0..5.min(w).min(h))
+			.flat_map(|i| [pixel(x.abs_diff(i), y), pixel(x, y.abs_diff(i))])
+			.collect();
+
+		median(&patch)
+	};
+	let corners = [corner(0, 0), corner(w - 1, 0), corner(0, h - 1), corner(w - 1, h - 1)];
+	let edges: Vec<_> = (0..w)
+		.map(|x| {
+			[
+				interpolate(corners[0], corners[1], x, w - 1),
+				interpolate(corners[2], corners[3], x, w - 1),
+			]
+		})
+		.collect();
+	let background = |x: usize, y: usize| interpolate(edges[x][0], edges[x][1], y, h - 1);
+	let mut residuals: Vec<_> =
+		perimeter.iter().map(|&(x, y)| distance(pixel(x, y), background(x, y))).collect();
+	let noise = *residuals.select_nth_unstable(perimeter.len() * 3 / 4).1;
+
+	if !flat && noise > 18 {
+		return Ok((AutoCenterContent::Textured, None));
+	}
+
+	let threshold = (noise * 2 + 3).clamp(5, 24);
+	// A rendered gradient can have an exact, repeating dither pattern. Learn it
+	// from both margins so a one-pixel mark in the interior remains protected.
+	let repeat = (!flat).then(|| MarginPattern::detect(w, h, rgba)).flatten();
+	let mut protected = (w, h, 0, 0);
+	let Some(rect) = connected_bounds(w, h, |x, y| {
+		let bg = if flat { solid } else { background(x, y) };
+		let residual = distance(pixel(x, y), bg);
+
+		if residual > 0
+			&& (residual > threshold
+				|| repeat.is_none_or(|pattern| !pattern.matches(w, rgba, x, y)))
+		{
+			protected.0 = protected.0.min(x);
+			protected.1 = protected.1.min(y);
+			protected.2 = protected.2.max(x + 1);
+			protected.3 = protected.3.max(y + 1);
+		}
+
+		residual > threshold
+	}) else {
+		return Ok((AutoCenterContent::NoChange, None));
+	};
+
+	if u64::from(rect.width) * 100 >= u64::from(width) * 92
+		&& u64::from(rect.height) * 100 >= u64::from(height) * 92
+	{
+		return Ok((AutoCenterContent::NoChange, None));
+	}
+
+	Ok((
+		AutoCenterContent::Subject(rect),
+		Some(SelectionBackground {
+			corners,
+			width,
+			height,
+			threshold: if flat { 0 } else { threshold },
+			pattern: repeat,
+			flat,
+			protected: RectPoints::new(
+				protected.0 as u32,
+				protected.1 as u32,
+				(protected.2 - protected.0) as u32,
+				(protected.3 - protected.1) as u32,
+			),
+		}),
+	))
+}
+
+/// Identify salient content in the original selection.
+pub fn classify_content(
+	width: u32,
+	height: u32,
+	rgba: &[u8],
+) -> Result<AutoCenterContent, AutoCenterImageError> {
+	Ok(analyze_content(width, height, rgba)?.0)
+}
+
+/// Detect content against a flat or gradient selection background.
 pub fn detect_auto_center_content_bounds_rgba(
 	width: u32,
 	height: u32,
 	rgba: &[u8],
 ) -> Result<Option<RectPoints>, AutoCenterImageError> {
-	let width = usize::try_from(width).map_err(|_error| AutoCenterImageError::InvalidDimensions)?;
-	let height =
-		usize::try_from(height).map_err(|_error| AutoCenterImageError::InvalidDimensions)?;
-
-	if width < 2 || height < 2 {
-		return Ok(None);
-	}
-
-	let expected_len = width
-		.checked_mul(height)
-		.and_then(|pixels| pixels.checked_mul(4))
-		.ok_or(AutoCenterImageError::InvalidDimensions)?;
-
-	if rgba.len() != expected_len {
-		return Err(AutoCenterImageError::InvalidRgbaLength);
-	}
-
-	let edge_strip = edge_strip_pixels(width, height);
-	let edge_means = EdgeMeans {
-		top: region_rgb_mean(rgba, width, 0, width, 0, edge_strip),
-		bottom: region_rgb_mean(rgba, width, 0, width, height - edge_strip, height),
-		left: region_rgb_mean(rgba, width, 0, edge_strip, 0, height),
-		right: region_rgb_mean(rgba, width, width - edge_strip, width, 0, height),
-	};
-	let threshold = salient_threshold(rgba, width, height, edge_strip, edge_means);
-	let min_salient_per_row = 1_usize.max(width / 64);
-	let min_salient_per_column = 1_usize.max(height / 64);
-	let Some(bounds) = salient_bounds(
-		rgba,
-		width,
-		height,
-		edge_means,
-		threshold,
-		min_salient_per_row,
-		min_salient_per_column,
-	) else {
-		return Ok(None);
-	};
-	let fills_crop_width = bounds.width as usize * 100 >= width * 92;
-	let fills_crop_height = bounds.height as usize * 100 >= height * 92;
-
-	if fills_crop_width && fills_crop_height {
-		return Ok(None);
-	}
-
-	Ok(Some(bounds))
+	Ok(match classify_content(width, height, rgba)? {
+		AutoCenterContent::Subject(bounds) => Some(bounds),
+		_ => None,
+	})
 }
 
 /// Resolves the point shift that balances content margins inside a frozen crop.
@@ -92,155 +428,90 @@ pub fn auto_center_margin_balance_shift_points(
 	(delta_px * capture_size_points / crop_size_px).round()
 }
 
-fn edge_strip_pixels(width: usize, height: usize) -> usize {
-	let short_side = width.min(height) as f64;
+fn color([r, g, b, a]: [u8; 4]) -> [u32; 4] {
+	let a = u32::from(a);
 
-	1_usize.max(24_usize.min((short_side * 0.08).round() as usize))
+	[u32::from(r) * a / 255, u32::from(g) * a / 255, u32::from(b) * a / 255, a]
 }
 
-fn salient_threshold(
-	rgba: &[u8],
-	width: usize,
-	height: usize,
-	edge_strip: usize,
-	means: EdgeMeans,
-) -> f64 {
-	region_rgb_mean_distance(rgba, width, 0, width, 0, edge_strip, means.top)
-		.max(region_rgb_mean_distance(
-			rgba,
-			width,
-			0,
-			width,
-			height - edge_strip,
-			height,
-			means.bottom,
-		))
-		.max(region_rgb_mean_distance(rgba, width, 0, edge_strip, 0, height, means.left))
-		.max(region_rgb_mean_distance(
-			rgba,
-			width,
-			width - edge_strip,
-			width,
-			0,
-			height,
-			means.right,
-		))
-		.mul_add(3.0, 0.0)
-		.round()
-		.clamp(24.0, 96.0)
-}
-
-fn salient_bounds(
-	rgba: &[u8],
-	width: usize,
-	height: usize,
-	means: EdgeMeans,
-	threshold: f64,
-	min_salient_per_row: usize,
-	min_salient_per_column: usize,
+fn connected_bounds(
+	w: usize,
+	h: usize,
+	mut is_foreground: impl FnMut(usize, usize) -> bool,
 ) -> Option<RectPoints> {
-	let mut row_counts = vec![0_usize; height];
-	let mut column_counts = vec![0_usize; width];
+	let mut previous = vec![false; w];
+	let mut bounds: Option<(usize, usize, usize, usize)> = None;
+	let mut include = |x: usize, y: usize| {
+		let b = bounds.get_or_insert((x, y, x, y));
 
-	for (y, row_count) in row_counts.iter_mut().enumerate() {
-		for (x, column_count) in column_counts.iter_mut().enumerate() {
-			let rgb = rgb_at(rgba, width, x, y);
-			let salient_distance = rgb_distance_to_mean(rgb, means.top)
-				.min(rgb_distance_to_mean(rgb, means.bottom))
-				.min(rgb_distance_to_mean(rgb, means.left))
-				.min(rgb_distance_to_mean(rgb, means.right));
+		b.0 = b.0.min(x);
+		b.1 = b.1.min(y);
+		b.2 = b.2.max(x);
+		b.3 = b.3.max(y);
+	};
 
-			if salient_distance < threshold {
-				continue;
+	for y in 0..h {
+		let mut left = false;
+		let mut upper_left = false;
+
+		for x in 0..w {
+			let above = previous[x];
+			let active = is_foreground(x, y);
+
+			// Eight-connected foreground retains thin diagonal strokes. An isolated pixel is noise.
+			if active {
+				let upper_right = previous.get(x + 1) == Some(&true);
+
+				if left {
+					include(x - 1, y);
+				}
+				if upper_left {
+					include(x - 1, y - 1);
+				}
+				if above {
+					include(x, y - 1);
+				}
+				if upper_right {
+					include(x + 1, y - 1);
+				}
+				if left || upper_left || above || upper_right {
+					include(x, y);
+				}
 			}
 
-			*row_count += 1;
-			*column_count += 1;
+			upper_left = above;
+			previous[x] = active;
+			left = active;
 		}
 	}
 
-	let top = row_counts.iter().position(|count| *count >= min_salient_per_row)?;
-	let bottom = row_counts.iter().rposition(|count| *count >= min_salient_per_row)?;
-	let left = column_counts.iter().position(|count| *count >= min_salient_per_column)?;
-	let right = column_counts.iter().rposition(|count| *count >= min_salient_per_column)?;
+	let (x, y, right, bottom) = bounds?;
 
-	if left > right || top > bottom {
-		return None;
-	}
-
-	Some(RectPoints::new(
-		left as u32,
-		top as u32,
-		(right - left + 1) as u32,
-		(bottom - top + 1) as u32,
-	))
+	Some(RectPoints::new(x as u32, y as u32, (right - x + 1) as u32, (bottom - y + 1) as u32))
 }
 
-fn region_rgb_mean(
-	rgba: &[u8],
-	width: usize,
-	x0: usize,
-	x1: usize,
-	y0: usize,
-	y1: usize,
-) -> [f64; 3] {
-	let mut r_total = 0.0;
-	let mut g_total = 0.0;
-	let mut b_total = 0.0;
-	let mut count = 0.0;
+fn median(pixels: &[[u32; 4]]) -> [u32; 4] {
+	array::from_fn(|c| {
+		let mut values: Vec<_> = pixels.iter().map(|p| p[c]).collect();
 
-	for y in y0..y1 {
-		for x in x0..x1 {
-			let rgb = rgb_at(rgba, width, x, y);
-
-			r_total += rgb[0];
-			g_total += rgb[1];
-			b_total += rgb[2];
-			count += 1.0;
-		}
-	}
-
-	[r_total / count, g_total / count, b_total / count]
+		*values.select_nth_unstable(pixels.len() / 2).1
+	})
 }
 
-fn region_rgb_mean_distance(
-	rgba: &[u8],
-	width: usize,
-	x0: usize,
-	x1: usize,
-	y0: usize,
-	y1: usize,
-	mean: [f64; 3],
-) -> f64 {
-	let mut total = 0.0;
-	let mut count = 0.0;
-
-	for y in y0..y1 {
-		for x in x0..x1 {
-			total += rgb_distance_to_mean(rgb_at(rgba, width, x, y), mean);
-			count += 1.0;
-		}
-	}
-
-	if count == 0.0 { 0.0 } else { total / count }
+fn interpolate(a: [u32; 4], b: [u32; 4], pos: usize, span: usize) -> [u32; 4] {
+	array::from_fn(|c| ((a[c] as usize * (span - pos) + b[c] as usize * pos) / span) as u32)
 }
 
-fn rgb_at(rgba: &[u8], width: usize, x: usize, y: usize) -> [f64; 3] {
-	let offset = (y * width + x) * 4;
-
-	[f64::from(rgba[offset]), f64::from(rgba[offset + 1]), f64::from(rgba[offset + 2])]
-}
-
-fn rgb_distance_to_mean(rgb: [f64; 3], mean: [f64; 3]) -> f64 {
-	(rgb[0] - mean[0]).abs().round()
-		+ (rgb[1] - mean[1]).abs().round()
-		+ (rgb[2] - mean[2]).abs().round()
+fn distance(a: [u32; 4], b: [u32; 4]) -> u32 {
+	(a[0].abs_diff(b[0])).max(a[1].abs_diff(b[1])).max(a[2].abs_diff(b[2])).max(a[3].abs_diff(b[3]))
 }
 
 #[cfg(test)]
 mod tests {
-	use crate::RectPoints;
+	use image::{Rgba, RgbaImage};
+
 	use crate::auto_center::{self, AutoCenterImageError};
+	use crate::{GlobalRect, RectPoints};
 
 	#[test]
 	fn detects_centered_content_bounds_from_rgba() {
@@ -289,6 +560,142 @@ mod tests {
 		assert_eq!(
 			auto_center::auto_center_margin_balance_shift_points(30.0, 24.0, 0.0, 50.0),
 			0.0
+		);
+	}
+
+	#[test]
+	fn gradient_and_isolated_noise_do_not_expand_the_subject() {
+		let (width, height) = (180, 120);
+		let expected = RectPoints::new(24, 34, 52, 37);
+		let mut pixels = auto_center_fixture(width, height, None);
+
+		for y in 0..height {
+			for x in 0..width {
+				let v = (50 + x / 2 + y / 3) as u8;
+				let c =
+					if expected.contains((x, y)) { [225, 38, 54, 255] } else { [v, v + 4, v, 255] };
+				let i = ((y * width + x) * 4) as usize;
+
+				pixels[i..i + 4].copy_from_slice(&c);
+			}
+		}
+
+		pixels[4..8].copy_from_slice(&[255, 0, 0, 255]);
+
+		assert_eq!(
+			auto_center::detect_auto_center_content_bounds_rgba(width, height, &pixels).unwrap(),
+			Some(expected)
+		);
+	}
+
+	#[test]
+	fn low_contrast_diagonal_and_disconnected_subjects_share_one_crop() {
+		let mut pixels = auto_center_fixture(80, 64, None);
+
+		for (x, y) in [(12, 8), (13, 9), (14, 10), (15, 11), (53, 44), (54, 45)] {
+			let offset = 4 * (y * 80 + x);
+
+			pixels[offset..offset + 3].fill(172);
+		}
+
+		assert_eq!(
+			auto_center::detect_auto_center_content_bounds_rgba(80, 64, &pixels).unwrap(),
+			Some(RectPoints::new(12, 8, 43, 38))
+		);
+	}
+
+	#[test]
+	fn screen_edges_do_not_authorize_a_crop() {
+		let screen = GlobalRect::new(-200, -100, 300, 200);
+
+		for (original, subject) in [
+			(GlobalRect::new(-200, -25, 100, 60), RectPoints::new(1, 50, 10, 20)),
+			(GlobalRect::new(0, -25, 100, 60), RectPoints::new(181, 50, 10, 20)),
+			(GlobalRect::new(-50, -100, 100, 60), RectPoints::new(90, 2, 20, 10)),
+			(GlobalRect::new(-50, 40, 100, 60), RectPoints::new(90, 108, 20, 10)),
+		] {
+			assert!(
+				auto_center::CenterPlacement::new(original, (200, 120), subject, screen).is_none()
+			);
+		}
+	}
+
+	#[test]
+	fn a_faint_isolated_mark_survives_a_center_operation() {
+		let mut rgba = auto_center_fixture(100, 80, Some(RectPoints::new(30, 20, 24, 18)));
+
+		rgba[4 * (29 * 100 + 99)] -= 1;
+
+		let (content, bg) = auto_center::analyze_content(100, 80, &rgba).unwrap();
+
+		assert_eq!(
+			content,
+			auto_center::AutoCenterContent::Subject(RectPoints::new(30, 20, 24, 18))
+		);
+
+		let source = RectPoints::new(100, 100, 100, 80);
+		let bg = bg.unwrap();
+
+		assert!(bg.preserves_detail(source, source));
+		assert!(!bg.matches(-1, 0, [179, 180, 180, 255]));
+		assert!(!bg.preserves_detail(source, RectPoints::new(90, 100, 100, 80)));
+	}
+
+	#[test]
+	fn distinguish_repeating_gradient_dither_from_an_isolated_mark() {
+		let source = RectPoints::new(100, 100, 96, 96);
+
+		for horizontal in [true, false] {
+			let mut image = RgbaImage::from_fn(96, 96, |x, y| {
+				let (along, across) = if horizontal { (x, y) } else { (y, x) };
+				let v = 40 + along as u8 + ((along + across) % 4) as u8;
+
+				Rgba([v, v, v, 255])
+			});
+
+			for y in 26..37 {
+				for x in 30..40 {
+					image.put_pixel(x, y, Rgba([196, 86, 45, 255]));
+				}
+			}
+
+			let background = |img: &RgbaImage| {
+				auto_center::analyze_content(96, 96, img.as_raw()).unwrap().1.unwrap()
+			};
+			let target = RectPoints::new(90, 90, 96, 96);
+
+			assert!(background(&image).preserves_detail(source, target));
+
+			image.get_pixel_mut(87, 87).0[0] += 1;
+
+			assert!(!background(&image).preserves_detail(source, target));
+		}
+	}
+
+	#[test]
+	fn translate_first_and_trim_only_where_new_content_enters() {
+		let original = crate::GlobalRect::new(-200, 40, 100, 60);
+		let screen = crate::GlobalRect::new(-350, 0, 400, 240);
+		let plan = auto_center::CenterPlacement::new(
+			original,
+			(200, 120),
+			RectPoints::new(40, 30, 40, 40),
+			screen,
+		)
+		.unwrap();
+
+		assert_eq!(plan.frame, crate::GlobalRect::new(-220, 35, 100, 60));
+		assert_eq!(plan.avoid_new_content(original, (200, 120), |_, _| false), plan.frame);
+
+		// A neighbor ten points from the new left edge blocks only the horizontal move.
+		let trimmed =
+			plan.avoid_new_content(original, (200, 120), |x, y| x < 20 && (44..70).contains(&y));
+
+		assert_eq!(trimmed, crate::GlobalRect::new(-210, 35, 80, 60));
+		// A corner obstacle can be excluded by keeping the full height.
+		assert_eq!(
+			plan.avoid_new_content(original, (200, 120), |x, y| x < 4 && y < 8),
+			crate::GlobalRect::new(-218, 35, 96, 60)
 		);
 	}
 

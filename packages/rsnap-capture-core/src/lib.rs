@@ -1,8 +1,4 @@
-//! Platform-neutral capture-session semantics and host/core boundary types.
-//!
-//! This crate is the durable landing zone for product semantics that should survive
-//! the native-host reset. It intentionally contains no window toolkit, AppKit, or
-//! `winit` ownership.
+//! Capture geometry, editing, stitching, and image export shared by Rsnap and its benchmarks.
 
 pub mod auto_center;
 pub mod bgra_frame;
@@ -20,7 +16,6 @@ pub mod session;
 pub mod wallpaper;
 
 mod point;
-mod scroll_capture;
 mod system_fonts;
 mod text_rendering;
 
@@ -33,14 +28,13 @@ pub use self::{
 	capture_frame::{
 		CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameColorStop,
 		CaptureFramePlan, CaptureFrameRenderImageRef, CaptureFrameRenderKind, CaptureFrameShadow,
-		CaptureFrameSourceKind, CaptureFrameWallpaperRequest, capture_frame_aspect_fill_crop_rect,
-		capture_frame_background_plan, capture_frame_plan, capture_frame_wallpaper_request_plan,
-		render_capture_frame_effect,
+		CaptureFrameSourceKind, capture_frame_aspect_fill_crop_rect, capture_frame_background_plan,
+		capture_frame_plan, render_capture_frame_effect,
 	},
 	export::{DisplayPointRect, frozen_display_crop_rect},
 	export::{
-		RgbaExportImage, crop_export_image, crop_rgba_image, encode_png_lossless_fast,
-		encode_png_lossless_fast_with_screen_scale,
+		PngCompression, RgbaExportImage, crop_export_image, crop_rgba_image,
+		encode_png_lossless_fast, encode_png_lossless_fast_with_screen_scale,
 	},
 	frozen_edit::{
 		FrozenOverlayEditArrow, FrozenOverlayEditColor, FrozenOverlayEditElement,
@@ -54,7 +48,8 @@ pub use self::{
 		FrozenOverlayExportArrow, FrozenOverlayExportElement, FrozenOverlayExportMosaic,
 		FrozenOverlayExportPen, FrozenOverlayExportPoint, FrozenOverlayExportSpotlight,
 		FrozenOverlayExportSpotlightStyle, FrozenOverlayExportStrokeStyle, FrozenOverlayExportText,
-		FrozenOverlayExportTextStyle, render_frozen_overlay_export_rgba,
+		FrozenOverlayExportTextStyle, render_frozen_annotation_layer,
+		render_frozen_overlay_export_rgba,
 	},
 	geometry::{
 		GlobalPoint, GlobalRect, MonitorRect, MonitorRectPoints, RectPoints, Rgb, WindowHit,
@@ -63,16 +58,10 @@ pub use self::{
 	minimap::{ScrollMinimapInput, ScrollMinimapPlan, scroll_minimap_plan},
 	mosaic::frozen_mosaic_light_privacy_patch,
 	protocol::{
-		CaptureMode, CursorIntent, DeferredTextRecognitionOutcome,
-		DeferredTextRecognitionOutcomeKind, DeferredTextRecognitionRequest, HostEffectKind,
-		HostEvent, HostReport, HostRequest, HudModel, OutputNaming, PermissionKind, PlatformTag,
-		PreparedHostEffectRequest, SceneModel, SessionConfig, ToolbarItemKind, ToolbarItemModel,
+		CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, HudModel,
+		SceneModel, SessionConfig, ToolbarItemKind, ToolbarItemModel,
 	},
-	scroll_capture::bench_support::{
-		ScrollCaptureBenchHarness, ScrollCaptureBenchScenario, ScrollCaptureFingerprintMetrics,
-		ScrollCaptureOverlapMetrics, ScrollCaptureSessionMetrics,
-	},
-	scroll_stitching::{ScrollStitchImage, ScrollStitchObserveOutcome, ScrollStitchSession},
+	scroll_stitching::{ScrollStitchObserveOutcome, ScrollStitchSession},
 	selection_transform::{
 		FrozenSelectionTransformInput, FrozenSelectionTransformKind,
 		frozen_selection_transform_hit_test, frozen_selection_transform_rect,
@@ -83,6 +72,3 @@ pub use self::{
 		capture_frame_wallpaper_png_thumbnail, capture_frame_wallpaper_png_thumbnail_cached,
 	},
 };
-
-#[cfg(test)]
-use criterion as _;

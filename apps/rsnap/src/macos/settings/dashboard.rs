@@ -1,0 +1,915 @@
+mod files;
+
+use gpui::KeyDownEvent;
+use gpui::Rgba;
+use gpui::Stateful;
+use gpui::TextAlign;
+use gpui::{
+	AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
+	ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+	prelude::FluentBuilder as _,
+};
+use objc2_app_kit::NSColor;
+use objc2_app_kit::NSColorSpace;
+use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
+use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
+
+use crate::macos::settings::motion::Track;
+use crate::macos::settings::widgets::Change;
+use crate::macos::settings::widgets::Choices;
+use crate::macos::settings::widgets::Value;
+use crate::macos::settings::{self, BINDINGS, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings};
+use crate::macos::{
+	Command,
+	material::{self},
+};
+
+pub(super) const BODY: f32 = 12.;
+pub(super) const CONTROL_HEIGHT: f32 = 22.;
+
+const CAPTION: f32 = 11.;
+const TITLE: f32 = 17.;
+const ROW_INSET: f32 = 12.;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum ScreenAccess {
+	NotRequested,
+	NeedsSettings,
+	Allowed,
+}
+impl ScreenAccess {
+	pub(super) fn read() -> Self {
+		if CGPreflightScreenCaptureAccess() {
+			Self::Allowed
+		} else if material::flag("screenRecordingRequested", false) {
+			Self::NeedsSettings
+		} else {
+			Self::NotRequested
+		}
+	}
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(in crate::macos) enum Pane {
+	Capture,
+	Appearance,
+	Output,
+	General,
+	About,
+}
+impl Pane {
+	pub(super) const ALL: [Self; 5] =
+		[Self::Capture, Self::Appearance, Self::Output, Self::General, Self::About];
+	pub(super) fn title(self) -> &'static str {
+		match self {
+			Self::Capture => "Capture",
+			Self::Appearance => "Appearance",
+			Self::Output => "Files",
+			Self::General => "General",
+			Self::About => "About",
+		}
+	}
+	pub(super) fn last_selected() -> Self {
+		let selected = settings::stored("lastSettingsPane", "");
+
+		Self::ALL.into_iter().find(|p| p.title() == selected).unwrap_or(Self::Capture)
+	}
+	fn icon(self) -> &'static str {
+		match self {
+			Self::Capture => "viewfinder",
+			Self::Appearance => "sparkles",
+			Self::Output => "folder",
+			Self::General => "gearshape",
+			Self::About => "info.circle",
+		}
+	}
+}
+
+impl Settings {
+	fn dim(&self) -> Rgba {
+		gpui::rgba(if self.dark { 0xb7b7bfff } else { 0x63636dff })
+	}
+	fn pointer(&self, id: &'static str) -> f32 {
+		let target = if self.pressed == Some(id) {
+			1.
+		} else if self.hovered == Some(id) {
+			0.46
+		} else {
+			0.
+		};
+
+		self.motion.value(id, Track::Pointer, target)
+	}
+	fn interaction(&self, id: &'static str, element: Div, cx: &Context<Self>) -> Stateful<Div> {
+		let amount = self.pointer(id);
+
+		element
+			.id(id)
+			.relative()
+			.cursor_pointer()
+			.child(
+				gpui::div()
+					.absolute()
+					.inset_0()
+					.rounded(gpui::px(7.))
+					.bg(ink_for_theme(self.dark, (amount * 27.) as u8)),
+			)
+			.on_hover(cx.listener(move |s, over: &bool, _, cx| {
+				if *over {
+					s.hovered = Some(id);
+				} else if s.hovered == Some(id) {
+					s.hovered = None;
+				}
+
+				cx.notify();
+			}))
+			.on_mouse_down(
+				MouseButton::Left,
+				cx.listener(move |s, _, _, cx| {
+					s.pressed = Some(id);
+
+					cx.notify();
+				}),
+			)
+			.on_mouse_up(
+				MouseButton::Left,
+				cx.listener(move |s, _, _, cx| {
+					if s.pressed == Some(id) {
+						s.pressed = None;
+
+						cx.notify();
+					}
+				}),
+			)
+			.on_mouse_up_out(
+				MouseButton::Left,
+				cx.listener(move |s, _, _, cx| {
+					if s.pressed == Some(id) {
+						s.pressed = None;
+
+						cx.notify();
+					}
+				}),
+			)
+	}
+	fn button(
+		&self,
+		id: &'static str,
+		title: &'static str,
+		action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
+		cx: &Context<Self>,
+	) -> Stateful<Div> {
+		let keyboard = action.clone();
+
+		self.interaction(id, line(), cx)
+			.focusable()
+			.tab_stop(true)
+			.focus(|s| s.bg(gpui::rgba(accent(38))))
+			.on_key_down(cx.listener(move |s, event: &KeyDownEvent, w, cx| {
+				if matches!(event.keystroke.key.as_str(), "space" | "enter") {
+					keyboard(s, w, cx);
+
+					cx.stop_propagation();
+				}
+			}))
+			.h(gpui::px(CONTROL_HEIGHT))
+			.px(gpui::px(9.))
+			.rounded(gpui::px(6.))
+			.bg(ink_for_theme(self.dark, 13))
+			.child(text(title, BODY, FontWeight::NORMAL))
+			.on_click(cx.listener(move |this, _, w, cx| action(this, w, cx)))
+	}
+	fn row(&self, title: &str, note: &str, control: AnyElement) -> Div {
+		line()
+			.w_full()
+			.min_h(gpui::px(if note.is_empty() { 32. } else { 43. }))
+			.py(gpui::px(4.))
+			.gap(gpui::px(12.))
+			.child(
+				stack()
+					.min_w_0()
+					.flex_1()
+					.gap(gpui::px(2.))
+					.child(text(title.to_owned(), BODY, FontWeight::NORMAL))
+					.when(!note.is_empty(), |d| {
+						d.child(
+							text(note.to_owned(), CAPTION, FontWeight::NORMAL)
+								.text_color(self.dim()),
+						)
+					}),
+			)
+			.child(control)
+	}
+	fn surface(&self) -> Div {
+		stack()
+			.w_full()
+			.rounded(gpui::px(9.))
+			.border_1()
+			.border_color(ink_for_theme(self.dark, 17))
+			.bg(gpui::rgb(if self.dark { 0x2d2e32 } else { 0xf7f7f9 }))
+	}
+	fn divider(&self) -> Div {
+		gpui::div().mx(gpui::px(ROW_INSET)).h(gpui::px(1.)).bg(ink_for_theme(self.dark, 15))
+	}
+	fn group(&self, title: &'static str, rows: impl IntoIterator<Item = Div>) -> Div {
+		let mut surface = self.surface();
+
+		for (i, row) in rows.into_iter().enumerate() {
+			if i > 0 {
+				surface = surface.child(self.divider());
+			}
+
+			surface = surface.child(row.px(gpui::px(ROW_INSET)));
+		}
+
+		self.section_block(title, surface)
+	}
+	fn section_block(&self, title: &'static str, contents: Div) -> Div {
+		stack()
+			.w_full()
+			.gap(gpui::px(6.))
+			.child(text(title, BODY, FontWeight::SEMIBOLD).pl(gpui::px(ROW_INSET)))
+			.child(contents)
+	}
+	fn choices(
+		&self,
+		title: &str,
+		key: &'static str,
+		opts: Choices,
+		default: &str,
+		enabled: bool,
+	) -> Div {
+		let value = settings::stored(key, default);
+
+		self.row(title, "", self.choice_control(key, title, opts, &value, enabled))
+	}
+	fn choice_control(
+		&self,
+		key: &'static str,
+		title: &str,
+		opts: Choices,
+		selected: &str,
+		enabled: bool,
+	) -> AnyElement {
+		let index = opts.iter().position(|&(v, _)| v == selected).unwrap_or(0);
+
+		self.widgets
+			.field(key, title, Value::Choice(opts, index), enabled, &self.motion, self.dark)
+			.into_any_element()
+	}
+	fn switch(&self, key: &'static str, title: &str, on: bool, cx: &Context<Self>) -> Div {
+		let control =
+			self.widgets.field(key, title, Value::Switch(on), true, &self.motion, self.dark);
+
+		// The native switch handles its own clicks. The row label toggles it too.
+		gpui::div().child(
+			self.row(title, "", control.into_any_element())
+				.id(key)
+				.on_click(cx.listener(move |s, _, _, _| s.widgets.click_switch(key))),
+		)
+	}
+	fn slider(&self, key: &'static str, title: &str, default: f64, enabled: bool) -> AnyElement {
+		let value = material::number(key, default).clamp(0., 1.);
+
+		line()
+			.gap(gpui::px(8.))
+			.child(self.widgets.field(
+				key,
+				title,
+				Value::Number(value),
+				enabled,
+				&self.motion,
+				self.dark,
+			))
+			.child(
+				text(format!("{:.0}%", value * 100.), BODY, FontWeight::NORMAL)
+					.text_align(TextAlign::Right)
+					.w(gpui::px(41.))
+					.text_color(self.dim()),
+			)
+			.into_any_element()
+	}
+	pub(super) fn apply_control(&mut self, change: Change, cx: &mut Context<Self>) {
+		match change {
+			Change::Choice("updateMode", v) => {
+				if let Some(u) = &self.updater {
+					u.set_mode(match v {
+						"off" => 0,
+						"check" => 1,
+						_ => 2,
+					});
+				}
+			},
+			Change::Choice(key, v) => settings::set(key, v),
+			Change::FilenameEdited => {},
+			Change::Switch("login", on) => {
+				let service = unsafe { SMAppService::mainAppService() };
+				let result = unsafe {
+					if on {
+						service.registerAndReturnError()
+					} else {
+						service.unregisterAndReturnError()
+					}
+				};
+
+				self.message = result.err().map(|e| {
+					tracing::warn!(error=%e.localizedDescription(),"Could not change login item");
+
+					"Could not change the login item. Check Login Items in System Settings.".into()
+				});
+			},
+			Change::Switch(key, on) => bool_pref(key, on),
+			Change::Number(key, v) => {
+				NSUserDefaults::standardUserDefaults().setDouble_forKey(v, &NSString::from_str(key))
+			},
+		}
+
+		cx.notify();
+	}
+
+	fn appearance(&self, cx: &Context<Self>) -> Div {
+		let enabled = material::flag("hudGlassEnabled", true);
+		let liquid = settings::stored("hudGlassMode", "liquid_glass") == "liquid_glass";
+		let mut surface = vec![
+			self.switch("hudGlassEnabled", "Use a glass background", enabled, cx),
+			self.choices(
+				"Material",
+				"hudGlassMode",
+				&[("classic_glass", "Classic Glass"), ("liquid_glass", "Liquid Glass")],
+				"liquid_glass",
+				enabled,
+			),
+		];
+
+		if liquid {
+			surface.push(self.choices(
+				"Glass style",
+				"liquidGlassStyle",
+				&[("regular", "Regular"), ("clear", "Clear")],
+				"clear",
+				enabled,
+			));
+		} else {
+			surface.push(self.row(
+				"Opacity",
+				"",
+				self.slider("hudOpacity", "Opacity", 0.5, enabled),
+			));
+			surface.push(self.row("Blur", "", self.slider("hudBlur", "Blur", 0.503, enabled)));
+		}
+
+		groups().child(self.group("Screenshot overlay", surface)).child(self.group(
+			"Tint",
+			[
+				self.row(
+					"Color",
+					"",
+					self.controls.field(false, enabled, self.motion.page()).into_any_element(),
+				),
+				self.row("Strength", "", self.slider("hudTint", "Strength", 0.303452, enabled)),
+			],
+		))
+	}
+	fn capture(&self, cx: &Context<Self>) -> Div {
+		let shortcuts = BINDINGS.iter().enumerate().map(|(i, &(key, default, _))| {
+			let recording = self.recording == Some(i);
+			let (label, purpose) = if i == 0 {
+				("Live screenshot", "Select from the live screen.")
+			} else {
+				("Quick screenshot", "Freeze the screen before selecting.")
+			};
+			let chord = settings::stored(key, default)
+				.split(['-', '+'])
+				.map(key_label)
+				.collect::<Vec<_>>()
+				.join(" ");
+			let begin = move |s: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
+				s.recording = Some(i);
+				s.message = None;
+
+				w.focus(&s.focus);
+				cx.notify();
+			};
+			let entry = self
+				.interaction(key, line(), cx)
+				.focusable()
+				.tab_stop(true)
+				.focus(|s| s.bg(gpui::rgba(accent(38))))
+				.on_key_down(cx.listener(move |s, event: &KeyDownEvent, w, cx| {
+					if matches!(event.keystroke.key.as_str(), "space" | "enter") {
+						begin(s, w, cx);
+
+						cx.stop_propagation();
+					}
+				}))
+				.min_w(gpui::px(65.))
+				.h(gpui::px(CONTROL_HEIGHT))
+				.px(gpui::px(8.))
+				.gap(gpui::px(7.))
+				.justify_center()
+				.rounded(gpui::px(6.))
+				.border_1()
+				.border_color(ink_for_theme(self.dark, 37))
+				.bg(gpui::rgba(accent(
+					(40. * self.motion.value(key, Track::Selection, f32::from(recording))) as u8,
+				)))
+				.child(text(
+					if recording { "Press shortcut…".into() } else { chord },
+					BODY,
+					FontWeight::MEDIUM,
+				))
+				.when(!recording, |e| {
+					e.child(self.controls.icon(
+						"pencil",
+						if self.dark { 0xb9bdc5ff } else { 0x757982ff },
+						9.,
+					))
+				})
+				.on_click(cx.listener(move |s, _, w, cx| begin(s, w, cx)));
+
+			self.row(
+				label,
+				if recording {
+					self.message.as_deref().unwrap_or("Esc to cancel")
+				} else {
+					purpose
+				},
+				entry.into_any_element(),
+			)
+		});
+
+		groups().child(self.group("Keyboard shortcuts", shortcuts)).child(self.group(
+			"Selection tools",
+			[
+				self.choices(
+					"Toolbar position",
+					"toolbarPlacement",
+					&[("top", "Top"), ("bottom", "Bottom")],
+					"bottom",
+					true,
+				),
+				self.choices(
+					"Resize handles",
+					"frozenResizeHandleOrientation",
+					&[("inward", "Inside"), ("outward", "Outside")],
+					"outward",
+					true,
+				),
+				self.choices(
+					"Magnifier sample size",
+					"loupeSampleSize",
+					&[("small", "15 × 15 px"), ("medium", "21 × 21 px"), ("large", "31 × 31 px")],
+					"small",
+					true,
+				),
+				self.switch(
+					"showAltHintKeycap",
+					"Show Tab hint in magnifier",
+					material::flag("showAltHintKeycap", true),
+					cx,
+				),
+			],
+		))
+	}
+	fn screen_recording(&self, cx: &Context<Self>) -> Div {
+		let allowed = self.screen_access == ScreenAccess::Allowed;
+		let needs_settings = self.screen_access == ScreenAccess::NeedsSettings;
+		let (symbol, status, tint) = if allowed {
+			("checkmark.circle.fill", "Allowed", if self.dark { 0x78ca8dff } else { 0x23733cff })
+		} else {
+			("lock", "Access required", if self.dark { 0xe5bd7aff } else { 0x84551fff })
+		};
+		let status = line()
+			.gap(gpui::px(5.))
+			.child(self.controls.icon(symbol, tint, 12.))
+			.child(text(status, CAPTION, FontWeight::MEDIUM).text_color(gpui::rgba(tint)));
+		let action = if self.screen_access == ScreenAccess::NotRequested {
+			self.button(
+				"request-screen-recording",
+				"Request Access…",
+				|s, _, cx| {
+					bool_pref("screenRecordingRequested", true);
+					CGRequestScreenCaptureAccess();
+
+					s.screen_access = ScreenAccess::read();
+
+					cx.notify();
+				},
+				cx,
+			)
+		} else {
+			self.button(
+				"privacy",
+				"Open System Settings…",
+				|_, _, cx| {
+					cx.open_url(
+						"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+					)
+				},
+				cx,
+			)
+		};
+		let header = line()
+			.px(gpui::px(ROW_INSET))
+			.min_h(gpui::px(52.))
+			.gap(gpui::px(11.))
+			.child(
+				line()
+					.size(gpui::px(28.))
+					.rounded(gpui::px(7.))
+					.justify_center()
+					.bg(gpui::rgba(accent(if self.dark { 34 } else { 19 })))
+					.child(self.controls.icon("display", accent(255), 17.)),
+			)
+			.child(
+				stack()
+					.flex_1()
+					.gap(gpui::px(4.))
+					.child(text("Screen Recording", BODY, FontWeight::NORMAL))
+					.child(status),
+			)
+			.child(action);
+		let contents=self.surface().child(header).when(!allowed,|s| {
+            let note=if needs_settings {"In Screen & System Audio Recording, turn on Rsnap. If it is missing, click + and choose Rsnap from Applications."}else{"Allow Rsnap to capture the screen when you take a screenshot."};
+
+            s.child(self.divider()).child(text(note,CAPTION,FontWeight::NORMAL).px(gpui::px(ROW_INSET)).py(gpui::px(9.)).text_color(self.dim()))
+        });
+
+		self.section_block("Permissions", contents)
+	}
+	fn general(&self, cx: &Context<Self>) -> Div {
+		let login = unsafe { SMAppService::mainAppService() };
+		let status = unsafe { login.status() };
+		let on = status == SMAppServiceStatus::Enabled;
+		let startup = if status == SMAppServiceStatus::RequiresApproval {
+			self.row(
+				"Open Rsnap at login",
+				"Allow Rsnap in Login Items.",
+				self.button(
+					"open-login-items",
+					"Open Login Items…",
+					|_, _, _| unsafe { SMAppService::openSystemSettingsLoginItems() },
+					cx,
+				)
+				.into_any_element(),
+			)
+		} else {
+			self.switch("login", "Open Rsnap at login", on, cx)
+		};
+
+		groups().child(self.screen_recording(cx)).child(self.group("Startup", [startup]))
+	}
+
+	fn about(&self, cx: &Context<Self>) -> Div {
+		let version = NSBundle::mainBundle()
+			.objectForInfoDictionaryKey(&NSString::from_str("CFBundleVersion"))
+			.and_then(|v| v.downcast::<NSString>().ok())
+			.map(|v| v.to_string())
+			.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+		let project =
+			line().gap(gpui::px(15.)).child(self.controls.icon("Rsnap", 0xffffffff, 44.)).child(
+				stack()
+					.flex_1()
+					.gap(gpui::px(4.))
+					.child(text("Rsnap", BODY, FontWeight::SEMIBOLD))
+					.child(
+						text(format!("Version {version}"), CAPTION, FontWeight::NORMAL)
+							.text_color(self.dim()),
+					)
+					.child(
+						text("Yvette Carlisle", CAPTION, FontWeight::NORMAL).text_color(self.dim()),
+					),
+			);
+		let project = project.when(self.updater.is_some(), |p| {
+			p.child(self.button(
+				"check",
+				"Check for Updates…",
+				|s, _, _| {
+					let _ = s.commands.try_send(Command::Update);
+				},
+				cx,
+			))
+		});
+		let updates = if let Some(updater) = &self.updater {
+			self.row(
+				"Automatic updates",
+				"",
+				self.choice_control(
+					"updateMode",
+					"Automatic updates",
+					&[("off", "Off"), ("check", "Check only"), ("install", "Download")],
+					updater.mode(),
+					true,
+				),
+			)
+		} else {
+			self.row("Updates are unavailable in this build.", "", gpui::div().into_any_element())
+		};
+		let links = [
+			("github", "GitHub", env!("CARGO_PKG_REPOSITORY")),
+			("issues", "Report an issue", concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")),
+			("social", "@acgbox on X", "https://x.com/acgbox"),
+		];
+		let resources = line().gap(gpui::px(13.)).children(links.map(|(id, title, url)| {
+			self.button(id, title, move |_, _, cx| cx.open_url(url), cx)
+				.px(gpui::px(2.))
+				.gap(gpui::px(3.))
+				.bg(gpui::rgba(0))
+				.child(self.controls.icon(
+					"arrow.up.right",
+					if self.dark { 0xb9bdc5ff } else { 0x757982ff },
+					8.,
+				))
+		}));
+
+		groups()
+			.child(
+				self.surface()
+					.child(project.px(gpui::px(ROW_INSET)).py(gpui::px(10.)))
+					.child(self.divider())
+					.child(updates.px(gpui::px(ROW_INSET))),
+			)
+			.child(resources)
+	}
+	fn reset(&mut self, cx: &mut Context<Self>) {
+		let prefs = NSUserDefaults::standardUserDefaults();
+
+		if self.section == Pane::Capture {
+			for (i, &(_, default, _)) in BINDINGS.iter().enumerate() {
+				if let Err(e) = self.shortcuts.borrow_mut().bind(i, default) {
+					tracing::warn!(%e, "Could not restore screenshot shortcuts");
+
+					self.message = Some(
+						"A default shortcut is unavailable. Check your keyboard shortcuts.".into(),
+					);
+
+					cx.notify();
+
+					return;
+				}
+			}
+		}
+
+		let keys: &[&str] = match self.section {
+			Pane::Capture => &[
+				"captureHotkey",
+				"quickScreenshotHotkey",
+				"toolbarPlacement",
+				"frozenResizeHandleOrientation",
+				"showAltHintKeycap",
+				"loupeSampleSize",
+			],
+			Pane::Output => &[
+				"outputDirectory",
+				"outputNaming",
+				"outputFilenamePrefix",
+				PNG_COMPRESSION_KEY,
+				FORMAT_KEY,
+				"captureFrameEffectEnabled",
+				"captureFrameBackground",
+				"captureFrameApplicability",
+			],
+			Pane::Appearance => &[
+				"hudGlassEnabled",
+				"hudGlassMode",
+				"hudBlur",
+				"hudOpacity",
+				"hudTint",
+				"hudTintHue",
+				"hudTintSaturation",
+				"hudTintBrightness",
+				"liquidGlassStyle",
+			],
+			_ => return,
+		};
+
+		for key in keys {
+			prefs.removeObjectForKey(&NSString::from_str(key));
+		}
+
+		if self.section == Pane::Output {
+			self.controls.reset_prefix();
+		}
+		if self.section == Pane::Capture {
+			let _ = self.commands.try_send(Command::ShortcutsChanged);
+		}
+
+		self.message = None;
+
+		cx.notify();
+	}
+}
+
+impl Settings {
+	pub(super) fn select_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
+		if self.section != pane {
+			self.motion.change_page();
+
+			self.hovered = None;
+			self.pressed = None;
+		}
+		if pane == Pane::General {
+			self.screen_access = ScreenAccess::read();
+		}
+
+		self.section = pane;
+		self.recording = None;
+		self.message = None;
+
+		cx.notify();
+	}
+	fn sidebar(&self, cx: &Context<Self>) -> Div {
+		let mut sidebar = stack()
+			.flex_none()
+			.w(gpui::px(146.))
+			.h_full()
+			.pt(gpui::px(51.))
+			.px(gpui::px(8.))
+			.gap(gpui::px(2.))
+			.border_r_1()
+			.border_color(ink_for_theme(self.dark, 20));
+
+		for pane in Pane::ALL {
+			let selected = self.section == pane;
+			let tint = if selected {
+				accent(255)
+			} else if self.dark {
+				0xc3c5cbff
+			} else {
+				0x646872ff
+			};
+			let icon = self.controls.icon(pane.icon(), tint, 14.);
+
+			sidebar = sidebar.child(
+				self.interaction(pane.title(), line(), cx)
+					.w_full()
+					.h(gpui::px(28.))
+					.px(gpui::px(9.))
+					.gap(gpui::px(9.))
+					.rounded(gpui::px(7.))
+					.bg(ink_for_theme(
+						self.dark,
+						((if self.dark { 26. } else { 15. })
+							* self.motion.value(
+								pane.title(),
+								Track::Selection,
+								f32::from(selected),
+							)) as u8,
+					))
+					.child(icon)
+					.child(
+						text(
+							pane.title(),
+							BODY,
+							if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
+						)
+						.text_color(gpui::rgb(if self.dark {
+							0xe5e5e9
+						} else {
+							0x33333a
+						})),
+					)
+					.on_click(cx.listener(move |s, _, _, cx| {
+						settings::set("lastSettingsPane", pane.title());
+
+						s.select_pane(pane, cx);
+					})),
+			);
+		}
+
+		sidebar.bg(gpui::rgb(if self.dark { 0x1e2024 } else { 0xf2f3f5 }))
+	}
+}
+
+impl Render for Settings {
+	fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		self.dark = matches!(
+			w.appearance(),
+			gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+		);
+
+		self.controls.attach(w);
+		self.motion.frame();
+		self.controls.show(self.section == Pane::Output, self.section == Pane::Appearance);
+
+		let body = match self.section {
+			Pane::Capture => self.capture(cx),
+			Pane::Appearance => self.appearance(cx),
+			Pane::Output => self.output(cx),
+			Pane::General => self.general(cx),
+			Pane::About => self.about(cx),
+		};
+
+		self.widgets.finish();
+
+		let mut header = line().justify_between().h(gpui::px(28.)).child(text(
+			self.section.title(),
+			TITLE,
+			FontWeight::SEMIBOLD,
+		));
+
+		if matches!(self.section, Pane::Capture | Pane::Appearance | Pane::Output) {
+			header = header.child(
+				self.button("restore", "Restore defaults", |s, _, cx| s.reset(cx), cx)
+					.bg(gpui::rgba(0))
+					.text_color(self.dim()),
+			);
+		}
+
+		let sidebar = self.sidebar(cx);
+
+		self.motion.schedule(w);
+
+		let content = stack()
+			.max_w(gpui::px(720.))
+			.w_full()
+			.px(gpui::px(22.))
+			.py(gpui::px(20.))
+			.gap(gpui::px(14.))
+			.child(header)
+			.child(body.opacity(self.motion.page()))
+			.when_some(self.message.clone().filter(|_| self.recording.is_none()), |d, s| {
+				d.child(text(s, CAPTION, FontWeight::NORMAL).text_color(self.dim()))
+			});
+
+		gpui::div()
+			.flex()
+			.id("settings")
+			.size_full()
+			.key_context("Settings")
+			.track_focus(&self.focus)
+			.on_key_down(cx.listener(Self::key))
+			.capture_any_mouse_down(cx.listener(|s, _, _, cx| {
+				if s.recording.take().is_some() {
+					s.message = None;
+
+					cx.notify();
+				}
+			}))
+			.font_family(".SystemUIFont")
+			.text_color(gpui::rgb(if self.dark { 0xf2f2f5 } else { 0x222226 }))
+			.child(sidebar)
+			.child(
+				stack()
+					.id(("settings-page", self.section as usize))
+					.min_h_0()
+					.min_w_0()
+					.flex_1()
+					.items_center()
+					.overflow_y_scroll()
+					.bg(gpui::rgb(if self.dark { 0x25262a } else { 0xfdfdfe }))
+					.child(content),
+			)
+	}
+}
+
+pub(super) fn accent(alpha: u8) -> u32 {
+	let color = NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace());
+	let [r, g, b] = color
+		.map(|c| {
+			[c.redComponent(), c.greenComponent(), c.blueComponent()]
+				.map(|v| (255. * v).round() as u8)
+		})
+		.unwrap_or([10, 132, 255]);
+
+	u32::from_be_bytes([r, g, b, alpha])
+}
+
+fn key_label(part: &str) -> &str {
+	match part {
+		"Command" | "Cmd" | "Super" => "⌘",
+		"Control" | "Ctrl" => "⌃",
+		"Option" | "Alt" => "⌥",
+		"Shift" => "⇧",
+		key => key,
+	}
+}
+
+fn groups() -> Div {
+	stack().w_full().gap(gpui::px(14.))
+}
+
+fn text(s: impl Into<SharedString>, size: f32, weight: FontWeight) -> Div {
+	gpui::div()
+		.text_size(gpui::px(size))
+		.line_height(gpui::px((size * 1.24).ceil()))
+		.font_weight(weight)
+		.child(s.into())
+}
+
+fn stack() -> Div {
+	gpui::div().flex().flex_col()
+}
+
+fn line() -> Div {
+	gpui::div().flex().items_center()
+}
+
+fn bool_pref(key: &str, value: bool) {
+	NSUserDefaults::standardUserDefaults().setBool_forKey(value, &NSString::from_str(key));
+}
+
+fn ink_for_theme(dark: bool, alpha: u8) -> Rgba {
+	gpui::rgba(if dark { 0xffffff00 } else { 0 } | u32::from(alpha))
+}

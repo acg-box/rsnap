@@ -1,11 +1,14 @@
 //! Lossless export-image primitives owned by the Rust product core.
 
+use std::io::Write as _;
+
 use color_eyre::eyre::{self, Result, WrapErr};
 use image::{RgbaImage, imageops};
-use png::{BitDepth, ColorType, Compression, Encoder, Filter, PixelDimensions, Unit};
+use png::{BitDepth, ColorType, DeflateCompression, Encoder, PixelDimensions, Unit};
 
 use crate::RectPoints;
 
+const COMPACT_DEFLATE: flate2::Compression = flate2::Compression::new(3);
 const BASE_SCREEN_DPI: f64 = 72.0;
 const INCHES_PER_METER: f64 = 39.370_078_740_157_48;
 
@@ -98,6 +101,10 @@ impl RgbaExportImage {
 		&self.image
 	}
 
+	pub(crate) fn as_image_mut(&mut self) -> &mut RgbaImage {
+		&mut self.image
+	}
+
 	/// Consumes the wrapper and returns the underlying image.
 	#[must_use]
 	pub fn into_image(self) -> RgbaImage {
@@ -118,6 +125,97 @@ impl RgbaExportImage {
 	/// Encodes this export image with display-density metadata for the screen scale.
 	pub fn to_png_bytes_with_screen_scale(&self, scale_factor_x1000: u32) -> Result<Vec<u8>> {
 		encode_png_lossless_fast_with_screen_scale(&self.image, scale_factor_x1000)
+	}
+}
+
+/// Lossless PNG encoding profiles for screenshot delivery.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PngCompression {
+	/// Keep the original uncompressed RGBA encoding.
+	Original,
+	/// Use fast DEFLATE with adaptive filtering.
+	#[default]
+	Fast,
+	/// Use zlib-ng level 3 with adaptive filtering for smaller files.
+	Compact,
+}
+impl PngCompression {
+	/// Stable preference value for this profile.
+	#[must_use]
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			Self::Original => "original",
+			Self::Fast => "fast",
+			Self::Compact => "compact",
+		}
+	}
+
+	/// Encode every physical pixel and record its display density.
+	pub fn encode_with_screen_scale(
+		self,
+		image: &RgbaImage,
+		scale_factor_x1000: u32,
+	) -> Result<Vec<u8>> {
+		self.encode(image, Some(screen_scale_pixel_dimensions(scale_factor_x1000)?))
+	}
+
+	fn encode(self, image: &RgbaImage, pixel_dims: Option<PixelDimensions>) -> Result<Vec<u8>> {
+		let raw = image.as_raw();
+		let rgb = self != Self::Original && raw.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
+		let mut bytes = Vec::new();
+
+		if self == Self::Original && raw.len() >= 16 * 1_024 * 1_024 {
+			let extra = image.height() as usize + 1_024;
+			let _ = bytes.try_reserve_exact(raw.len().saturating_add(extra));
+		}
+
+		let mut encoder = Encoder::new(&mut bytes, image.width(), image.height());
+
+		encoder.set_color(if rgb { ColorType::Rgb } else { ColorType::Rgba });
+		encoder.set_depth(BitDepth::Eight);
+		encoder.set_pixel_dims(pixel_dims);
+
+		match self {
+			Self::Original => encoder.set_compression(png::Compression::NoCompression),
+			Self::Fast => encoder.set_compression(png::Compression::Fast),
+			Self::Compact => {
+				encoder.set_compression(png::Compression::Balanced);
+				encoder.set_deflate_compression(DeflateCompression::Level(
+					COMPACT_DEFLATE.level() as u8
+				));
+			},
+		}
+
+		let mut writer = encoder.write_header().wrap_err("failed to start PNG export")?;
+
+		if self == Self::Original {
+			writer.write_image_data(raw)?;
+		} else {
+			let mut stream = writer.stream_writer_with_size(64 * 1_024)?;
+
+			if rgb {
+				// Reuse one row, including for long stitched captures.
+				let mut row = vec![0; image.width() as usize * 3];
+
+				for scanline in raw.chunks_exact(image.width() as usize * 4) {
+					for (dst, src) in
+						row.as_chunks_mut::<3>().0.iter_mut().zip(scanline.as_chunks::<4>().0)
+					{
+						dst.copy_from_slice(&src[..3]);
+					}
+
+					stream.write_all(&row)?;
+				}
+			} else {
+				stream.write_all(raw)?;
+			}
+
+			stream.finish()?;
+		}
+
+		writer.finish().wrap_err("failed to finish PNG export")?;
+
+		Ok(bytes)
 	}
 }
 
@@ -178,56 +276,17 @@ pub fn frozen_display_crop_rect(
 	integral_image_intersection(left, top, width, height, image_width, image_height)
 }
 
-/// Encodes an RGBA export image as lossless PNG using the fast capture-output profile.
-///
-/// The encoder uses PNG's uncompressed mode and disables filtering. That keeps
-/// the image byte-exact after decoding while avoiding expensive deflate work on
-/// the capture hot path.
+/// Encode a PNG without DEFLATE compression for latency-sensitive internal consumers.
 pub fn encode_png_lossless_fast(image: &RgbaImage) -> Result<Vec<u8>> {
-	encode_png_lossless_fast_inner(image, None)
+	PngCompression::Original.encode(image, None)
 }
 
-/// Encodes an RGBA export image with PNG physical-pixel density metadata.
-///
-/// A 2x Retina capture still stores every physical pixel. The density metadata lets
-/// consumers that honor PNG `pHYs` display it as `points @ scale` instead of as a
-/// larger 1x image.
+/// Encode an uncompressed PNG with the physical pixel density of its source display.
 pub fn encode_png_lossless_fast_with_screen_scale(
 	image: &RgbaImage,
 	scale_factor_x1000: u32,
 ) -> Result<Vec<u8>> {
-	let pixel_dims = screen_scale_pixel_dimensions(scale_factor_x1000)?;
-
-	encode_png_lossless_fast_inner(image, Some(pixel_dims))
-}
-
-fn encode_png_lossless_fast_inner(
-	image: &RgbaImage,
-	pixel_dims: Option<PixelDimensions>,
-) -> Result<Vec<u8>> {
-	let raw_len = image.as_raw().len();
-	let mut bytes = Vec::new();
-
-	if raw_len >= 16 * 1_024 * 1_024 {
-		let extra = (image.height() as usize).saturating_add(1_024);
-		let _ = bytes.try_reserve_exact(raw_len.saturating_add(extra));
-	}
-
-	let mut encoder = Encoder::new(&mut bytes, image.width(), image.height());
-
-	encoder.set_color(ColorType::Rgba);
-	encoder.set_depth(BitDepth::Eight);
-	encoder.set_compression(Compression::NoCompression);
-	encoder.set_filter(Filter::NoFilter);
-	encoder.set_pixel_dims(pixel_dims);
-
-	let mut writer = encoder.write_header().wrap_err("failed to encode screenshot as PNG")?;
-
-	writer.write_image_data(image.as_raw()).wrap_err("failed to encode screenshot as PNG")?;
-
-	drop(writer);
-
-	Ok(bytes)
+	PngCompression::Original.encode_with_screen_scale(image, scale_factor_x1000)
 }
 
 fn screen_scale_pixel_dimensions(scale_factor_x1000: u32) -> Result<PixelDimensions> {
@@ -312,7 +371,7 @@ fn expected_rgba_len(width: u32, height: u32) -> Result<usize> {
 mod tests {
 	use image::{Rgba, RgbaImage};
 
-	use crate::{DisplayPointRect, RectPoints, RgbaExportImage};
+	use crate::{DisplayPointRect, PngCompression, RectPoints, RgbaExportImage};
 
 	#[test]
 	fn raw_export_image_validates_byte_length() {
@@ -427,6 +486,30 @@ mod tests {
 		let image = RgbaImage::from_pixel(2, 2, Rgba([1, 2, 3, 255]));
 
 		assert!(crate::encode_png_lossless_fast_with_screen_scale(&image, 0).is_err());
+	}
+
+	#[test]
+	fn png_profiles_preserve_pixels_and_density() {
+		let mut image = RgbaImage::from_fn(127, 39, |x, y| Rgba([x as u8, y as u8, 93, 255]));
+
+		for alpha in [255, 128, 0] {
+			image.put_pixel(126, 38, Rgba([17, 23, 29, alpha]));
+
+			for profile in [PngCompression::Original, PngCompression::Fast, PngCompression::Compact]
+			{
+				let bytes = profile.encode_with_screen_scale(&image, 2_000).expect("encode PNG");
+				let decoded = image::load_from_memory(&bytes).expect("decode PNG");
+				let color = if alpha == 255 && profile != PngCompression::Original {
+					image::ColorType::Rgb8
+				} else {
+					image::ColorType::Rgba8
+				};
+
+				assert_eq!(decoded.color(), color);
+				assert_eq!(decoded.into_rgba8(), image);
+				assert_eq!(png_phys_chunk(&bytes), Some((5_669, 5_669, 1)));
+			}
+		}
 	}
 
 	#[test]

@@ -1,0 +1,319 @@
+//! GPUI owns the event loop. macOS delivers system events and capture frames.
+mod capture;
+mod center;
+mod editor;
+mod export;
+mod foreground;
+mod frame_effect;
+mod hdr;
+mod hover;
+mod material;
+mod ocr;
+mod overlay;
+mod platform;
+mod scroll;
+mod selection;
+mod settings;
+mod status;
+mod stream;
+mod updater;
+
+use std::cell::RefCell;
+use std::env;
+use std::rc::Rc;
+
+use async_channel::Receiver;
+use async_channel::Sender;
+use color_eyre::eyre::Error;
+use color_eyre::eyre::{self};
+use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
+use gpui::AsyncApp;
+use gpui::{
+	App, AppContext as _, Application, Bounds, WindowBackgroundAppearance, WindowBounds,
+	WindowHandle, WindowKind, WindowOptions,
+};
+use objc2::MainThreadMarker;
+use objc2::Message;
+use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_core_graphics::CGPreflightScreenCaptureAccess;
+use objc2_foundation::NSString;
+use objc2_foundation::NSURL;
+
+use ocr::ARGUMENT;
+use overlay::Overlay;
+use overlay::Recovery;
+use settings::{Pane, QuickEscape, Shortcuts};
+use status::StatusMenu;
+use updater::Updater;
+
+#[derive(Clone, Copy)]
+enum Command {
+	Hotkey(u32),
+	Capture,
+	Quick,
+	Settings(Option<Pane>),
+	OpenFolder,
+	ShortcutsChanged,
+	Update,
+	Quit,
+}
+
+/// Runs the macOS menu-bar application on the main thread.
+pub fn run() -> color_eyre::eyre::Result<()> {
+	match env::args().nth(1).as_deref() {
+		Some(ARGUMENT) => return ocr::worker(),
+		#[cfg(debug_assertions)]
+		Some("--verify-glass") => return material::verify::run(),
+		#[cfg(feature = "hud-bench")]
+		Some("--bench-hud-window") => return material::window_test::bench::run(),
+		#[cfg(any(debug_assertions, feature = "hud-bench"))]
+		Some("--verify-glass-window") => return material::window_test::run(),
+		#[cfg(debug_assertions)]
+		Some("--preview-settings") => return settings::preview::run(),
+		Some("--verify-updater") => {
+			let mtm = MainThreadMarker::new().expect("Application starts on the main thread");
+			let _app = NSApplication::sharedApplication(mtm);
+
+			Updater::load()
+				.map_err(Error::msg)?
+				.ok_or_else(|| eyre::eyre!("The application has no update feed."))?;
+
+			return Ok(());
+		},
+		_ => {},
+	}
+
+	let app = Application::new();
+	let (tx, rx) = async_channel::unbounded();
+	let reopen = tx.clone();
+
+	app.on_reopen(move |_| {
+		let _ = reopen.try_send(Command::Settings(None));
+	});
+	app.run(move |cx| {
+		let mtm = MainThreadMarker::new().expect("GPUI runs on the main thread");
+		let app = NSApplication::sharedApplication(mtm);
+
+		app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+
+		status::install_app_menus(cx);
+
+		if let Err(error) = start(cx, tx, rx) {
+			tracing::error!(%error, "Cannot start Rsnap");
+
+			eprintln!("Cannot start Rsnap: {error}");
+
+			cx.quit();
+		}
+	});
+
+	Ok(())
+}
+
+fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result<()> {
+	foreground::register_fonts()?;
+
+	let updater = Updater::load().unwrap_or_else(|error| {
+		tracing::warn!(%error,"Updater unavailable");
+
+		None
+	});
+	let tray = StatusMenu::new(tx.clone(), updater.is_some())?;
+	let shortcuts = Rc::new(RefCell::new(Shortcuts::new()?));
+	let hotkey_tx = tx.clone();
+
+	GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+		if e.state == HotKeyState::Pressed {
+			let _ = hotkey_tx.try_send(Command::Hotkey(e.id));
+		}
+	}));
+
+	if platform::capture_events_to_stdout() {
+		println!("rsnap.capture_events.ready");
+	}
+
+	cx.spawn(async move |cx| {
+		let mut overlay: Option<WindowHandle<Overlay>> = None;
+		let mut preferences = None;
+
+		while let Ok(mut command) = rx.recv().await {
+			if let Command::Hotkey(id) = command {
+				if QuickEscape::matches(id) {
+					if let Some(w) = overlay {
+						let _ = w.update(cx, |overlay, w, cx| overlay.cancel_quick(w, cx));
+					}
+
+					continue;
+				}
+
+				let Some(action) = shortcuts.borrow().action(id) else {
+					continue;
+				};
+
+				command = action;
+			}
+
+			if matches!(command, Command::Capture | Command::Quick) {
+				if overlay.is_some_and(|w| {
+					w.update(cx, |overlay, window, _| {
+						if matches!(command, Command::Quick) {
+							overlay.dismiss_quick(window);
+						}
+					})
+					.is_ok()
+				}) {
+					continue;
+				}
+				if !CGPreflightScreenCaptureAccess() {
+					command = Command::Settings(Some(Pane::General));
+				}
+			}
+
+			match command {
+				Command::Hotkey(_) => unreachable!(),
+				Command::Quit => {
+					let _ = cx.update(|cx| cx.quit());
+
+					break;
+				},
+				Command::ShortcutsChanged => tray.refresh(),
+				Command::OpenFolder => {
+					if let Ok(dir) = platform::output_directory() {
+						NSWorkspace::sharedWorkspace().openURL(
+							&NSURL::fileURLWithPath_isDirectory(
+								&NSString::from_str(&dir.to_string_lossy()),
+								true,
+							),
+						);
+					}
+				},
+				Command::Update => {
+					if let Some(u) = &updater {
+						u.check();
+					}
+				},
+				Command::Settings(pane) => {
+					let _ = cx.update(|cx| {
+						settings::show(
+							cx,
+							&mut preferences,
+							pane,
+							shortcuts.clone(),
+							tx.clone(),
+							updater.clone(),
+						)
+					});
+				},
+				Command::Capture | Command::Quick => {
+					let quick = matches!(command, Command::Quick);
+					let result = acquire_overlay(quick, &shortcuts, cx).await;
+
+					match result {
+						Ok(w) => {
+							tray.show_capture_error(None);
+
+							overlay = Some(w);
+						},
+						Err(e) => {
+							tracing::warn!(error=%e,"Cannot open the capture overlay");
+
+							tray.show_capture_error(Some(&e));
+						},
+					}
+				},
+			}
+		}
+	})
+	.detach();
+
+	Ok(())
+}
+
+async fn acquire_overlay(
+	quick: bool,
+	shortcuts: &Rc<RefCell<Shortcuts>>,
+	cx: &mut AsyncApp,
+) -> std::result::Result<WindowHandle<Overlay>, String> {
+	let window_error = |e| {
+		tracing::warn!(%e, "Capture window unavailable");
+
+		"Could not open the screenshot window. Try again.".to_owned()
+	};
+	let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
+	let frame = capture::selection_frame(
+		quick,
+		MainThreadMarker::new().expect("capture starts on the main thread"),
+	)
+	.await
+	.map_err(|e| {
+		tracing::warn!(%e, "Screen capture failed");
+
+		"Could not read the screen. Try taking another screenshot.".to_owned()
+	})?;
+	let escape = quick.then(|| QuickEscape::register(shortcuts)).transpose().map_err(|e| {
+		tracing::warn!(%e, "Quick selection Escape shortcut unavailable");
+
+		"Quick Screenshot could not use Esc. Try New Screenshot.".to_owned()
+	})?;
+	let recovery = quick.then(Recovery::arm).transpose().map_err(|e| {
+		tracing::warn!(%e, "Quick Screenshot recovery unavailable");
+
+		"Could not start Quick Screenshot. Try again.".to_owned()
+	})?;
+	let handle = cx
+		.update(|cx| {
+			let display = cx
+				.displays()
+				.into_iter()
+				.find(|d| u32::from(d.id()) == frame.monitor.id)
+				.ok_or_else(|| "The selected display disconnected.".to_owned())?;
+			let bounds = Bounds::new(
+				Default::default(),
+				gpui::size(
+					gpui::px(frame.monitor.width as f32),
+					gpui::px(frame.monitor.height as f32),
+				),
+			);
+			let options = WindowOptions {
+				display_id: Some(display.id()),
+				window_bounds: Some(WindowBounds::Windowed(bounds)),
+				titlebar: None,
+				kind: WindowKind::PopUp,
+				is_movable: false,
+				is_resizable: false,
+				is_minimizable: false,
+				focus: false,
+				show: false,
+				window_background: WindowBackgroundAppearance::Transparent,
+				..Default::default()
+			};
+
+			cx.open_window(options, |w, cx| {
+				cx.new(|cx| Overlay::new(frame, escape.zip(recovery), previous, w, cx))
+			})
+			.map_err(window_error)
+		})
+		.map_err(window_error)??;
+	let (native, surface) = handle
+		.update(cx, |_, w, _| {
+			let view = platform::native_view(w)?;
+
+			Some((view.window()?, Message::retain(view)))
+		})
+		.map_err(window_error)?
+		.ok_or("The capture window was closed.")?;
+
+	// AppKit reports a resize and move synchronously. GPUI must be able to receive both.
+	platform::configure_overlay(&native, &surface, quick);
+
+	handle
+		.update(cx, |overlay, window, cx| {
+			overlay.present(window, cx);
+
+			overlay.listen(window, cx)
+		})
+		.map_err(window_error)?;
+
+	Ok(handle)
+}

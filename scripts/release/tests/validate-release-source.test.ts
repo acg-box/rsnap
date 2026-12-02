@@ -10,26 +10,16 @@ import { type SourceArguments, validateReleaseSource } from '../validate-release
 const COMMIT = 'a'.repeat(40);
 const SPARKLE_REVISION = 'ab7d71291238df6e0492143b120c9b696a35f603';
 
+const SPARKLE = {
+	source: 'https://github.com/sparkle-project/Sparkle',
+	version: '2.10.1',
+	revision: SPARKLE_REVISION,
+	sha256: '1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27',
+};
 async function fixture(): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'rsnap-source-test-'));
-	await mkdir(join(root, 'native/macos-host'), { recursive: true });
-	await writeFile(
-		join(root, 'native/macos-host/Package.swift'),
-		'.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")\n',
-	);
-	await writeFile(
-		join(root, 'native/macos-host/Package.resolved'),
-		JSON.stringify({
-			pins: [
-				{
-					identity: 'sparkle',
-					kind: 'remoteSourceControl',
-					location: 'https://github.com/sparkle-project/Sparkle',
-					state: { revision: SPARKLE_REVISION, version: '2.10.1' },
-				},
-			],
-		}),
-	);
+	await mkdir(join(root, 'native'));
+	await writeFile(join(root, 'native/sparkle.json'), JSON.stringify(SPARKLE));
 	return root;
 }
 
@@ -112,55 +102,23 @@ void test('validates Cargo locked metadata and the exact Sparkle revision', asyn
 	}
 });
 
-void test('rejects a Package.resolved Sparkle version mismatch', async () => {
-	const root = await fixture();
-	try {
-		await writeFile(
-			join(root, 'native/macos-host/Package.resolved'),
-			JSON.stringify({
-				pins: [
-					{
-						identity: 'sparkle',
-						kind: 'remoteSourceControl',
-						location: 'https://github.com/sparkle-project/Sparkle',
-						state: { revision: SPARKLE_REVISION, version: '2.9.3' },
-					},
-				],
-			}),
-		);
-		await assert.rejects(
-			validateReleaseSource(argumentsFor(root), successfulExec(), environment()),
-			/disagree on Sparkle version/,
-		);
-	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
-});
-
-void test('rejects a Package.resolved Sparkle revision mismatch', async () => {
-	const root = await fixture();
-	try {
-		await writeFile(
-			join(root, 'native/macos-host/Package.resolved'),
-			JSON.stringify({
-				pins: [
-					{
-						identity: 'sparkle',
-						kind: 'remoteSourceControl',
-						location: 'https://github.com/sparkle-project/Sparkle',
-						state: { revision: 'c'.repeat(40), version: '2.10.1' },
-					},
-				],
-			}),
-		);
-		await assert.rejects(
-			validateReleaseSource(argumentsFor(root), successfulExec(), environment()),
-			/Sparkle revision must be/,
-		);
-	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
-});
+for (const field of ['source', 'version', 'revision', 'sha256']) {
+	void test('rejects a mismatched Sparkle ' + field, async () => {
+		const root = await fixture();
+		try {
+			await writeFile(
+				join(root, 'native/sparkle.json'),
+				JSON.stringify({ ...SPARKLE, [field]: 'wrong' }),
+			);
+			await assert.rejects(
+				validateReleaseSource(argumentsFor(root), successfulExec(), environment()),
+				/Unexpected Sparkle/,
+			);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+}
 
 void test('rejects workflow identity that differs from validated arguments', async () => {
 	const root = await fixture();

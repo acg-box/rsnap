@@ -10,6 +10,8 @@ pub use self::elements::{
 	FrozenOverlayEditTextStyle, FrozenOverlayTextEdit,
 };
 
+use std::ops::Range;
+
 use crate::{FrozenOverlayTextBounds, ToolbarItemKind};
 
 const PEN_SAMPLE_MIN_DISTANCE_POINTS: f64 = 1.5;
@@ -221,6 +223,19 @@ impl FrozenOverlayEditSession {
 		accepted
 	}
 
+	/// Replaces a valid UTF-8 range of the active annotation during text composition.
+	pub fn replace_text_range(&mut self, range: Range<usize>, text: &str) -> bool {
+		let Some(edit) = &mut self.active_text_edit else { return false };
+
+		if edit.text.get(range.clone()).is_none() {
+			return false;
+		}
+
+		edit.text.replace_range(range, text);
+
+		true
+	}
+
 	/// Appends text to the active text edit after stripping carriage returns.
 	pub fn append_text(&mut self, text: &str) -> bool {
 		let Some(active_text_edit) = self.active_text_edit.as_mut() else {
@@ -308,8 +323,8 @@ impl FrozenOverlayEditSession {
 		let moving_text = self.moving_text_edit_index();
 
 		FrozenOverlayEditSnapshot {
-			can_undo: !self.edits.is_empty(),
-			can_redo: !self.redo_edits.is_empty(),
+			can_undo: self.can_undo(),
+			can_redo: self.can_redo(),
 			keeps_frozen_selection_fixed: self.keeps_frozen_selection_fixed(),
 			is_moving_movable_annotation: self.is_moving_movable_annotation(),
 			has_active_interaction: self.active_interaction.is_some(),
@@ -520,9 +535,24 @@ impl FrozenOverlayEditSession {
 		None
 	}
 
-	fn keeps_frozen_selection_fixed(&self) -> bool {
+	/// Returns whether the last committed edit can be undone.
+	pub fn can_undo(&self) -> bool {
 		!self.edits.is_empty()
-			|| !self.redo_edits.is_empty()
+	}
+
+	/// Returns whether an undone edit can be restored.
+	pub fn can_redo(&self) -> bool {
+		!self.redo_edits.is_empty()
+	}
+
+	/// Returns the text that the user is currently editing.
+	pub fn active_text(&self) -> Option<&str> {
+		self.active_text_edit.as_ref().map(|e| e.text.as_str())
+	}
+
+	/// Returns whether the current selection has a visible or active annotation.
+	pub fn keeps_frozen_selection_fixed(&self) -> bool {
+		!self.edits.is_empty()
 			|| self.active_interaction.is_some()
 			|| self.active_text_edit.is_some()
 	}

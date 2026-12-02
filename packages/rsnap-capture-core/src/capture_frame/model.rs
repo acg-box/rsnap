@@ -119,15 +119,6 @@ pub struct CaptureFrameBackgroundPlan {
 	pub wallpaper_overlay_alpha: f64,
 }
 
-/// Platform wallpaper thumbnail request planned by the Rust product core.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CaptureFrameWallpaperRequest {
-	/// Maximum thumbnail dimension requested from the platform image pipeline.
-	pub target_pixel_size: u32,
-	/// Overlay alpha applied after drawing the wallpaper thumbnail.
-	pub overlay_alpha: f64,
-}
-
 /// One capture-frame shadow pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CaptureFrameShadow {

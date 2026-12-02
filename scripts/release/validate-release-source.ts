@@ -6,9 +6,7 @@ import { resolve } from 'node:path';
 import {
 	CANONICAL_REPOSITORY,
 	ContractError,
-	EXPECTED_SPARKLE_SOURCE,
-	EXPECTED_SPARKLE_REVISION,
-	EXPECTED_SPARKLE_VERSION,
+	validateSparklePin,
 	checkedExec,
 	defaultExec,
 	isMainModule,
@@ -19,9 +17,6 @@ import {
 } from './release-contract.ts';
 
 const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/;
-const SPARKLE_DECLARATION_PATTERN =
-	/\.package\s*\(\s*url:\s*"https:\/\/github\.com\/sparkle-project\/Sparkle"\s*,\s*exact:\s*"([^"]+)"\s*\)/g;
-
 export interface SourceArguments {
 	readonly repoRoot: string;
 	readonly tag: string;
@@ -175,64 +170,10 @@ async function validateVersions(
 		);
 	}
 
-	const packageSwift = await readFile(
-		resolve(repoRoot, 'native/macos-host/Package.swift'),
-		'utf8',
+	const pin = validateSparklePin(
+		JSON.parse(await readFile(resolve(repoRoot, 'native/sparkle.json'), 'utf8')),
 	);
-	const declarations = [...packageSwift.matchAll(SPARKLE_DECLARATION_PATTERN)];
-	requireCondition(
-		declarations.length === 1,
-		'Package.swift must declare exactly one exact official Sparkle dependency',
-	);
-	const sparkleVersion = declarations[0]?.[1];
-	requireCondition(sparkleVersion !== undefined, 'Package.swift Sparkle version is missing');
-	requireCondition(
-		sparkleVersion === EXPECTED_SPARKLE_VERSION,
-		`Package.swift Sparkle version must be ${EXPECTED_SPARKLE_VERSION}`,
-	);
-
-	let resolvedDocument: unknown;
-	try {
-		resolvedDocument = JSON.parse(
-			await readFile(resolve(repoRoot, 'native/macos-host/Package.resolved'), 'utf8'),
-		);
-	} catch (error) {
-		throw new ContractError(`cannot parse Package.resolved: ${String(error)}`);
-	}
-	requireCondition(isRecord(resolvedDocument), 'Package.resolved root must be an object');
-	requireCondition(
-		Array.isArray(resolvedDocument.pins),
-		'Package.resolved pins must be an array',
-	);
-	const sparklePins = resolvedDocument.pins.filter(
-		(pin: unknown): pin is Record<string, unknown> =>
-			isRecord(pin) && pin.identity === 'sparkle',
-	);
-	requireCondition(
-		sparklePins.length === 1,
-		'Package.resolved must contain exactly one Sparkle pin',
-	);
-	const pin = sparklePins[0];
-	requireCondition(pin !== undefined, 'Package.resolved Sparkle pin must be an object');
-	requireCondition(
-		pin.kind === 'remoteSourceControl' && pin.location === EXPECTED_SPARKLE_SOURCE,
-		'Package.resolved must pin the official Sparkle repository',
-	);
-	requireCondition(isRecord(pin.state), 'Package.resolved Sparkle pin state is missing');
-	requireCondition(
-		pin.state.version === sparkleVersion,
-		'Package.swift and Package.resolved disagree on Sparkle version',
-	);
-	requireCondition(
-		pin.state.revision === EXPECTED_SPARKLE_REVISION,
-		`Package.resolved Sparkle revision must be ${EXPECTED_SPARKLE_REVISION}`,
-	);
-
-	return {
-		version,
-		sparkleVersion,
-		sparkleRevision: EXPECTED_SPARKLE_REVISION,
-	};
+	return { version, sparkleVersion: pin.version, sparkleRevision: pin.revision };
 }
 
 async function validateGitSource(exec: Exec, args: SourceArguments): Promise<string> {

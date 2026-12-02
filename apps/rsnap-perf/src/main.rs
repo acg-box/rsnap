@@ -7,6 +7,7 @@ use std::{path::Path, time::Duration};
 
 use color_eyre::eyre::{self, Result};
 use image::RgbaImage;
+use image::imageops;
 
 use crate::measurement::PerfCaseResult;
 use rsnap_capture_core::{
@@ -14,10 +15,7 @@ use rsnap_capture_core::{
 	CaptureFrameRenderKind, CaptureFrameSourceKind, DisplayPointRect, FrozenSelectionTransformKind,
 	RectPoints, frozen_overlay_export,
 };
-use rsnap_capture_core::{
-	ScrollCaptureBenchHarness, ScrollCaptureBenchScenario, ScrollCaptureFingerprintMetrics,
-	ScrollCaptureOverlapMetrics, ScrollCaptureSessionMetrics,
-};
+use rsnap_capture_core::{ScrollStitchObserveOutcome, ScrollStitchSession};
 
 fn main() -> Result<()> {
 	color_eyre::install()?;
@@ -254,14 +252,6 @@ fn run_capture_frame_perf_case(results: &mut Vec<PerfCaseResult>) -> Result<()> 
 			let background = rsnap_capture_core::capture_frame_background_plan(
 				CaptureFrameBackgroundKind::SystemWallpaper,
 			);
-			let wallpaper_request = rsnap_capture_core::capture_frame_wallpaper_request_plan(
-				CaptureFrameBackgroundKind::SystemWallpaper,
-				plan.canvas_width,
-				plan.canvas_height,
-			)
-			.ok_or_else(|| {
-				eyre::eyre!("capture frame wallpaper request performance fixture is invalid")
-			})?;
 
 			Ok(fixtures::checksum_f64s(&[
 				plan.canvas_width,
@@ -278,8 +268,6 @@ fn run_capture_frame_perf_case(results: &mut Vec<PerfCaseResult>) -> Result<()> 
 				background.colors[1].green,
 				background.locations[1],
 				background.wallpaper_overlay_alpha,
-				f64::from(wallpaper_request.target_pixel_size),
-				wallpaper_request.overlay_alpha,
 			]))
 		},
 	)?);
@@ -366,47 +354,29 @@ fn run_frozen_overlay_edit_perf_case(results: &mut Vec<PerfCaseResult>) -> Resul
 }
 
 fn run_scroll_capture_cases(results: &mut Vec<PerfCaseResult>) -> Result<()> {
-	for scenario in ScrollCaptureBenchScenario::ALL {
-		let harness = ScrollCaptureBenchHarness::new(scenario);
-		let name = scenario.as_str();
+	for (name, width, height, shift) in [("baseline", 320, 160, 20), ("wide", 1_920, 400, 110)] {
+		let document = fixtures::build_export_fixture(width, height + shift);
+		let first = imageops::crop_imm(&document, 0, 0, width, height).to_image();
+		let next = imageops::crop_imm(&document, 0, shift, width, height).to_image();
+		let stitch = || -> Result<ScrollStitchSession> {
+			let mut session = ScrollStitchSession::new(first.clone(), 160)?;
+			let outcome = session.observe(next.clone())?;
 
-		verify_scroll_fingerprint(scenario, harness.run_fingerprint())?;
+			eyre::ensure!(
+				outcome == ScrollStitchObserveOutcome::Committed { growth_rows: shift },
+				"Incorrect scroll registration in {name}"
+			);
 
-		results.push(measurement::time_case(
-			format!("scroll_capture_fingerprint_{name}"),
-			500,
-			Duration::from_millis(250),
-			|| {
-				let metrics = harness.run_fingerprint();
+			Ok(session)
+		};
 
-				Ok(u64::from(metrics.checksum).wrapping_add(metrics.byte_len as u64))
-			},
-		)?);
-
-		verify_scroll_overlap(scenario, harness.run_overlap_match())?;
-
-		results.push(measurement::time_case(
-			format!("scroll_capture_overlap_match_{name}"),
-			120,
-			Duration::from_millis(900),
-			|| {
-				let metrics = harness.run_overlap_match();
-
-				Ok(fixtures::scroll_overlap_checksum(metrics))
-			},
-		)?);
-
-		verify_scroll_session(scenario, harness.run_session_commit())?;
+		eyre::ensure!(stitch()?.export() == &document, "Incorrect stitched pixels in {name}");
 
 		results.push(measurement::time_case(
-			format!("scroll_capture_session_commit_{name}"),
-			80,
+			format!("scroll_stitch_commit_{name}"),
+			40,
 			Duration::from_millis(1_800),
-			|| {
-				let metrics = harness.run_session_commit();
-
-				Ok(fixtures::scroll_session_checksum(metrics))
-			},
+			|| Ok(u64::from(stitch()?.export().height())),
 		)?);
 	}
 
@@ -542,22 +512,6 @@ fn verify_capture_frame_plan() -> Result<()> {
 		"capture frame background gradient changed"
 	);
 
-	let wallpaper_request = rsnap_capture_core::capture_frame_wallpaper_request_plan(
-		CaptureFrameBackgroundKind::SystemWallpaper,
-		1_535.2,
-		996.0,
-	)
-	.ok_or_else(|| eyre::eyre!("capture frame wallpaper request fixture is invalid"))?;
-
-	eyre::ensure!(
-		wallpaper_request.target_pixel_size == 1_536,
-		"capture frame wallpaper target changed"
-	);
-	eyre::ensure!(
-		wallpaper_request.overlay_alpha == 0.10,
-		"capture frame wallpaper overlay changed"
-	);
-
 	let source_rgba = vec![255; 4 * 2 * 4];
 	let source = CaptureFrameRenderImageRef::new(4, 2, &source_rgba)?;
 	let rendered = rsnap_capture_core::render_capture_frame_effect(
@@ -662,71 +616,6 @@ fn verify_wallpaper_png_thumbnail(path: &Path) -> Result<()> {
 	eyre::ensure!(
 		thumbnail.as_raw().len() == thumbnail.width() as usize * thumbnail.height() as usize * 4,
 		"wallpaper thumbnail byte length changed"
-	);
-
-	Ok(())
-}
-
-fn verify_scroll_fingerprint(
-	scenario: ScrollCaptureBenchScenario,
-	metrics: ScrollCaptureFingerprintMetrics,
-) -> Result<()> {
-	eyre::ensure!(metrics.byte_len == 768, "scroll fingerprint byte length changed");
-	eyre::ensure!(metrics.checksum != 0, "scroll fingerprint checksum is empty");
-	eyre::ensure!(
-		metrics.checksum == fixtures::expected_scroll_fingerprint_checksum(scenario),
-		"scroll fingerprint checksum changed for {}: expected={} actual={}",
-		scenario.as_str(),
-		fixtures::expected_scroll_fingerprint_checksum(scenario),
-		metrics.checksum
-	);
-
-	Ok(())
-}
-
-fn verify_scroll_overlap(
-	scenario: ScrollCaptureBenchScenario,
-	metrics: ScrollCaptureOverlapMetrics,
-) -> Result<()> {
-	eyre::ensure!(metrics.matched, "scroll overlap did not match for {}", scenario.as_str());
-	eyre::ensure!(
-		metrics.motion_rows == fixtures::expected_scroll_motion_rows(scenario),
-		"scroll overlap motion changed for {}",
-		scenario.as_str()
-	);
-	eyre::ensure!(
-		metrics.overlap_rows == fixtures::expected_scroll_overlap_rows(scenario),
-		"scroll overlap rows changed for {}",
-		scenario.as_str()
-	);
-	eyre::ensure!(
-		metrics.mean_abs_diff_x100 == 0,
-		"scroll overlap fixture should be exact for {}",
-		scenario.as_str()
-	);
-
-	Ok(())
-}
-
-fn verify_scroll_session(
-	scenario: ScrollCaptureBenchScenario,
-	metrics: ScrollCaptureSessionMetrics,
-) -> Result<()> {
-	eyre::ensure!(metrics.committed, "scroll session did not commit for {}", scenario.as_str());
-	eyre::ensure!(
-		metrics.growth_rows == fixtures::expected_scroll_motion_rows(scenario),
-		"scroll session growth changed for {}",
-		scenario.as_str()
-	);
-	eyre::ensure!(
-		metrics.export_height == fixtures::expected_scroll_export_height(scenario),
-		"scroll session export height changed for {}",
-		scenario.as_str()
-	);
-	eyre::ensure!(
-		metrics.preview_height == fixtures::expected_scroll_preview_height(scenario),
-		"scroll session preview height changed for {}",
-		scenario.as_str()
 	);
 
 	Ok(())
