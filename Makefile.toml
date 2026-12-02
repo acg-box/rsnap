@@ -14,8 +14,10 @@ dependencies = [
 
 [tasks.check-typescript]
 workspace = false
-command = "npm"
-args = ["run", "typecheck"]
+script = '''
+npm run typecheck
+npm run lint
+'''
 
 [tasks.check-rust]
 workspace = false

@@ -9,7 +9,7 @@ interface Track {
 	step: number;
 	lastPts: number;
 	steps: Set<number>;
-	positionsAtDisplayTime?: Map<number, number>;
+	positionsAtDisplayTime: Map<number, number>;
 	maxActiveGap: number;
 	gaps: number[];
 	latency: number[];
@@ -47,7 +47,8 @@ function readTracks(
 	for (const [round, host, expanded, at, ...marks] of rows(path)) {
 		const trial = [round, host, expanded].join(',');
 		const events = inputs.get(trial);
-		if (!events?.length) throw new Error('Missing input in ' + trial);
+		const last = events?.at(-1);
+		if (!events || !last) throw new Error('Missing input in ' + trial);
 		const pts = Number(at);
 		if (pts < Number(events[0]?.hostTime)) continue;
 		marks.slice(0, 3).forEach((mark, index) => {
@@ -58,16 +59,12 @@ function readTracks(
 				step: -1,
 				lastPts: 0,
 				steps: new Set<number>(),
-				...(compareStreams && { positionsAtDisplayTime: new Map<number, number>() }),
+				positionsAtDisplayTime: new Map<number, number>(),
 				maxActiveGap: 0,
 				gaps: [],
 				latency: [],
 			};
-			if (
-				track.positionsAtDisplayTime &&
-				pts <= events[events.length - 1]!.hostTime &&
-				pts >= Number(events[x]?.hostTime)
-			)
+			if (compareStreams && pts <= last.hostTime && pts >= Number(events[x]?.hostTime))
 				track.positionsAtDisplayTime.set(pts, x);
 			// A sweep repeats each x. Only a position already delivered at display time can be visible.
 			if (track.step >= 0 && track.step % width === x) return;
@@ -81,8 +78,7 @@ function readTracks(
 			if (track.steps.size) {
 				const gap = 1000 * (pts - track.lastPts);
 				track.gaps.push(gap);
-				if (pts <= events[events.length - 1]!.hostTime)
-					track.maxActiveGap = Math.max(track.maxActiveGap, gap);
+				if (pts <= last.hostTime) track.maxActiveGap = Math.max(track.maxActiveGap, gap);
 			}
 			const age = 1000 * (pts - Number(events[step]?.hostTime));
 			if (Number.isFinite(age)) track.latency.push(age);
@@ -130,11 +126,11 @@ export function reportHud(directories: string[], output: string, compareStreams 
 			? readTracks(join(dir, 'display-witness.csv'), inputs, first, width, true)
 			: undefined;
 		for (const [trial, events] of inputs) {
-			if (events.length !== width * passes)
+			const last = events.at(-1);
+			if (!last || events.length !== width * passes)
 				throw new Error('Incomplete pointer trace in ' + trial);
 			const [, host, expanded] = trial.split(',');
-			const seconds =
-				(Number(events.at(-1)?.at) - Number(events[0]?.at)) / 1000 + 1 / inputHz;
+			const seconds = (last.at - Number(events[0]?.at)) / 1000 + 1 / inputHz;
 			const components = expanded === 'true' ? ['halo', 'hud', 'loupe'] : ['halo', 'hud'];
 			components.forEach((component, index) => {
 				const track = tracks.get(trial + ',' + index);
@@ -160,8 +156,8 @@ export function reportHud(directories: string[], output: string, compareStreams 
 					const both = track.steps.intersection(other.steps).size;
 					let sharedTimes = 0;
 					let differentPositions = 0;
-					for (const [timestamp, position] of track.positionsAtDisplayTime!) {
-						const otherPosition = other.positionsAtDisplayTime!.get(timestamp);
+					for (const [timestamp, position] of track.positionsAtDisplayTime) {
+						const otherPosition = other.positionsAtDisplayTime.get(timestamp);
 						if (otherPosition === undefined) continue;
 						sharedTimes++;
 						if (position !== otherPosition) differentPositions++;
@@ -189,7 +185,7 @@ export function reportHud(directories: string[], output: string, compareStreams 
 				total.maxActiveGap = Math.max(total.maxActiveGap, track.maxActiveGap);
 				total.maxFinalLatency = Math.max(
 					total.maxFinalLatency,
-					1000 * (track.lastPts - events[events.length - 1]!.hostTime),
+					1000 * (track.lastPts - last.hostTime),
 				);
 				totals.set(key, total);
 			});

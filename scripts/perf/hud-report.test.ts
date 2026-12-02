@@ -5,6 +5,17 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { reportHud } from './hud-report.ts';
 
+const frame = (step: number, index: number) =>
+	[
+		0,
+		'rust',
+		false,
+		100 + step / 4 + 0.01 + index * 0.001,
+		16 + (step % 4),
+		16 + (step % 4),
+		-1,
+	].join(',');
+
 await test('counts new pixels across sweep boundaries and rejects an incomplete trace', (t) => {
 	const dir = mkdtempSync(join(tmpdir(), 'rsnap-motion-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -16,20 +27,8 @@ await test('counts new pixels across sweep boundaries and rejects an incomplete 
 			[0, 'rust', false, i, 0, 250 * i, 100 + i / 4, 16 + (i % 4)].join(','),
 		),
 	]);
-	const frames = [
-		'round,host,expanded,display_time,halo_x,hud_x,loupe_x',
-		...[0, 2, 2, 4, 7].map((step, i) =>
-			[
-				0,
-				'rust',
-				false,
-				100 + step / 4 + 0.01 + i * 0.001,
-				16 + (step % 4),
-				16 + (step % 4),
-				-1,
-			].join(','),
-		),
-	];
+	const header = 'round,host,expanded,display_time,halo_x,hud_x,loupe_x';
+	const frames = [header, ...[0, 2, 2, 4, 7].map(frame)];
 	write('presented.csv', frames);
 	reportHud([dir], dir);
 	assert.match(readFileSync(join(dir, 'motion.csv'), 'utf8'), /halo,4,8,2\.0,0\.0,/);
@@ -38,19 +37,19 @@ await test('counts new pixels across sweep boundaries and rejects an incomplete 
 		.find((row) => row.includes(',halo,'));
 	assert.deepEqual(motion?.split(',').slice(-2), ['502.00', '14.00']);
 	write('display-witness.csv', [
-		frames[0]!,
-		frames[2]!,
+		header,
+		frame(2, 1),
 		'0,rust,false,101.26,17,17,-1',
-		frames[5]!,
+		frame(7, 4),
 	]);
 	reportHud([dir], dir, true);
 	assert.match(readFileSync(join(dir, 'observer-comparison.csv'), 'utf8'), /halo,2,1,2,2/);
 	write('display-witness.csv', [
-		frames[0]!,
+		header,
 		'0,rust,false,100.0101,16,16,-1',
-		frames[2]!.replace(',18,18,-1', ',17,17,-1'),
-		frames[3]!,
-		frames[5]!,
+		frame(2, 1).replace(',18,18,-1', ',17,17,-1'),
+		frame(2, 2),
+		frame(7, 4),
 	]);
 	reportHud([dir], dir, true);
 	const halo = readFileSync(join(dir, 'observer-comparison.csv'), 'utf8')

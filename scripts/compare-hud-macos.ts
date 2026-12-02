@@ -118,7 +118,7 @@ try {
 			},
 		});
 	}
-	const flags = [
+	const swiftFlags = [
 		'swiftc',
 		'-O',
 		'-whole-module-optimization',
@@ -132,7 +132,7 @@ try {
 		join(sources, 'CRsnapHostFFI'),
 	];
 	run('xcrun', [
-		...flags,
+		...swiftFlags,
 		'-emit-module',
 		'-emit-library',
 		'-module-name',
@@ -146,7 +146,7 @@ try {
 	]);
 	const legacy = join(scratch, 'legacy.dylib');
 	run('xcrun', [
-		...flags,
+		...swiftFlags,
 		'-emit-library',
 		'-module-name',
 		'RsnapNativeHostKit',
