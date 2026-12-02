@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import base64
 import binascii
 import email.utils
@@ -63,14 +64,12 @@ def resolve_sign_update(repo_root: Path) -> Path:
         )
         return sign_update
 
-    candidate = (
-        repo_root
-        / "native/macos-host/.build/artifacts/sparkle/Sparkle/bin/sign_update"
-    )
+    pin = json.loads((repo_root / "native/sparkle.json").read_text())
+    candidate = repo_root / "target" / "sparkle" / pin["version"] / "bin/sign_update"
     if candidate.is_file() and os.access(candidate, os.X_OK):
         return candidate
     raise AppcastError(
-        "Sparkle sign_update was not found; resolve or build native/macos-host first"
+        "Sparkle sign_update was not found; stage Rsnap.app first"
     )
 
 

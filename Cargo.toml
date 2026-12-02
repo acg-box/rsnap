@@ -4,19 +4,19 @@ resolver = "3"
 
 [workspace.package]
 authors     = ["Xavier Lau <x@acg.box>"]
-description = "Rsnap macOS-first screenshot utility scaffolding"
+description = "Rsnap macOS screenshot utility"
 edition     = "2024"
-homepage    = "https://hack.ink/rsnap"
+homepage    = "https://acg-box.github.io/rsnap/"
 license     = "GPL-3.0"
 readme      = "README.md"
 repository  = "https://github.com/acg-box/rsnap"
-version     = "0.3.8"
+version     = "0.3.9"
 
 [workspace.dependencies]
 color-eyre         = { version = "~0.6" }
-criterion          = { version = "~0.8", features = ["html_reports"] }
 directories        = { version = "~6.0" }
 fast_image_resize  = { version = "~6.2" }
+flate2             = { version = "~1.1", default-features = false, features = ["zlib-ng"] }
 font8x8            = { version = "~0.3" }
 fontdb             = { version = "~0.24" }
 fontdue            = { version = "~0.9" }

@@ -7,8 +7,24 @@ export const APPCAST_NAME = 'appcast.xml';
 export const CHECKSUM_NAME = `${ARCHIVE_NAME}.sha256`;
 export const ASSET_NAMES = [ARCHIVE_NAME, APPCAST_NAME, CHECKSUM_NAME] as const;
 export const EXPECTED_SPARKLE_VERSION = '2.10.1';
+export const EXPECTED_SPARKLE_SHA256 =
+	'1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27';
 export const EXPECTED_SPARKLE_SOURCE = 'https://github.com/sparkle-project/Sparkle';
 export const EXPECTED_SPARKLE_REVISION = 'ab7d71291238df6e0492143b120c9b696a35f603';
+
+export function validateSparklePin(pin: unknown) {
+	requireCondition(isRecord(pin), 'Sparkle pin must be an object');
+	requireCondition(pin.source === EXPECTED_SPARKLE_SOURCE, 'Unexpected Sparkle download source');
+	requireCondition(pin.version === EXPECTED_SPARKLE_VERSION, 'Unexpected Sparkle version');
+	requireCondition(pin.revision === EXPECTED_SPARKLE_REVISION, 'Unexpected Sparkle revision');
+	requireCondition(pin.sha256 === EXPECTED_SPARKLE_SHA256, 'Unexpected Sparkle archive checksum');
+	return {
+		source: EXPECTED_SPARKLE_SOURCE,
+		version: EXPECTED_SPARKLE_VERSION,
+		revision: EXPECTED_SPARKLE_REVISION,
+		sha256: EXPECTED_SPARKLE_SHA256,
+	};
+}
 
 const STABLE_VERSION_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const MAX_VERSION_COMPONENT_DIGITS = 128;

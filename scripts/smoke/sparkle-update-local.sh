@@ -55,14 +55,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 generate_test_keys() {
-	swift - <<'SWIFT'
-import CryptoKit
-import Foundation
-
-let privateKey = Curve25519.Signing.PrivateKey()
-print(privateKey.rawRepresentation.base64EncodedString())
-print(privateKey.publicKey.rawRepresentation.base64EncodedString())
-SWIFT
+    node --input-type=module <<'JS'
+import {generateKeyPairSync} from 'node:crypto';
+const keys = generateKeyPairSync('ed25519');
+const jwk = keys.privateKey.export({format: 'jwk'});
+for (const field of [jwk.d, jwk.x]) console.log(Buffer.from(field,'base64url').toString('base64'));
+JS
 }
 
 choose_port() {
@@ -159,7 +157,6 @@ RSNAP_NATIVE_HOST_STAGE_DIR="$NEW_STAGE_DIR" \
 	RSNAP_NATIVE_HOST_APP_VERSION="$NEW_VERSION" \
 	RSNAP_SPARKLE_APPCAST_URL="$APPCAST_URL" \
 	RSNAP_SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY" \
-	RSNAP_NATIVE_HOST_FORCE_REBUILD=1 \
 	"$ROOT_DIR/scripts/build_and_run.sh" stage
 
 ditto -c -k --sequesterRsrc --keepParent \
@@ -180,7 +177,6 @@ RSNAP_NATIVE_HOST_STAGE_DIR="$OLD_STAGE_DIR" \
 	RSNAP_NATIVE_HOST_APP_VERSION="$OLD_VERSION" \
 	RSNAP_SPARKLE_APPCAST_URL="$APPCAST_URL" \
 	RSNAP_SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY" \
-	RSNAP_NATIVE_HOST_FORCE_REBUILD=1 \
 	"$ROOT_DIR/scripts/build_and_run.sh" stage
 
 old_app="$OLD_STAGE_DIR/Rsnap.app"

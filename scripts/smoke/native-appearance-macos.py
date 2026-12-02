@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Capture the released and development hosts on the same synthetic desktop."""
+import argparse
+from lib.desktop_session import protect_desktop
+import importlib.util
+import json
+import os
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+from time import monotonic, sleep
+
+from lib.png_pixels import png_rgb_rows
+from lib.window_list import visible_windows
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("edges", HERE / "native-drag-edges-macos.py")
+edges = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(edges)
+SECTIONS = ("appearance", "capture", "output", "permissions", "about")
+
+
+def stop(processes):
+    while processes:
+        proc = processes.pop()
+        proc.terminate()
+        proc.wait()
+
+
+def mouse(probe, mode, x, y):
+    env = dict(os.environ, PATH_MODE=mode, PATH_POINTS=f"{x},{y}")
+    if mode == "waypoints":
+        env.update(PATH_POINTS=f"{x-1},{y};{x},{y}", PATH_CYCLES="1", PATH_SEGMENT_STEPS="1")
+    subprocess.run([probe, "mouse"], env=env, check=True)
+
+
+def snapshot(output, name, area):
+    # The initial color roll lasts 400 ms plus five staggered 24 ms delays.
+    sleep(0.55)
+    subprocess.run(["/usr/sbin/screencapture", "-x", "-R" + area, output / (name + ".png")], check=True)
+
+
+def overlays(app, processes, prefs, probe, output):
+    display, events, process = edges.start_session(app, processes, prefs, ["scroll-background"], probe)
+    mouse(probe, "waypoints", 400, 220)
+    edges.system_events("key code 7 using {control down, option down, shift down}")
+    cap = edges.await_match(events, r"captureID=(\d+) event=capture_timing\.start_capture ")[1]
+    mouse(probe, "waypoints", 400, 220)
+    snapshot(output, "hud", "392,213,370,83")
+    edges.system_events("key code 48")
+    snapshot(output, "loupe", "392,213,370,285")
+    edges.drag(probe, (292, 140), (732, 380))
+    edges.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff ")
+    mouse(probe, "waypoints", 235, 445)
+    snapshot(output, "selection", "260,63,504,410")
+    mouse(probe, "click-point", 389, 116)
+    mouse(probe, "waypoints", 235, 445)
+    snapshot(output, "annotation", "260,55,504,420")
+    edges.system_events(f"tell {process}\nset frontmost to true\nkey code 53\nend tell")
+    edges.await_match(events, rf"captureID={cap} event=capture\.teardown ")
+    return display
+
+
+def reopen(pid):
+    # Launch Services can resolve another copy with the same bundle identifier.
+    # Send the normal macOS reopen event to this specific host.
+    script = """
+        ObjC.import("Foundation");
+        function run(argv) {
+            const desc = $.NSAppleEventDescriptor;
+            const target = desc.descriptorWithProcessIdentifier(Number(argv[0]));
+            const event = desc.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
+                0x61657674, 0x72617070, target, -1, 0);
+            event.sendEventWithOptionsTimeoutError(1, 2, null);
+        }
+    """
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", script, str(pid)], check=True)
+
+
+def settings_window(pid):
+    deadline = monotonic() + 4
+    while monotonic() < deadline:
+        for row in visible_windows():
+            bounds = row["kCGWindowBounds"]
+            if (row.get("kCGWindowOwnerPID") == pid and row["kCGWindowLayer"] == 0
+                    and ((bounds["Width"] == 690 and bounds["Height"] == 380)
+                         or (610 <= bounds["Width"] <= 630 and 300 <= bounds["Height"] <= 440)
+                         or (710 <= bounds["Width"] <= 730 and 500 <= bounds["Height"] <= 550))):
+                return row["kCGWindowNumber"]
+        sleep(0.04)
+    raise RuntimeError("The host did not open its Settings window.")
+
+
+def settings_tab_point(wid, section):
+    windows = visible_windows()
+    bounds = next(r["kCGWindowBounds"] for r in windows if r["kCGWindowNumber"] == wid)
+    if bounds["Width"] == 690:
+        # Compare Files and General with the older Output and Permissions pages.
+        order = ("capture", "appearance", "output", "permissions", "about")
+        y = bounds["Y"] + 66 + order.index(section) * 32
+        offsets = (74, 24, 125)
+    elif bounds["Width"] >= 700:
+        order = ("capture", "appearance", "output", "permissions", "about")
+        y = bounds["Y"] + 34
+        center = bounds["Width"] / 2 + (order.index(section) - 2) * 96
+        offsets = (center, center - 16, center + 16)
+    else:
+        y = bounds["Y"] + 95 + SECTIONS.index(section) * 45
+        offsets = (80, 22, 140, 12)
+    for offset in offsets:
+        x = bounds["X"] + offset
+        for window in windows:
+            b = window["kCGWindowBounds"]
+            if (window["kCGWindowLayer"] < 2147483630
+                    and b["X"] <= x < b["X"] + b["Width"] and b["Y"] <= y < b["Y"] + b["Height"]):
+                if window["kCGWindowNumber"] == wid:
+                    return x, y
+                break
+    raise RuntimeError("Another window covers the Settings tab.")
+
+
+def settings(app, processes, prefs, probe, output, display):
+    with (app / "Contents/Info.plist").open("rb") as plist:
+        executable = plistlib.load(plist)["CFBundleExecutable"]
+    host = subprocess.Popen([app / "Contents/MacOS" / executable, *prefs])
+    processes.append(host)
+    process = f"(first application process whose unix id is {host.pid})"
+    edges.system_events(f"""repeat 100 times
+        if exists (first menu bar item of last menu bar of {process} whose subrole is "AXMenuExtra") then return
+        delay 0.04
+    end repeat""")
+    reopen(host.pid)
+    wid = settings_window(host.pid)
+    edges.system_events(f"tell {process} to set position of window 1 to {{{int(display[0] * 0.08)},100}}")
+    for section in SECTIONS:
+        edges.system_events(f'tell {process} to perform action "AXRaise" of window 1')
+        mouse(probe, "click-point", *settings_tab_point(wid, section))
+        sleep(0.25)
+        path = output / f"settings-{section}.png"
+        subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", str(wid), path], check=True)
+
+
+def capture(app, probe, output, classic):
+    output.mkdir(parents=True, exist_ok=True)
+    prefs = dict(captureHotkey="Control-Option-Shift-X", toolbarPlacement="bottom",
+                 hudGlassEnabled="YES", hudGlassMode="classic_glass" if classic else "liquid_glass")
+    processes = []
+    with edges.smoke_host(app, prefs) as (app, overrides):
+        try:
+            display = overlays(app, processes, overrides, probe, output)
+            stop(processes)
+            settings(app, processes, overrides, probe, output, display)
+        finally:
+            stop(processes)
+
+
+def compare(reference, candidate):
+    """Measure every displayed RGB pixel. A zero error means exact equality."""
+    result = {}
+    wrong_samples = []
+    names = {"hud", "loupe", "selection", "annotation", *("settings-" + s for s in SECTIONS)}
+    for name in sorted(names):
+        image = reference / (name + ".png")
+        first = png_rgb_rows(image)
+        second = png_rgb_rows(candidate / image.name)
+        if not first or not second:
+            raise ValueError(f"Missing image for {image.name}")
+        if first[:2] != second[:2]:
+            result[name] = {"reference_dimensions": first[:2], "candidate_dimensions": second[:2]}
+            continue
+        width, height = first[:2]
+        if image.stem == "loupe":
+            # Interior cells of this flat patch must show the source pixel.
+            # Sampling the overlay instead would magnify Rsnap's cursor glow.
+            for x, y in ((85, 110), (120, 130), (132, 140), (140, 150)):
+                def rgb_at(decoded):
+                    offset = round(x * width / 370) * decoded[2]
+                    return decoded[3][round(y * height / 285)][offset:offset + 3]
+                if rgb_at(first) != rgb_at(second):
+                    wrong_samples.append((x, y, rgb_at(first).hex(), rgb_at(second).hex()))
+
+        total_error = different = maximum = 0
+        for left, right in zip(first[3], second[3]):
+            errors = bytearray(width)
+            for channel in range(3):
+                pair = zip(left[channel::first[2]], right[channel::second[2]])
+                for x, (a, b) in enumerate(pair):
+                    difference = abs(a - b)
+                    total_error += difference
+                    if difference > errors[x]:
+                        errors[x] = difference
+            different += width - errors.count(0)
+            maximum = max(maximum, max(errors))
+        result[image.stem] = {
+            "dimensions": [width, height],
+            "different_pixels": different,
+            "total_pixels": width * height,
+            "mean_absolute_rgb_error": round(total_error / (3 * width * height), 3),
+            "maximum_channel_error": maximum,
+        }
+    print(json.dumps(result, indent=2))
+    if wrong_samples:
+        raise ValueError(f"Loupe sample coordinates and expected/actual RGB: {wrong_samples}")
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path, nargs="?", help="App bundle for a new capture")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--probe", type=Path, default=Path("target/debug/examples/desktop_probe"))
+    parser.add_argument("--classic", action="store_true", help="Use Classic Glass for both hosts")
+    parser.add_argument("--compare-to", type=Path, help="Directory of released-host screenshots")
+    parser.add_argument("--require-identical", action="store_true", help="Fail if any compared RGB pixel differs")
+    parser.add_argument("--offline", action="store_true", help="Compare two existing screenshot directories without accessing the desktop")
+    args = parser.parse_args()
+    if args.require_identical and not args.compare_to:
+        parser.error("--require-identical requires --compare-to")
+    if args.offline:
+        if args.app or not args.compare_to:
+            parser.error("--offline takes an output directory and --compare-to REFERENCE")
+    else:
+        if not args.app:
+            parser.error("A new capture needs an app bundle")
+        protect_desktop()
+        subprocess.run([sys.executable, HERE / "lib/session-unlocked.py"], check=True)
+        capture(args.app.resolve(), args.probe.resolve(), args.output, args.classic)
+    if args.compare_to:
+        results = compare(args.compare_to, args.output)
+        if args.require_identical and any(scene.get("different_pixels", 1) for scene in results.values()):
+            sys.exit("The candidate differs from the reference.")

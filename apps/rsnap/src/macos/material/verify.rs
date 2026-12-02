@@ -1,0 +1,91 @@
+//! Exercise AppKit view lifetimes and layout without creating a window.
+use std::ptr;
+
+use color_eyre::eyre::{self, OptionExt as _, Result};
+use objc2::{MainThreadMarker, MainThreadOnly as _, runtime::AnyClass};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
+use objc2_core_graphics::{
+	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
+};
+
+use crate::macos::material::{LiquidGlass, selection};
+
+pub(in crate::macos) fn run() -> Result<()> {
+	let mtm = MainThreadMarker::new().ok_or_eyre("AppKit needs the main thread")?;
+
+	NSApplication::sharedApplication(mtm)
+		.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+
+	let class =
+		AnyClass::get(c"NSGlassEffectView").ok_or_eyre("Liquid Glass needs macOS 26 or later")?;
+	let bounds = selection::rect(0., 0., 640., 400.);
+	let parent = NSView::initWithFrame(NSView::alloc(mtm), bounds);
+	let metal = NSView::initWithFrame(NSView::alloc(mtm), bounds);
+
+	parent.addSubview(&metal);
+
+	let space = CGColorSpace::new_device_rgb().ok_or_eyre("Missing RGB color space")?;
+	let context = unsafe {
+		CGBitmapContextCreate(
+			ptr::null_mut(),
+			640,
+			400,
+			8,
+			0,
+			Some(&space),
+			CGImageAlphaInfo::PremultipliedLast.0,
+		)
+	}
+	.ok_or_eyre("Cannot create bitmap")?;
+	let image =
+		CGBitmapContextCreateImage(Some(&context)).ok_or_eyre("Cannot create seed image")?;
+	let row = selection::rect(40., 210., 310., 30.);
+	let expanded = selection::rect(40., 210., 310., 60.);
+
+	for clear in [true, false] {
+		let glass = LiquidGlass::new(class, &metal, &parent, clear, None, mtm);
+
+		LiquidGlass::place(&glass.hud, Some(row));
+		LiquidGlass::place(&glass.loupe, Some(selection::rect(40., 35., 150., 150.)));
+
+		eyre::ensure!(
+			!glass.hud.isHidden() && !glass.loupe.isHidden() && glass.toolbar.isHidden(),
+			"Live surface visibility"
+		);
+
+		LiquidGlass::place(&glass.hud, None);
+		LiquidGlass::place(&glass.loupe, None);
+
+		for frame in [row, expanded, row, expanded, row] {
+			LiquidGlass::place(&glass.toolbar, Some(frame));
+
+			eyre::ensure!(
+				glass.hud.isHidden() && glass.loupe.isHidden() && !glass.toolbar.isHidden(),
+				"Frozen surface visibility"
+			);
+			eyre::ensure!(
+				glass.toolbar.frame() == frame && glass.toolbar.contentView().is_some(),
+				"Toolbar layout"
+			);
+		}
+
+		glass.update_backdrop(row, bounds, &image, None);
+
+		let seed = glass.backdrop.image().ok_or_eyre("Missing scroll backdrop")?;
+
+		glass.update_backdrop(row, bounds, &image, None);
+
+		eyre::ensure!(
+			glass.backdrop.frame() == row
+				&& !glass.backdrop.isHidden()
+				&& glass.backdrop.image().is_some_and(|image| ptr::eq(&*image, &*seed)),
+			"Scroll lost its seed while waiting for an update"
+		);
+	}
+
+	println!(
+		"PASS clear and regular glass: HUD, loupe, toolbar resize and retained scroll backdrop (offscreen)"
+	);
+
+	Ok(())
+}

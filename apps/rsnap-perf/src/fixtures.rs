@@ -21,8 +21,7 @@ use rsnap_capture_core::{
 	FrozenOverlayExportArrow, FrozenOverlayExportElement, FrozenOverlayExportMosaic,
 	FrozenOverlayExportPen, FrozenOverlayExportPoint, FrozenOverlayExportSpotlight,
 	FrozenOverlayExportSpotlightStyle, FrozenOverlayExportStrokeStyle, FrozenOverlayExportText,
-	FrozenOverlayExportTextStyle, ScrollCaptureBenchScenario, ScrollCaptureOverlapMetrics,
-	ScrollCaptureSessionMetrics,
+	FrozenOverlayExportTextStyle,
 };
 
 pub(crate) fn build_export_fixture(width: u32, height: u32) -> RgbaImage {
@@ -233,52 +232,6 @@ pub(crate) fn checksum_f64s(values: &[f64]) -> u64 {
 	values.iter().fold(0xcbf2_9ce4_8422_2325_u64, |acc, value| {
 		acc.wrapping_mul(0x0000_0001_0000_01b3).wrapping_add(value.to_bits())
 	})
-}
-
-pub(crate) fn scroll_overlap_checksum(metrics: ScrollCaptureOverlapMetrics) -> u64 {
-	bool_bit(metrics.matched)
-		.wrapping_add(u64::from(metrics.motion_rows) << 8)
-		.wrapping_add(u64::from(metrics.overlap_rows) << 24)
-		.wrapping_add(u64::from(metrics.mean_abs_diff_x100) << 40)
-}
-
-pub(crate) fn scroll_session_checksum(metrics: ScrollCaptureSessionMetrics) -> u64 {
-	bool_bit(metrics.committed)
-		.wrapping_add(u64::from(metrics.growth_rows) << 8)
-		.wrapping_add(u64::from(metrics.export_height) << 24)
-		.wrapping_add(u64::from(metrics.preview_height) << 40)
-}
-
-pub(crate) fn expected_scroll_fingerprint_checksum(scenario: ScrollCaptureBenchScenario) -> u32 {
-	match scenario {
-		ScrollCaptureBenchScenario::Baseline => 1_186_711_576,
-		ScrollCaptureBenchScenario::Wide => 996_223_489,
-	}
-}
-
-pub(crate) fn expected_scroll_motion_rows(scenario: ScrollCaptureBenchScenario) -> u32 {
-	match scenario {
-		ScrollCaptureBenchScenario::Baseline => 12,
-		ScrollCaptureBenchScenario::Wide => 20,
-	}
-}
-
-pub(crate) fn expected_scroll_overlap_rows(scenario: ScrollCaptureBenchScenario) -> u32 {
-	match scenario {
-		ScrollCaptureBenchScenario::Baseline => 116,
-		ScrollCaptureBenchScenario::Wide => 140,
-	}
-}
-
-pub(crate) fn expected_scroll_export_height(scenario: ScrollCaptureBenchScenario) -> u32 {
-	match scenario {
-		ScrollCaptureBenchScenario::Baseline => 140,
-		ScrollCaptureBenchScenario::Wide => 180,
-	}
-}
-
-pub(crate) fn expected_scroll_preview_height(scenario: ScrollCaptureBenchScenario) -> u32 {
-	expected_scroll_export_height(scenario)
 }
 
 fn frozen_overlay_edit_selection() -> FrozenOverlayEditRect {

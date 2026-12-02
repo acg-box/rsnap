@@ -138,6 +138,24 @@ pub struct MonitorRect {
 	pub scale_factor_x1000: u32,
 }
 impl MonitorRect {
+	/// Converts a top-left-origin local drag endpoint to desktop points. The last
+	/// physical pixel reaches the far selection edge, even on Retina screens.
+	/// Pointer samples still refer to the pixel under the cursor.
+	#[must_use]
+	pub fn drag_endpoint(&self, x: f32, y: f32) -> GlobalPoint {
+		let pixel = 1.0 / self.scale_factor().max(1.0);
+		let axis = |value: f32, extent: u32| {
+			let limit = extent as f32;
+
+			if value >= limit - pixel { extent as i32 } else { value.max(0.0).round() as i32 }
+		};
+
+		GlobalPoint::new(
+			self.origin.x.saturating_add(axis(x, self.width)),
+			self.origin.y.saturating_add(axis(y, self.height)),
+		)
+	}
+
 	/// Returns the floating-point scale factor derived from `scale_factor_x1000`.
 	#[must_use]
 	pub fn scale_factor(&self) -> f32 {
@@ -302,6 +320,30 @@ pub struct WindowHit {
 #[cfg(test)]
 mod tests {
 	use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, RectPoints, Rgb, WindowRect};
+
+	#[test]
+	fn drag_endpoints_include_the_last_backing_pixel_on_offset_displays() {
+		for scale in [1_000, 2_000] {
+			let m = MonitorRect {
+				id: 2,
+				origin: GlobalPoint::new(-200, -100),
+				width: 200,
+				height: 100,
+				scale_factor_x1000: scale,
+			};
+			let last = 1. / m.scale_factor();
+
+			for (x, y, expected) in [
+				(0., 0., (-200, -100)),
+				(200. - last, 100. - last, (0, 0)),
+				(0., 100. - last, (-200, 0)),
+				(200. - last, 0., (0, -100)),
+				(160., 60., (-40, -40)),
+			] {
+				assert_eq!(m.drag_endpoint(x, y), GlobalPoint::new(expected.0, expected.1));
+			}
+		}
+	}
 
 	#[test]
 	fn global_rect_contains_point() {

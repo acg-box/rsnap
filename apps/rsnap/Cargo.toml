@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [features]
 cargo-clippy = []
+hud-bench    = []
 
 [dependencies]
 color-eyre         = { workspace = true }
@@ -24,3 +25,30 @@ toml               = { workspace = true }
 tracing            = { workspace = true }
 tracing-appender   = { workspace = true }
 tracing-subscriber = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+async-channel                = "2"
+block2                       = "0.6"
+global-hotkey                = "0.10"
+gpui                         = { version = "0.2.2", default-features = false, features = ["font-kit"] }
+image.workspace              = true
+libc                         = "0.2"
+objc2                        = "0.6"
+objc2-app-kit                = { version = "0.3.2", default-features = false, features = ["NSAccessibility", "NSActionCell", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSColor", "NSColorPanel", "NSColorSpace", "NSColorWell", "NSControl", "NSCursor", "NSEvent", "NSFont", "NSFontDescriptor", "NSGlassEffectView", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSSegmentedCell", "NSSegmentedControl", "NSSlider", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSSwitch", "NSTextField", "NSTrackingArea", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core", "std"] }
+objc2-core-foundation        = "0.3.2"
+objc2-core-graphics          = "0.3.2"
+objc2-foundation             = { version = "0.3.2", default-features = false, features = ["NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSISO8601DateFormatter", "NSNotification", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "std"] }
+objc2-screen-capture-kit     = { version = "0.3.2", default-features = false, features = ["SCScreenshotManager", "SCShareableContent", "SCStream", "block2", "dispatch2", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media", "std"] }
+objc2-vision                 = { version = "0.3.2", default-features = false, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-graphics", "objc2-core-video", "std"] }
+oslog                        = { version = "0.2", default-features = false }
+raw-window-handle            = "0.6"
+rsnap-capture-core.workspace = true
+smol                         = "2"
+tempfile                     = "3"
+
+objc2-core-image = { version = "0.3.2", default-features = false, features = ["CIContext", "CIImage", "objc2-core-foundation", "objc2-core-graphics", "std"] }
+objc2-core-media = { version = "0.3.2", features = ["objc2-core-video"] }
+objc2-core-video = "0.3.2"
+
+objc2-quartz-core        = { version = "0.3.2", default-features = false, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics", "std"] }
+objc2-service-management = { version = "0.3.2", features = ["SMAppService"] }

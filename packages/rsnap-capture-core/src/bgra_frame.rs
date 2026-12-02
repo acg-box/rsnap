@@ -1,8 +1,8 @@
 //! BGRA frame sampling primitives shared by native capture hosts.
 
-use image::{Rgba, RgbaImage};
+use image::RgbaImage;
 
-use crate::{DisplayPointRect, Rgb};
+use crate::{DisplayPointRect, RectPoints, Rgb, RgbaExportImage};
 
 /// Borrowed BGRA8 frame storage with row-stride metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,6 +17,47 @@ pub struct BgraFrameView<'a> {
 	pub bytes: &'a [u8],
 }
 impl BgraFrameView<'_> {
+	/// Returns the source pixel coordinates and color for a display-space point.
+	#[must_use]
+	pub fn sample_at(
+		self,
+		display_frame: DisplayPointRect,
+		point_x: f64,
+		point_y: f64,
+	) -> Option<(usize, usize, Rgb)> {
+		let (x, y) = display_point_to_pixel(self, display_frame, point_x, point_y)?;
+		let offset = pixel_offset(self, x, y)?;
+
+		Some((x, y, Rgb::new(self.bytes[offset + 2], self.bytes[offset + 1], self.bytes[offset])))
+	}
+
+	/// Copies only the requested pixels, skipping row padding and converting BGRA to RGBA.
+	#[must_use]
+	pub fn crop_rgba(self, rect: RectPoints) -> Option<RgbaExportImage> {
+		let bottom = rect.y.checked_add(rect.height)?;
+
+		if !self.is_valid()
+			|| rect.is_empty()
+			|| rect.x.checked_add(rect.width)? > self.width
+			|| bottom > self.height
+		{
+			return None;
+		}
+
+		let row_length = (rect.width as usize).checked_mul(4)?;
+		let mut rgba = Vec::with_capacity(row_length.checked_mul(rect.height as usize)?);
+
+		for y in rect.y..bottom {
+			let start = y as usize * self.bytes_per_row + rect.x as usize * 4;
+
+			for &[b, g, r, a] in self.bytes[start..start + row_length].as_chunks::<4>().0 {
+				rgba.extend_from_slice(&[r, g, b, a]);
+			}
+		}
+
+		RgbaExportImage::from_raw(rect.width, rect.height, rgba).ok()
+	}
+
 	/// Returns true when the dimensions, stride, and byte storage can contain the frame.
 	#[must_use]
 	pub fn is_valid(self) -> bool {
@@ -32,10 +73,7 @@ pub fn sample_rgb_from_bgra_frame(
 	point_x: f64,
 	point_y: f64,
 ) -> Option<Rgb> {
-	let (x, y) = display_point_to_pixel(frame, display_frame, point_x, point_y)?;
-	let offset = pixel_offset(frame, x, y)?;
-
-	Some(Rgb::new(frame.bytes[offset + 2], frame.bytes[offset + 1], frame.bytes[offset]))
+	frame.sample_at(display_frame, point_x, point_y).map(|(_, _, rgb)| rgb)
 }
 
 /// Builds a square RGBA loupe patch from a BGRA frame using display-space coordinates.
@@ -49,31 +87,30 @@ pub fn loupe_patch_rgba_from_bgra_frame(
 ) -> Option<RgbaImage> {
 	let (center_x, center_y) = display_point_to_pixel(frame, display_frame, point_x, point_y)?;
 	let side = side_pixels.max(1);
-	let half = i64::from(side / 2);
-	let max_x = i64::from(frame.width.checked_sub(1)?);
-	let max_y = i64::from(frame.height.checked_sub(1)?);
+	let half = (side / 2) as usize;
+	let width = side as usize;
+	let left = half.saturating_sub(center_x);
+	let start_x = center_x.saturating_sub(half);
+	let count = (width - left).min(frame.width as usize - start_x);
+	let mut patch = RgbaImage::new(side, side);
 
-	Some(RgbaImage::from_fn(side, side, |output_x, output_y| {
-		let source_x = clamp_i64(
-			i64::try_from(center_x).unwrap_or(i64::MAX) - half + i64::from(output_x),
-			0,
-			max_x,
-		);
-		let source_y = clamp_i64(
-			i64::try_from(center_y).unwrap_or(i64::MAX) - half + i64::from(output_y),
-			0,
-			max_y,
-		);
-		let offset = pixel_offset(frame, source_x as usize, source_y as usize)
-			.expect("validated BGRA frame should contain every patch pixel");
+	for (dy, row) in patch.as_mut().chunks_exact_mut(width * 4).enumerate() {
+		let y = (center_y + dy).saturating_sub(half).min(frame.height as usize - 1);
+		let offset = y * frame.bytes_per_row + start_x * 4;
+		let source = &frame.bytes[offset..offset + count * 4];
+		let pixels = row.as_chunks_mut::<4>().0;
+		let (before, remaining) = pixels.split_at_mut(left);
+		let (middle, after) = remaining.split_at_mut(count);
 
-		Rgba([
-			frame.bytes[offset + 2],
-			frame.bytes[offset + 1],
-			frame.bytes[offset],
-			frame.bytes[offset + 3],
-		])
-	}))
+		for (dst, &[b, g, r, a]) in middle.iter_mut().zip(source.as_chunks::<4>().0) {
+			*dst = [r, g, b, a];
+		}
+
+		before.fill(middle[0]);
+		after.fill(middle[count - 1]);
+	}
+
+	Some(patch)
 }
 
 fn display_point_to_pixel(
@@ -154,20 +191,23 @@ fn pixel_offset(frame: BgraFrameView<'_>, x: usize, y: usize) -> Option<usize> {
 	(offset + 3 < frame.bytes.len()).then_some(offset)
 }
 
-const fn clamp_i64(value: i64, min: i64, max: i64) -> i64 {
-	if value < min {
-		min
-	} else if value > max {
-		max
-	} else {
-		value
-	}
-}
-
 #[cfg(test)]
 mod tests {
 	use crate::bgra_frame::{self, BgraFrameView};
-	use crate::{DisplayPointRect, Rgb};
+	use crate::{DisplayPointRect, RectPoints, Rgb};
+
+	#[test]
+	fn crop_reads_the_last_column_without_row_padding() {
+		let bytes = [
+			1, 2, 3, 255, 4, 5, 6, 255, 99, 99, 99, 99, 7, 8, 9, 255, 10, 11, 12, 255, 99, 99, 99,
+			99,
+		];
+		let frame = BgraFrameView { width: 2, height: 2, bytes_per_row: 12, bytes: &bytes };
+		let result = frame.crop_rgba(RectPoints::new(1, 0, 1, 2)).expect("valid crop");
+
+		assert_eq!(result.as_raw(), &[6, 5, 4, 255, 12, 11, 10, 255]);
+		assert!(frame.crop_rgba(RectPoints::new(2, 0, 1, 1)).is_none());
+	}
 
 	#[test]
 	fn samples_rgb_from_bgra_display_point() {
@@ -210,6 +250,37 @@ mod tests {
 		assert_eq!(patch.dimensions(), (3, 3));
 		assert_eq!(patch.get_pixel(0, 0).0, [10, 20, 30, 200]);
 		assert_eq!(patch.get_pixel(2, 2).0, [21, 41, 61, 203]);
+	}
+
+	#[test]
+	fn loupe_matches_padded_rows_at_every_edge() {
+		let bytes = bgra_fixture(4, 3, 24);
+		let frame = BgraFrameView { width: 4, height: 3, bytes_per_row: 24, bytes: &bytes };
+		let display = DisplayPointRect::new(0., 0., 4., 3.);
+
+		for side in [0, 1, 2, 3, 4, 7, 15, 31] {
+			for y in 0..3_i32 {
+				for x in 0..4_i32 {
+					let patch = bgra_frame::loupe_patch_rgba_from_bgra_frame(
+						frame,
+						display,
+						f64::from(x) + 0.5,
+						2.5 - f64::from(y),
+						side,
+					)
+					.unwrap();
+					let half = patch.width() as i32 / 2;
+
+					for (dx, dy, pixel) in patch.enumerate_pixels() {
+						let sx = (x + dx as i32 - half).clamp(0, 3) as usize;
+						let sy = (y + dy as i32 - half).clamp(0, 2) as usize;
+						let i = sy * 24 + sx * 4;
+
+						assert_eq!(pixel.0, [bytes[i + 2], bytes[i + 1], bytes[i], bytes[i + 3]]);
+					}
+				}
+			}
+		}
 	}
 
 	#[test]

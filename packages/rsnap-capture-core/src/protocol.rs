@@ -1,27 +1,8 @@
 //! Platform-neutral host/core protocol types.
 
-use std::path::PathBuf;
-
-use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 
-use crate::RectPoints;
-use crate::export;
 use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, Rgb, WindowRect};
-
-/// Supported platform families for the host/core boundary.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
-pub enum PlatformTag {
-	/// Native macOS host.
-	#[default]
-	MacOS,
-	/// Future native Windows host.
-	Windows,
-	/// Future native Linux host.
-	Linux,
-	/// Placeholder for unsupported or test-only hosts.
-	Unsupported,
-}
 
 /// Product-visible capture mode.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
@@ -67,13 +48,6 @@ pub enum CursorIntent {
 	Text,
 }
 
-/// Host-owned permission surface.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-pub enum PermissionKind {
-	/// Screen recording or equivalent display-capture access.
-	ScreenRecording,
-}
-
 /// Host-owned effect surface that remains outside the Rust core.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub enum HostEffectKind {
@@ -83,17 +57,6 @@ pub enum HostEffectKind {
 	SaveCapture,
 	/// Run deferred text recognition.
 	RecognizeText,
-}
-
-/// Selects how saved captures are named on disk.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OutputNaming {
-	/// Use the current Unix timestamp in milliseconds.
-	#[default]
-	Timestamp,
-	/// Use a zero-padded incrementing sequence number.
-	Sequence,
 }
 
 /// One semantic toolbar action surfaced by the product core.
@@ -215,8 +178,6 @@ pub enum HostRequest {
 	StartScrollCapture,
 	/// Perform a host-owned effect.
 	PerformHostEffect(HostEffectKind),
-	/// Request a host-owned permission flow.
-	RequestPermission(PermissionKind),
 }
 
 /// Host-to-core report for completed capability or effect work.
@@ -227,18 +188,6 @@ pub enum HostReport {
 		/// Frozen selection rectangle in global coordinates.
 		selection: GlobalRect,
 	},
-	/// A host-owned effect completed.
-	HostEffectCompleted {
-		/// Effect that completed.
-		effect: HostEffectKind,
-	},
-	/// A permission state changed.
-	PermissionChanged {
-		/// Permission kind that changed.
-		kind: PermissionKind,
-		/// Whether the permission is now granted.
-		granted: bool,
-	},
 	/// A host-owned status message should be surfaced in the scene.
 	StatusMessage {
 		/// Human-readable status line.
@@ -246,82 +195,9 @@ pub enum HostReport {
 	},
 }
 
-/// Final background OCR outcome reported for telemetry and host publication.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DeferredTextRecognitionOutcomeKind {
-	/// OCR produced non-empty text that the native host may publish.
-	TextReady,
-	/// OCR completed successfully but did not return any non-whitespace text.
-	NoText,
-	/// OCR finished, but a newer capture superseded this request before publish.
-	StaleRequestSuppressed,
-	/// OCR could not prepare the export image or the host OCR engine failed.
-	RecognizeError,
-}
-
-/// A fully prepared host-owned effect request emitted by the product core.
-#[derive(Debug, Eq, PartialEq)]
-pub enum PreparedHostEffectRequest {
-	/// Copy the encoded PNG for the completed capture to the host clipboard.
-	CopyPng {
-		/// Immutable encoded PNG payload prepared from the authoritative export image.
-		png_bytes: Vec<u8>,
-	},
-	/// Save the encoded PNG for the completed capture through the host-owned output path.
-	SavePng {
-		/// Immutable encoded PNG payload prepared from the authoritative export image.
-		png_bytes: Vec<u8>,
-		/// Output directory snapshot captured when the save request was issued.
-		output_dir: PathBuf,
-		/// Filename prefix snapshot captured when the save request was issued.
-		output_filename_prefix: String,
-		/// Naming policy snapshot captured when the save request was issued.
-		output_naming: OutputNaming,
-	},
-	/// Run deferred OCR for the completed capture through the native host.
-	#[cfg(target_os = "macos")]
-	DeferredTextRecognition(DeferredTextRecognitionRequest),
-}
-
-#[derive(Debug, Eq, PartialEq)]
-enum DeferredTextRecognitionImageSource {
-	Prepared { image: RgbaImage },
-	FrozenCrop { export_image: RgbaImage, crop_rect: Option<RectPoints> },
-}
-impl DeferredTextRecognitionImageSource {
-	fn image_dimensions(&self) -> (u32, u32) {
-		match self {
-			Self::Prepared { image } => image.dimensions(),
-			Self::FrozenCrop { export_image, crop_rect } => crop_rect
-				.map(|crop_rect| (crop_rect.width, crop_rect.height))
-				.unwrap_or_else(|| export_image.dimensions()),
-		}
-	}
-
-	fn export_image(&self) -> Option<RgbaImage> {
-		match self {
-			Self::Prepared { image } => Some(image.clone()),
-			Self::FrozenCrop { export_image, crop_rect } => {
-				export::crop_export_image(export_image, *crop_rect)
-			},
-		}
-	}
-
-	fn into_export_image(self) -> Option<RgbaImage> {
-		match self {
-			Self::Prepared { image } => Some(image),
-			Self::FrozenCrop { export_image, crop_rect } => {
-				export::crop_export_image(&export_image, crop_rect)
-			},
-		}
-	}
-}
-
 /// Configuration values the native host provides when creating a capture session.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct SessionConfig {
-	/// Platform family that owns the session host.
-	pub platform: PlatformTag,
 	/// Whether the host supports native text entry on this session path.
 	pub allow_text_input: bool,
 	/// Whether the host prefers the toolbar above the frozen selection.
@@ -329,11 +205,7 @@ pub struct SessionConfig {
 }
 impl Default for SessionConfig {
 	fn default() -> Self {
-		Self {
-			platform: PlatformTag::MacOS,
-			allow_text_input: true,
-			prefers_toolbar_above_selection: false,
-		}
+		Self { allow_text_input: true, prefers_toolbar_above_selection: false }
 	}
 }
 
@@ -388,119 +260,5 @@ impl SceneModel {
 	#[must_use]
 	pub fn hidden() -> Self {
 		Self::default()
-	}
-}
-
-/// A deferred OCR job emitted by the product core and executed by the host.
-#[derive(Debug, Eq, PartialEq)]
-pub struct DeferredTextRecognitionRequest {
-	/// Monotonic request identifier used to correlate logs across threads.
-	pub request_id: u64,
-	/// Wall-clock timestamp in Unix milliseconds captured when the request was issued.
-	pub requested_at_unix_ms: u64,
-	image_source: DeferredTextRecognitionImageSource,
-}
-impl DeferredTextRecognitionRequest {
-	/// Creates a request from an already prepared export image.
-	#[doc(hidden)]
-	pub fn prepared(request_id: u64, requested_at_unix_ms: u64, image: RgbaImage) -> Self {
-		Self {
-			request_id,
-			requested_at_unix_ms,
-			image_source: DeferredTextRecognitionImageSource::Prepared { image },
-		}
-	}
-
-	/// Creates a request that crops from a frozen export image.
-	#[doc(hidden)]
-	pub fn frozen_crop(
-		request_id: u64,
-		requested_at_unix_ms: u64,
-		export_image: RgbaImage,
-		crop_rect: Option<RectPoints>,
-	) -> Self {
-		Self {
-			request_id,
-			requested_at_unix_ms,
-			image_source: DeferredTextRecognitionImageSource::FrozenCrop {
-				export_image,
-				crop_rect,
-			},
-		}
-	}
-
-	/// Returns the dimensions of the eventual OCR export image.
-	#[must_use]
-	pub fn image_dimensions(&self) -> (u32, u32) {
-		self.image_source.image_dimensions()
-	}
-
-	/// Converts the request into a host-ready export image.
-	#[doc(hidden)]
-	pub fn into_export_image(self) -> Option<RgbaImage> {
-		self.image_source.into_export_image()
-	}
-
-	/// Returns the export image snapshot for validation.
-	#[doc(hidden)]
-	pub fn export_image(&self) -> Option<RgbaImage> {
-		self.image_source.export_image()
-	}
-
-	/// Test helper for building prepared OCR requests.
-	#[doc(hidden)]
-	pub fn debug_prepared_for_test(
-		request_id: u64,
-		requested_at_unix_ms: u64,
-		image: RgbaImage,
-	) -> Self {
-		Self::prepared(request_id, requested_at_unix_ms, image)
-	}
-}
-
-/// Structured result returned after a deferred OCR request finishes.
-#[derive(Debug, Eq, PartialEq)]
-pub struct DeferredTextRecognitionOutcome {
-	/// Monotonic request identifier used to correlate logs across threads.
-	pub request_id: u64,
-	/// Final high-level outcome for the deferred OCR request.
-	pub kind: DeferredTextRecognitionOutcomeKind,
-	/// Number of non-empty lines returned by the host OCR engine.
-	pub recognized_lines: usize,
-	/// Number of characters returned after line joining.
-	pub recognized_chars: usize,
-	/// Recognized text to publish through the host-owned clipboard effect.
-	pub recognized_text: Option<String>,
-}
-
-#[cfg(test)]
-mod tests {
-	use image::RgbaImage;
-
-	use crate::RectPoints;
-	use crate::protocol::{DeferredTextRecognitionRequest, OutputNaming};
-
-	#[test]
-	fn deferred_ocr_request_exports_frozen_crop() {
-		let mut image = RgbaImage::new(4, 4);
-
-		image.put_pixel(1, 1, image::Rgba([10, 20, 30, 255]));
-		image.put_pixel(2, 2, image::Rgba([40, 50, 60, 255]));
-
-		let request = DeferredTextRecognitionRequest::frozen_crop(
-			7,
-			1_234,
-			image,
-			Some(RectPoints::new(1, 1, 2, 2)),
-		);
-		let export = request.export_image().expect("cropped export image");
-
-		assert_eq!(request.image_dimensions(), (2, 2));
-		assert_eq!(export.dimensions(), (2, 2));
-	}
-
-	#[test]
-	fn output_naming_defaults_to_timestamp() {
-		assert_eq!(OutputNaming::default(), OutputNaming::Timestamp);
 	}
 }

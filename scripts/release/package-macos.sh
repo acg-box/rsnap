@@ -85,7 +85,7 @@ openssl_bin="${RSNAP_OPENSSL_BIN:-$(command -v openssl || true)}"
 xcrun_bin="${RSNAP_XCRUN_BIN:-/usr/bin/xcrun}"
 spctl_bin="${RSNAP_SPCTL_BIN:-/usr/sbin/spctl}"
 sign_script="${RSNAP_SIGN_APP_BIN:-$ROOT_DIR/scripts/release/sign-macos-app.sh}"
-key_verifier="${RSNAP_VERIFY_SPARKLE_KEY_BIN:-$ROOT_DIR/scripts/release/verify-sparkle-key.swift}"
+key_verifier="${RSNAP_VERIFY_SPARKLE_KEY_BIN:-$ROOT_DIR/scripts/release/verify-sparkle-key.ts}"
 appcast_script="${RSNAP_APPCAST_BIN:-$ROOT_DIR/scripts/release/sparkle-appcast.py}"
 artifact_validator="${RSNAP_ARTIFACT_VALIDATOR_BIN:-$ROOT_DIR/scripts/release/validate-release-artifacts.py}"
 for executable in \

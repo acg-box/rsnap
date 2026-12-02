@@ -2,7 +2,7 @@
 
 # Rsnap
 
-macOS-first screenshot app built with a native host and Rust core.
+A macOS screenshot app built with Rust and GPUI.
 
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language Checks](https://github.com/acg-box/rsnap/actions/workflows/language.yml/badge.svg?branch=main)](https://github.com/acg-box/rsnap/actions/workflows/language.yml)
@@ -13,23 +13,23 @@ macOS-first screenshot app built with a native host and Rust core.
 
 https://github.com/user-attachments/assets/ff2fe84f-f551-40e8-919c-66ae8a61f8e7
 
-<img src="assets/readme/rsnap-settings-output.jpg" alt="Rsnap Settings Output view" width="860">
+<img src="assets/readme/rsnap-settings-output.jpg" alt="File settings in Rsnap" width="690">
 
 </div>
 
-## Feature Highlights
+## Features in the published macOS app
 
 - Menubar-only app (no Dock icon) on macOS.
 - Global hotkey: `Alt+X` (macOS: Option-X).
 - Quick screenshot hotkey: `Alt+Shift+X` (macOS: Option-Shift-X) for transient UI
   such as context menus and submenu stacks.
 - Transparent capture-session overlay that blocks desktop interaction.
-- HUD near the cursor showing global `x,y` and `rgb(r,g,b)`.
+- New Screenshot shows the pointer coordinates and sRGB color as `#RRGGBB`. Quick Screenshot shows a halo at the pointer.
 - Left click + drag freezes a selected region; a single left click freezes the hovered window or falls back to the active monitor fullscreen.
-- On macOS, entering Frozen mode restores the pre-capture target after selection completes instead of leaving Rsnap focused; exiting capture restores the original frontmost app.
+- Quick Screenshot preserves the frontmost app during selection. The frozen editor accepts keyboard commands. Closing the editor restores the previous app.
 - In Frozen mode, a dragged-region capture can be dragged from inside the bright selection area to reposition it without resizing.
-- In Frozen mode, `Space` copies the current frozen PNG to the clipboard and exits.
-- In Frozen mode, Cmd+S (macOS) / Ctrl+S saves the current PNG to disk and exits.
+- In Frozen mode, `Space` copies the frozen screenshot to the clipboard and exits.
+- In Frozen mode, Cmd+S (macOS) / Ctrl+S saves the screenshot to disk and exits.
 - On macOS, Frozen mode can recognize text from the current capture and copy the result to the clipboard from the toolbar.
 - Frozen toolbar tools include pointer, pen, arrow, text, mosaic, spotlight, undo, redo,
   auto-center, OCR, Scroll Capture for dragged-region freezes, copy, and save.
@@ -37,48 +37,40 @@ https://github.com/user-attachments/assets/ff2fe84f-f551-40e8-919c-66ae8a61f8e7
 - Glass HUD with Classic Glass fallback and Liquid Glass in release builds on supported macOS.
 - Tab-triggered loupe sample and frozen-mode toolbar for quick action access.
 
-## Status
+## Rust implementation
 
-Prototype / in active development.
+The macOS application runs one GPUI event loop in `apps/rsnap`. Its capture overlay,
+annotation toolbar, and settings use GPUI. The same Rust process calls ScreenCaptureKit
+for display images, Core Graphics and AppKit for input and windows, and Sparkle for
+updates. Vision text recognition runs in a separate invocation of the same executable.
+AppKit composites an `NSGlassEffectView` behind the controls on supported systems.
+Quick Screenshot puts the fixed image in an opaque window behind the input window.
+The input window moves the halo to the latest AppKit pointer position. In New Screenshot,
+the display link updates the halo, coordinate and color readout, and optional loupe together. Both modes preserve the order of mouse presses and releases.
+The live overlay can open as soon as Quartz supplies the display geometry and
+front-to-back window list. ScreenCaptureKit supplies the first color sample
+asynchronously. The HUD displays the first available sRGB value immediately. The
+loupe copies a small grid around the pointer from the captured pixel buffer.
 
-## App identity
+`packages/rsnap-capture-core` owns capture-session transitions, selection geometry,
+annotations, image export, and scroll stitching. The host passes Rust types directly
+to this crate. Display coordinates are in points. The host converts the final selection
+to backing pixels at the capture boundary.
 
-- Product display name: **Rsnap**.
-- macOS app bundle name: **Rsnap.app**.
-- Lower-case `rsnap` remains only for stable technical identifiers such as the repository slug,
-  Cargo package names, crate paths, environment variables, bundle identifiers, telemetry schemas,
-  and C ABI symbols. See `openwiki/spec/app-identity.md`.
+Rsnap requires an Apple silicon Mac with macOS 14 or later. Liquid Glass requires macOS 26 or later.
 
-## Reset posture
-
-- Shipping behavior on macOS now enters through the native host lane:
-  - `native/macos-host/` is the SwiftPM AppKit host shell and the default local Run path.
-  - `apps/rsnap/` is now a thin launcher/bootstrap crate that stages or opens the native host
-    bundle and records startup logging.
-  - `packages/rsnap-overlay/` is now a narrowed Rust transition crate for macOS live-sampling
-    adapters that have not yet moved into the native host.
-- The active reset target is no longer a pure-Rust UI stack. New boundary crates now live in:
-  - `packages/rsnap-capture-core/` for platform-neutral session semantics and host/core protocol
-    models, plus Rust-owned export, frozen-overlay edit/export, capture-frame rendering, wallpaper
-    thumbnail, minimap, scroll stitching, selection-transform, and image-analysis algorithms
-  - `packages/rsnap-host-ffi/` for the thin C ABI that the native macOS host calls
-    through `packages/rsnap-host-ffi/include/rsnap_host_ffi.h`
-- Current version support remains **macOS only**. Windows and Linux stay out of scope for this
-  version beyond protocol and abstraction design.
-
-## Capture platform support
-
-- Live sampling path: **macOS 12.3+** via ScreenCaptureKit. Live loupe/window
-  sampling uses `SCStream`.
-- Live mode is stream-first and does not capture full display on cursor movement.
-- Frozen capture imagery on macOS uses the native capture stack;
-  `openwiki/spec/capture-session.md` is the current contract source of truth.
-- Menubar and Dock are not included in live window-outline targeting.
-- Windows support is planned (minimum Windows 10), but not implemented yet.
-- As of v0.2.5, the native-host release exposes Scroll Capture for dragged-region Frozen captures
-  on macOS. It uses ordered ScreenCaptureKit region frames, overlay-local wheel forwarding, and
-  Rust-owned fail-closed stitching. Release readiness for broader target apps is governed by
-  `openwiki/runbook/scroll-capture-recovery-plan.md`.
+To compare pointer motion against Swift v0.3.8, run
+`node scripts/compare-hud-macos.ts`. The test loads the tagged capture view into a
+background test window. It replays the same path through both views at twice the
+display refresh rate. For a continuously updating source, run
+`node scripts/compare-hud-macos.ts target/telemetry/hud-live --live-source`.
+The filter includes only the test source window on a display-sized frame.
+Add `--rust-only --appkit-input` to replay mouse events through the test
+process’s AppKit queue. Add `--window-hover` to highlight a window or
+`--window-boundary` to cross its edge on each sweep. The Rust-only replay
+uses the cached Rust build and skips the Swift build. Use `--expanded-only` to time
+the same pointer path with the loupe open in every round. In `motion.csv`, the Rust
+halo and loupe rows count new positions seen at the halo and the sample grid center.
 
 ## Usage
 
@@ -93,9 +85,8 @@ Download the latest macOS zip:
 Unzip it and move `Rsnap.app` to `/Applications`. From v0.3.6, the app uses a Developer ID
 Application signature from Chang Liu (team `4N949UKQ55`) and contains an Apple notarization ticket.
 
-Release builds include Sparkle-based updates. Use `Settings...` -> `About` -> `Check` for the
-standard macOS update flow; the About Auto Update mode defaults to `Install` for signed release builds
-with the Sparkle appcast configured.
+Open **Settings → About → Check for Updates…** to update with Sparkle. Under
+**Automatic updates**, choose **Off**, **Check only**, or **Download**. The default is **Download**.
 
 #### Build from Source
 
@@ -103,155 +94,136 @@ with the Sparkle appcast configured.
 git clone https://github.com/acg-box/rsnap
 cd rsnap
 
-cargo build --workspace
-cargo run -p rsnap
+./scripts/build_and_run.sh run
 ```
 
 ### macOS permissions
 
-Rsnap requires **Screen Recording** permission to capture other apps/windows.
-- ScreenCaptureKit live sampling on macOS requires macOS 12.3+ and Screen Recording permission.
-- Normal region/window/monitor capture does not require Accessibility or Input Monitoring.
-- The retained scroll-capture path uses Screen Recording-backed screenshots plus overlay-local
-  wheel forwarding; it does not require Accessibility, Input Monitoring, Accessibility target
-  acquisition, app scripting, or browser/DOM access. The v0.2.5 native-host release exposes Scroll
-  Capture from dragged-region Frozen captures only.
-- Quick Screenshot uses a temporary macOS event tap to keep transient target UI focused while Rsnap
-  captures the selected region. If macOS refuses the event tap, Quick Screenshot fails closed and
-  records native-host telemetry; Screen Recording remains the required permission for captured
-  pixels.
-- macOS may describe Screen Recording as `Screen & System Audio Recording` or as direct screen/audio access when Rsnap bypasses the system picker.
-- Settings -> Permissions shows Screen Recording as the required capture permission.
-- Normal native capture depends on Screen Recording; if access is missing, Rsnap opens the Screen Recording page in System Settings and shows a floating drag-to-grant guide.
-- You can reopen the Permissions section from `Settings…` in the tray or menubar menu at any time.
-- Base capture path: `System Settings` -> `Privacy & Security` -> `Screen Recording`.
-- Enable `Rsnap.app`, then retry capture. If macOS still keeps capture blocked after changing a permission, relaunch the app.
+The first screenshot opens Settings → General if Rsnap needs screen access.
+Click **Request Access** under Screen Recording. If access is off,
+click **Open System Settings** and turn on Rsnap. If Rsnap is missing, click **+** and
+select Rsnap in Applications. If macOS asks, choose **Quit & Reopen**. Then use
+your screenshot shortcut again.
+
+The desktop regression driver also
+requires permission to send mouse and keyboard input on the test Mac.
 
 ### Screenshot shortcuts
 
 - New Screenshot: `Alt+X` (macOS: Option-X). Use this for the normal live capture overlay.
 - Quick Screenshot: `Alt+Shift+X` (macOS: Option-Shift-X). Use this for transient UI that
   would disappear when another app activates, such as context menus and submenu stacks.
-- In live capture, `Tab` toggles the loupe sample.
-- In Frozen mode, `Space` copies the current frozen PNG to the clipboard and exits.
-- In Frozen mode, Cmd+S (macOS) / Ctrl+S saves the current PNG to disk and exits.
+- In New Screenshot, `Tab` toggles the loupe. Quick Screenshot shows the pointer halo during selection.
+- Press `C` to center a frozen selection. Rsnap first tries to move the frame at
+  its original size. It can trim background to exclude outside content. If the
+  move crosses a display edge or could cut selected detail, it keeps the original
+  frame. Use `Cmd+Z` to undo a selection change or annotation and `Cmd+Shift+Z` to redo.
+- Select the scrolling content and choose **Scroll**. Keep fixed sidebars outside
+  the selection. Rsnap adds rows when it can verify the overlap. If the preview
+  stops growing after a jump, return to the last captured section and scroll down.
+- In Frozen mode, `Space` copies the frozen screenshot to the clipboard and exits.
+- In Frozen mode, Cmd+S (macOS) / Ctrl+S saves the screenshot to disk and exits.
 - `Esc` cancels capture.
 
-### HUD settings behavior
+### Screenshot format
 
-- The native `Settings…` window currently owns:
-  - New Screenshot shortcut
-  - Quick Screenshot shortcut
-  - HUD glass enable/disable
-  - HUD glass style (`Classic Glass` / `Liquid Glass`)
-  - Liquid Glass style (`Regular` / `Clear`) when supported by macOS and the current build
-  - shared HUD tint / color, plus Classic Glass opacity / blur
-  - HUD `Tab` hint visibility
-  - loupe sample size (`small` / `medium` / `large`)
-  - output directory
-  - filename prefix
-  - output naming (`timestamp` / `sequence`)
-  - frozen toolbar placement (`bottom` / `top`)
+Settings → Files → Screenshot format defaults to **SDR (PNG)**. On Apple silicon
+with macOS 15 or later, **HDR (HEIC)** preserves highlights in selections,
+annotations, and scrolling screenshots. HDR copies also include an SDR PNG
+for apps that accept only PNG. OCR uses SDR in both modes.
 
-### Output (save-to-disk)
+### PNG compression
 
-- In Frozen mode, use Cmd+S (macOS) / Ctrl+S to save a PNG to disk and exit.
-- On macOS, use the frozen toolbar `Recognize Text` action to copy recognized text from the current frozen capture and exit.
-- Output is configured in the native `Settings…` window:
-  - `Save Location` (default: Desktop)
-  - `Filename Prefix` (default: `Rsnap`, sanitized to `[A-Za-z0-9_-]`)
-  - `Naming` (`Timestamp` or `Sequence`)
-  - `Frame Preset` (`Off`, wallpaper, or gradient backgrounds)
-  - `Apply To` for drag-region and window captures; scroll capture follows drag-region, and
-    fullscreen captures are excluded
-
-### Current scroll-capture status
-
-As of v0.2.5, Scroll Capture is exposed for dragged-region Frozen captures on macOS. It remains
-absent for window-click and fullscreen freezes. The retained Rust scroll-capture session,
-deterministic tests, and benchmark surfaces remain the validation authority for stitching behavior.
-
-The implementation commits downward growth only after ordered-frame pairwise registration plus
-overlap proof, fails closed on weak registration or rewind, and forwards wheel input to target apps
-through one universal path. Follow `openwiki/runbook/scroll-capture-recovery-plan.md` for
-release-scope validation beyond the deterministic and native smoke surfaces.
+In Settings → Files, choose **Original** for uncompressed PNG, **Fast** for quick
+lossless compression (default), or **Compact** for smaller PNG files. The choice
+applies to saved and copied screenshots, including scroll captures. All three
+preserve the original pixels, transparency, and display density.
 
 ## Development
+
+Build on a Mac with Xcode, the Metal compiler, CMake, the repository Rust and Node versions,
+and an Apple Development identity. The build script compiles the Rust executable,
+checks the pinned Sparkle archive, and signs the app. The default output is
+`target/rsnap-native-host/Rsnap.app`. Set `RSNAP_NATIVE_HOST_STAGE_DIR` to stage a second
+copy. The bundle identifier is `ink.hack.rsnap`.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
-cargo make checks
-cargo make test-host-reset
-cargo make test-macos-native-host-stage
+cargo make check-rust
+cargo make test-rust
 ./scripts/build_and_run.sh --verify
+python3 scripts/smoke/native-drag-edges-macos.py target/rsnap-native-host/Rsnap.app
 ```
 
-Native-host local loop:
+The edge test drives the staged application on an unlocked desktop. It checks the
+size and the outside pixel of 16 exported PNG files. The Rust desktop fixture runs
+from the Cargo build cache. Desktop smoke hosts use a separate bundle identifier,
+`ink.hack.rsnap.smoke`, for their preferences and macOS permissions. Use
+`./scripts/build_and_run.sh smoke` to stage a reusable test app. When you supply a
+release bundle, the test signs a temporary copy with the smoke identifier.
 
-- `scripts/build_and_run.sh` builds `rsnap-host-ffi`, builds `native/macos-host/`, stages
-  `target/rsnap-native-host/Rsnap.app`, and launches it as a real `.app` bundle.
-- On macOS, `cargo run -p rsnap` now delegates to that staged native host bundle instead of
-  starting a legacy Rust-owned capture runtime.
-- `.codex/environments/environment.toml` points the Codex app Run button at that script.
-- `cargo make test-host-reset` now includes the native-host bridge probe in addition to the Rust
-  core and header checks.
-- `scripts/build_and_run.sh stage` stages the native host bundle without launching it; this is the
-  macOS packaging entrypoint used by release automation.
-- The live native-host path is now driven by `primary interaction -> scene.liveSelectionPreview ->
-  requestFreezeSnapshot`, so the host no longer keeps its own pending freeze-selection shadow
-  state.
-- The native host keeps OS-facing ownership. It captures or discovers platform resources, passes
-  source pixels and resource paths through `RsnapHostBridge`, displays returned images, and performs
-  clipboard, save-panel, OCR, and update side effects. Rust owns the final-byte and image-planning
-  algorithms exposed through `rsnap-host-ffi`.
+The scrolling fixture uses a separate window. The annotation checks run with Liquid Glass enabled.
 
-Smoke/perf entrypoints:
+Run the annotation and scrolling checks with
+`python3 scripts/smoke/native-edit-scroll-macos.py target/rsnap-native-host/Rsnap.app`.
+The test compares the stitched export with a separate capture of the same document.
+For a visual comparison, run `scripts/smoke/native-appearance-macos.py` with the
+released app and an output directory. Run it again with the staged app and a
+different output directory. Pass `--compare-to` with the first directory and
+`--require-identical` to fail the check when a pixel differs. Use
+`--classic` on both runs to test Classic Glass. Run each desktop check separately
+because it controls the keyboard and pointer. Press Command-Tab to switch apps and
+stop the complete test. Physical keyboard and pointer input also stop the test. If macOS cannot
+monitor the switch, the test exits before it opens a window.
 
-```sh
-scripts/smoke/native-drag-edges-macos.py /Applications/Rsnap.app
-scripts/smoke/native-hud-follow-macos.sh
-scripts/smoke/native-visual-contract-macos.sh
-scripts/smoke/native-scroll-capture-macos.sh
-scripts/smoke/self-check-macos.sh
-scripts/smoke/macos.sh
-scripts/smoke/native-prepared-export-macos.sh
-scripts/smoke/sparkle-update-local.sh
-scripts/perf/local.sh
-scripts/perf/self-check-macos.sh
-scripts/perf/macos.sh
-```
+Run `python3 scripts/smoke/native-glass-window-macos.py` to exercise Clear and Regular
+Liquid Glass in a 480 × 292 window. You can keep using another application. The test
+records only its own window, checks the rendered pixels and a Quick Screenshot crop,
+and writes its images and frame measurements to `target/telemetry/glass-window`.
 
-`scripts/smoke/macos.sh` runs the native visual contract and HUD-follow smoke. `scripts/perf/macos.sh`
-runs the deterministic Rust perf sweep plus the native-host HUD-follow and visual-contract smokes.
+To measure pointer follow latency in an isolated 480 × 292 window, run
+`cargo run --profile final-release -p rsnap --features hud-bench -- --bench-hud-window quick`.
+Use `live` to sample a display stream. The benchmark uses the display’s native capture
+resolution and one position update per display refresh. It measures the time until ScreenCaptureKit returns
+the new halo position. The result includes the window recording delay. The benchmark
+uses only its own windows and does not move the system pointer.
 
-The edge smoke starts the specified app with a temporary export directory. On an unlocked Mac, it
-checks PNG dimensions and the outermost pixel for inward and outward drags at eight positions.
-The visual, HUD, scroll, and prepared-export smokes keep a log of the tested app in
-`target/telemetry/`. They advance on capture events and use the current staged build when its
-inputs match. Performance probes keep their sampling windows.
+The Swift comparison records distinct halo, HUD, and loupe positions in window pixels.
+`motion.csv` reports the observed FPS, frame gaps, and input-to-pixel latency.
+It lists the longest gap during active input and the longest wait for the final
+position separately.
+`ticks.csv` records AppKit event receipt, Rust input handling, layer preparation,
+and completion of the update. The target timestamp is empty for input-driven
+updates and contains the display deadline for display-link callbacks. Compare
+these timestamps with the first visible position in `presented.csv`.
 
-For durable command selection, verification order, baseline workflow, and asset ownership:
+Add `--display-witness` to record the same window through a second ScreenCaptureKit
+stream. The display filter includes only the test window. Each row of
+`observer-comparison.csv` counts input positions seen by one stream or by both
+within one trial. During pointer motion, it also counts exact display timestamps
+shared by both streams and how often they show different positions at those timestamps.
+Use a separate single-stream run to measure FPS. The extra
+stream adds compositor work.
 
-- `openwiki/runbook/performance-validation.md`
-- `openwiki/reference/smoke-perf-validation-surface.md`
-- `openwiki/runbook/release.md`
+To preview all five Settings tabs in both appearances, run
+`cargo run -p rsnap -- --preview-settings target/telemetry/settings-redesign`.
+The preview captures only its own window and leaves the keyboard and pointer available.
 
-The capture-session contract lives at `openwiki/spec/capture-session.md`.
+To compare saved images in the background, run
+`python3 scripts/smoke/native-appearance-macos.py --offline --compare-to REFERENCE CANDIDATE`.
+To check native Liquid Glass view transitions without opening a window, run
+`cargo run -p rsnap -- --verify-glass` on macOS 26 or later. These checks,
+`cargo make check`, and `scripts/perf/local.sh` leave the desktop free.
 
-## Workspace Layout
-
-The tracked workspace currently keeps:
-
-- `native/macos-host/` as the new AppKit-first macOS host shell and local run target
-- `apps/rsnap/` as the thin launcher/bootstrap crate for the native host bundle
-- `packages/rsnap-overlay/` as the narrowed Rust transition crate for retained helper surfaces
-- `packages/rsnap-capture-core/` as the durable product-semantics and image-algorithm layer
-- `packages/rsnap-host-ffi/` as the thin C ABI bridge used by the native macOS host
-
-Generated or local-only directories such as `target/`, `.worktrees/`, and `.workspaces/` are not
-part of the tracked repository structure. For the authoritative layout and ownership map, read
-`openwiki/reference/workspace-layout.md`.
+New Screenshot takes keyboard focus to display the active Liquid Glass controls.
+The HUD samples the live display. Rsnap captures the image when you release the mouse.
+Quick Screenshot captures the display before selection and leaves keyboard focus in
+the source app while you select. Use it to capture open menus.
+The editor uses
+the same compositor for the preview and export. Use the menu to open Settings, check
+for updates, or quit. Use `cargo run -p rsnap` to launch the unbundled executable
+during development.
 
 ## Documentation
 

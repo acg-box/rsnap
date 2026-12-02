@@ -155,11 +155,31 @@ pub fn render_frozen_overlay_export_rgba(
 	selection: DisplayPointRect,
 	elements: &[FrozenOverlayExportElement],
 ) -> Result<RgbaImage> {
-	let transform = ExportTransform::new(selection, width, height)?;
-	let mut image = rgba_image_from_bytes(width, height, rgba)?;
+	let image = rgba_image_from_bytes(width, height, rgba)?;
+
+	render_annotations(image, selection, elements, false)
+}
+
+/// Render annotations onto a transparent layer for compositing over native HDR pixels.
+pub fn render_frozen_annotation_layer(
+	width: u32,
+	height: u32,
+	selection: DisplayPointRect,
+	elements: &[FrozenOverlayExportElement],
+) -> Result<RgbaImage> {
+	render_annotations(RgbaImage::new(width, height), selection, elements, true)
+}
+
+fn render_annotations(
+	mut image: RgbaImage,
+	selection: DisplayPointRect,
+	elements: &[FrozenOverlayExportElement],
+	layer: bool,
+) -> Result<RgbaImage> {
+	let transform = ExportTransform::new(selection, image.width(), image.height())?;
 
 	apply_mosaics(&mut image, transform, elements);
-	apply_spotlights(&mut image, transform, elements);
+	apply_spotlights(&mut image, transform, elements, layer);
 	render_pen_annotations(&mut image, transform, elements);
 	render_arrow_annotations(&mut image, transform, elements);
 	render_text_annotations(&mut image, transform, elements);
@@ -225,6 +245,7 @@ fn apply_spotlights(
 	image: &mut RgbaImage,
 	transform: ExportTransform,
 	elements: &[FrozenOverlayExportElement],
+	layer: bool,
 ) {
 	let spotlights = elements
 		.iter()
@@ -240,7 +261,7 @@ fn apply_spotlights(
 
 	let original = image.clone();
 
-	dim_image_for_spotlight(image);
+	dim_image_for_spotlight(image, layer);
 
 	for spotlight in &spotlights {
 		restore_spotlight_rect(image, &original, transform, spotlight.rect);
@@ -250,8 +271,14 @@ fn apply_spotlights(
 	}
 }
 
-fn dim_image_for_spotlight(image: &mut RgbaImage) {
+fn dim_image_for_spotlight(image: &mut RgbaImage, layer: bool) {
 	for pixel in image.pixels_mut() {
+		if layer && pixel[3] == 0 {
+			*pixel = Rgba([0, 0, 0, (255 - SPOTLIGHT_VISIBLE_NUMERATOR) as u8]);
+
+			continue;
+		}
+
 		for channel in 0..3 {
 			pixel[channel] =
 				((u16::from(pixel[channel]) * SPOTLIGHT_VISIBLE_NUMERATOR) / 255) as u8;

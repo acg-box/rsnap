@@ -1,0 +1,224 @@
+//! Coalesce pointer and sample changes at the capture display's refresh rate.
+use std::cell::{Cell, RefCell};
+#[cfg(feature = "hud-bench")]
+use std::io::{BufWriter, Write as _};
+
+use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
+use objc2::{
+	DefinedClass as _, MainThreadMarker, MainThreadOnly as _, rc::Retained, runtime::NSObject,
+};
+use objc2_app_kit::NSScreen;
+use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes};
+use objc2_quartz_core::{CADisplayLink, CAFrameRateRange, CATransaction};
+
+use crate::macos::overlay::Overlay;
+use rsnap_capture_core::CaptureMode;
+
+objc2::define_class!(
+	#[unsafe(super(NSObject))]
+	#[thread_kind = objc2::MainThreadOnly]
+	#[name = "RsnapLiveDisplayTarget"]
+	#[ivars = Frame]
+	struct Target;
+	impl Target {
+		#[unsafe(method(displayTick:))]
+		fn display_tick(&self, link: &CADisplayLink) {
+			let state = self.ivars();
+			let Some(mut change) = state.pending.take() else {
+				link.setPaused(true);
+				return;
+			};
+			#[cfg(feature = "hud-bench")]
+			let began = objc2_quartz_core::CACurrentMediaTime();
+			#[cfg(feature = "hud-bench")]
+			let mut ready = began;
+			#[cfg(feature = "hud-bench")]
+			let mut x = -1;
+
+			let _ = state.overlay.update_in(&mut *state.app.borrow_mut(), |overlay, window, cx| {
+				if overlay.drain_native_pointer(window, cx) { change = Change::Pointer; }
+				if overlay.core.scene_model().mode == CaptureMode::Live && !overlay.busy {
+					match change {
+						Change::Pointer if overlay.material.is_none() => cx.notify(),
+						Change::Pointer => overlay.update_live(window),
+						Change::Sample => overlay.refresh_sample(cx),
+					}
+					#[cfg(feature = "hud-bench")]
+					{
+						ready = objc2_quartz_core::CACurrentMediaTime();
+						x = f32::from(overlay.pointer.x).floor() as i32;
+					}
+					// Quick Screenshot commits native pointer motion in the input handler.
+					if !overlay.quick {
+						CATransaction::flush();
+					}
+				}
+			});
+			#[cfg(feature = "hud-bench")]
+			record_frame(began, Some(link.targetTimestamp()), ready, x, change == Change::Pointer);
+		}
+	}
+);
+
+#[cfg(feature = "hud-bench")]
+thread_local! { static TRACE: RefCell<Option<Vec<TickTimes>>> = const { RefCell::new(None) }; }
+
+#[cfg(feature = "hud-bench")]
+thread_local! {
+	static LAST_DELIVERY: Cell<Option<(f32, f64)>> = const { Cell::new(None) };
+	static LAST_INPUT: Cell<(f64, f64)> = const { Cell::new((0., 0.)) };
+}
+
+#[cfg(feature = "hud-bench")]
+pub(in crate::macos) struct TickTimes {
+	pub began: f64,
+	pub target: Option<f64>,
+	pub ready: f64,
+	pub completed: f64,
+	flush: Option<(f64, f64)>,
+	pub pointer_x: i32,
+	pub received: f64,
+	pub applied: f64,
+	pub moved: bool,
+}
+
+pub(super) struct DisplayClock {
+	target: Retained<Target>,
+	link: Retained<CADisplayLink>,
+}
+impl DisplayClock {
+	pub fn new(screen: &NSScreen, window: &Window, cx: &Context<Overlay>) -> Self {
+		let frame = Frame {
+			pending: Cell::new(None),
+
+			overlay: cx.weak_entity(),
+			app: RefCell::new(window.to_async(cx)),
+		};
+		let alloc = Target::alloc(MainThreadMarker::from(screen)).set_ivars(frame);
+		let target: Retained<Target> = unsafe { objc2::msg_send![super(alloc), init] };
+		let link =
+			unsafe { screen.displayLinkWithTarget_selector(&target, objc2::sel!(displayTick:)) };
+		let hz = screen.maximumFramesPerSecond() as f32;
+
+		if hz > 0. {
+			link.setPreferredFrameRateRange(CAFrameRateRange::new(hz, hz, hz));
+		}
+
+		link.setPaused(true);
+		unsafe { link.addToRunLoop_forMode(&NSRunLoop::mainRunLoop(), NSRunLoopCommonModes) };
+
+		Self { target, link }
+	}
+	pub fn request(&self, change: Change) {
+		let pending = &self.target.ivars().pending;
+
+		pending.set(pending.get().max(Some(change)));
+
+		if self.link.isPaused() {
+			self.link.setPaused(false);
+		}
+	}
+}
+
+impl Drop for DisplayClock {
+	fn drop(&mut self) {
+		self.link.invalidate();
+	}
+}
+
+struct Frame {
+	pending: Cell<Option<Change>>,
+
+	overlay: WeakEntity<Overlay>,
+	app: RefCell<AsyncWindowContext>,
+}
+
+// Each change includes the work of all preceding variants.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum Change {
+	Sample,
+	Pointer,
+}
+
+#[cfg(feature = "hud-bench")]
+pub(super) fn record_frame(
+	began: f64,
+	target: Option<f64>,
+	ready: f64,
+	pointer_x: i32,
+	moved: bool,
+) {
+	let (received, applied) = LAST_INPUT.get();
+	let completed = objc2_quartz_core::CACurrentMediaTime();
+
+	TRACE.with_borrow_mut(|trace| {
+		if let Some(trace) = trace {
+			trace.push(TickTimes {
+				began,
+				target,
+				ready,
+				completed,
+				flush: None,
+				pointer_x,
+				received,
+				applied,
+				moved,
+			});
+		}
+	});
+}
+
+#[cfg(feature = "hud-bench")]
+pub(super) fn record_input(x: f32) {
+	let received = LAST_DELIVERY.take().filter(|(point, _)| *point == x).map_or(0., |(_, at)| at);
+
+	LAST_INPUT.set((received, objc2_quartz_core::CACurrentMediaTime()));
+}
+
+#[cfg(feature = "hud-bench")]
+pub(super) fn write_trace(path: &std::ffi::OsStr) -> std::io::Result<()> {
+	let mut out = BufWriter::new(std::fs::File::create(path)?);
+
+	writeln!(out, "x,received,began,ready,completed,flush_began,flush_ended")?;
+
+	for t in finish_trace().into_iter().filter(|t| t.moved && t.received > 0.) {
+		let (begin, end) = t.flush.unwrap_or_default();
+
+		writeln!(
+			out,
+			"{},{:.9},{:.9},{:.9},{:.9},{begin:.9},{end:.9}",
+			t.pointer_x, t.received, t.began, t.ready, t.completed
+		)?;
+	}
+
+	out.flush()
+}
+
+#[cfg(feature = "hud-bench")]
+pub(in crate::macos) fn record_quick_flush(x: i32, began: f64) {
+	let end = objc2_quartz_core::CACurrentMediaTime();
+
+	TRACE.with_borrow_mut(|trace| {
+		if let Some(frame) = trace.as_mut().and_then(|frames| frames.last_mut())
+			&& frame.moved
+			&& frame.pointer_x == x
+		{
+			frame.flush = Some((began, end));
+		}
+	});
+}
+
+#[cfg(feature = "hud-bench")]
+pub(in crate::macos) fn record_delivery(x: f32) {
+	LAST_DELIVERY.set(Some((x, objc2_quartz_core::CACurrentMediaTime())));
+}
+
+#[cfg(feature = "hud-bench")]
+pub(in crate::macos) fn start_trace() {
+	TRACE.set(Some(Vec::new()));
+}
+
+#[cfg(feature = "hud-bench")]
+pub(in crate::macos) fn finish_trace() -> Vec<TickTimes> {
+	TRACE.take().unwrap_or_default()
+}

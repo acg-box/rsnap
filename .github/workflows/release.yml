@@ -107,8 +107,11 @@ jobs:
           test "$RUNNER_ARCH" = "ARM64"
           test "$(uname -m)" = "arm64"
           sw_vers
-          swift --version
           xcodebuild -version
+          if ! xcrun --sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --sdk macosx metal --version
+          fi
 
       - name: Install cargo-make
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
@@ -120,7 +123,6 @@ jobs:
 
       - name: Stage unsigned release
         env:
-          RSNAP_NATIVE_HOST_FORCE_REBUILD: '1'
           RSNAP_NATIVE_HOST_SIGN_IDENTITY: '-'
           RSNAP_NATIVE_HOST_APP_VERSION: ${{ needs.source.outputs.version }}
           RSNAP_NATIVE_HOST_STAGE_DIR: ${{ runner.temp }}/rsnap-release-input
