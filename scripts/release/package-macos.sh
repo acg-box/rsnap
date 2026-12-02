@@ -63,7 +63,7 @@ unset \
 
 uname_bin="${RSNAP_UNAME_BIN:-/usr/bin/uname}"
 if [[ "${RUNNER_ARCH:-}" != "ARM64" || "$("$uname_bin" -m)" != "arm64" ]]; then
-	echo "error: Rsnap release packaging requires the macos-26 ARM64 runner" >&2
+	echo "error: Rsnap release packaging requires an ARM64 macOS runner" >&2
 	exit 1
 fi
 if [[ -z "${RUNNER_TEMP:-}" || ! -d "$RUNNER_TEMP" ]]; then

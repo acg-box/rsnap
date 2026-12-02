@@ -32,13 +32,13 @@ class WorkflowContractTests(unittest.TestCase):
 		self.assertEqual(workflow.count("runs-on:"), 3)
 		self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
 		self.assertNotIn("swift-check:", workflow)
-		self.assertNotIn("runs-on: macos-26", workflow)
+		self.assertNotIn("runs-on: xcode-27", workflow)
 
 	def test_release_permissions_and_jobs_are_minimal(self) -> None:
 		workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 		self.assertIn("permissions:\n  contents: read", workflow)
 		self.assertEqual(workflow.count("contents: write"), 1)
-		self.assertEqual(workflow.count("runs-on: macos-26"), 1)
+		self.assertEqual(workflow.count("runs-on: xcode-27"), 1)
 		self.assertNotIn("workflow_dispatch", workflow)
 		self.assertNotIn("Release Preparation", workflow)
 		self.assertNotIn("Release Dry Run", workflow)
