@@ -66,13 +66,16 @@ impl DragInput {
 	pub fn install(
 		window: &Window,
 		monitor: MonitorRect,
-		quick: bool,
+		track_hover: bool,
 		submit: impl Fn(Point<Pixels>, Phase) + Clone + 'static,
 	) -> Option<Self> {
 		let view = native_view(window)?;
 		let native = view.window()?;
-		let sampler =
-			if quick { Sampler::new(native, monitor, submit.clone()).map(Rc::new) } else { None };
+		let sampler = if track_hover {
+			Sampler::new(native, monitor, submit.clone()).map(Rc::new)
+		} else {
+			None
+		};
 		let route = move |event: &NSEvent| {
 			let Some((point, phase)) = display_pointer(event, monitor) else { return false };
 
@@ -130,7 +133,7 @@ impl DragInput {
 		view.addTrackingArea(&area);
 
 		// The pointer queue already coalesces adjacent moves and preserves button boundaries.
-		let restore_coalescing = quick && NSEvent::isMouseCoalescingEnabled();
+		let restore_coalescing = NSEvent::isMouseCoalescingEnabled();
 
 		if restore_coalescing {
 			NSEvent::setMouseCoalescingEnabled(false);

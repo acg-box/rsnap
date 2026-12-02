@@ -48,7 +48,8 @@ objc2::define_class!(
 						ready = objc2_quartz_core::CACurrentMediaTime();
 						x = f32::from(overlay.pointer.x).floor() as i32;
 					}
-					// Quick Screenshot commits native pointer motion in the input handler.
+					// Quick handles native motion in the input handler. Live still uses
+					// this clock for sample changes and selection drags.
 					if !overlay.quick {
 						CATransaction::flush();
 					}
@@ -179,15 +180,20 @@ pub(super) fn record_input(x: f32) {
 pub(super) fn write_trace(path: &std::ffi::OsStr) -> std::io::Result<()> {
 	let mut out = BufWriter::new(std::fs::File::create(path)?);
 
-	writeln!(out, "x,received,began,ready,completed,flush_began,flush_ended")?;
+	writeln!(out, "x,received,began,ready,completed,flush_began,flush_ended,target")?;
 
 	for t in finish_trace().into_iter().filter(|t| t.moved && t.received > 0.) {
 		let (begin, end) = t.flush.unwrap_or_default();
 
 		writeln!(
 			out,
-			"{},{:.9},{:.9},{:.9},{:.9},{begin:.9},{end:.9}",
-			t.pointer_x, t.received, t.began, t.ready, t.completed
+			"{},{:.9},{:.9},{:.9},{:.9},{begin:.9},{end:.9},{:.9}",
+			t.pointer_x,
+			t.received,
+			t.began,
+			t.ready,
+			t.completed,
+			t.target.unwrap_or_default()
 		)?;
 	}
 
@@ -195,7 +201,7 @@ pub(super) fn write_trace(path: &std::ffi::OsStr) -> std::io::Result<()> {
 }
 
 #[cfg(feature = "hud-bench")]
-pub(in crate::macos) fn record_quick_flush(x: i32, began: f64) {
+pub(in crate::macos) fn record_hover_flush(x: i32, began: f64) {
 	let end = objc2_quartz_core::CACurrentMediaTime();
 
 	TRACE.with_borrow_mut(|trace| {

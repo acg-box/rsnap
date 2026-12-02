@@ -48,8 +48,8 @@ pub(in crate::macos) fn run() -> Result<()> {
 	let mode = env::args().nth(2).unwrap_or_else(|| "quick".to_owned());
 
 	eyre::ensure!(
-		matches!(mode.as_str(), "quick" | "live" | "compare"),
-		"Expected quick, live, or compare"
+		matches!(mode.as_str(), "quick" | "live" | "compare" | "producer"),
+		"Expected quick, live, compare, or producer"
 	);
 
 	Application::new().run(move |cx| {
@@ -228,7 +228,8 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	set_fixture_windows(&mut frame, source.windowNumber() as u32, mode);
 
 	let initial_pixels = frame.pixels.take().ok_or_eyre("Missing fixture pixels")?;
-	let moving_source = mode == "compare" && env::args().skip(4).any(|arg| arg == "--live-source");
+	let moving_source = mode == "producer"
+		|| (mode == "compare" && env::args().skip(4).any(|arg| arg == "--live-source"));
 	let _source_marker = moving_source.then(|| reference::install(&source)).transpose()?;
 	let feed =
 		if mode == "live" || moving_source { Some(source_capture.stream().await?) } else { None };
@@ -255,6 +256,22 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 		})
 		.map_err(Error::msg)?;
 	ex.timer(Duration::from_millis(600)).await;
+
+	if mode == "producer" {
+		let hz: u32 = env::args().nth(3).ok_or_eyre("Missing producer Hz")?.parse()?;
+		eyre::ensure!(hz > 0, "Producer Hz must be positive");
+		let source = source_output.as_ref().expect("producer live source");
+		let before = source.received();
+		measure_producer(cx, overlay, hz).await?;
+		let frames = source.received() - before;
+		eyre::ensure!(frames > 1, "Live source stopped updating");
+		eyre::ensure!(
+			!NSRunningApplication::currentApplication().isActive() && !native.isKeyWindow(),
+			"Benchmark took focus"
+		);
+		println!("live_source_frames={frames} display_hz={}", refresh_rate(&native)?);
+		return Ok(());
+	}
 
 	let recorder = Recorder::start(native.windowNumber() as u32, mode == "compare")
 		.await
@@ -327,6 +344,45 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 		);
 	}
 
+	Ok(())
+}
+
+// Drive the production update and CA flush on a fixed schedule, independently of
+// the panel's display link. These timings describe submission, not presentation.
+async fn measure_producer(
+	cx: &mut AsyncApp,
+	overlay: WindowHandle<Overlay>,
+	hz: u32,
+) -> Result<()> {
+	overlay.update(cx, |v, w, cx| v.dispatch(HostEvent::ToggleLoupe, w, cx)).map_err(Error::msg)?;
+	let clock = cx.background_executor().clone();
+	let period = Duration::from_secs_f64(1. / f64::from(hz));
+	let start = Instant::now() + Duration::from_millis(50);
+	let mut work = Vec::new();
+	let mut missed = 0;
+	let mut over_budget = 0;
+	for step in 0..(4 * compare::POSITIONS) {
+		let due = start + period * step as u32;
+		clock.timer(due.saturating_duration_since(Instant::now())).await;
+		let x = compare::FIRST + (step % compare::POSITIONS) as i32;
+		let point = gpui::point(gpui::px(x as f32 + 0.5), gpui::px(compare::TRACE_Y));
+		let began = Instant::now();
+		overlay.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx)).map_err(Error::msg)?;
+		let end = Instant::now();
+		let cost = end - began;
+		work.push(cost.as_secs_f64() * 1_000.);
+		over_budget += usize::from(cost > period);
+		missed += usize::from(end > due + period);
+	}
+	let (hud, color, loupe) =
+		overlay.read_with(cx, |v, _| v.benchmark_hud()).map_err(Error::msg)?;
+	eyre::ensure!(hud && color.is_some() && loupe, "Missing expanded sampler");
+	println!(
+		"producer_hz={hz} frames={} submit_p95_ms={:.3} max_ms={:.3} work_over_budget={over_budget} missed_deadlines={missed}",
+		work.len(),
+		p95(&mut work),
+		work.last().unwrap()
+	);
 	Ok(())
 }
 

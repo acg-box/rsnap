@@ -8,21 +8,22 @@ use objc2_app_kit::{
 	NSBezierPath, NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSGraphicsContext,
 	NSStringDrawing as _, NSView, NSWindingRule,
 };
-use objc2_core_graphics::CGRectContainsRect;
-use objc2_core_graphics::CGRectInset;
+use objc2_core_foundation::CFRetained;
+use objc2_core_graphics::{CGPath, CGRectContainsRect};
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+use objc2_quartz_core::{CAShapeLayer, CATransaction};
 
 use crate::macos::foreground;
 
 objc2::define_class!(
 	#[unsafe(super(NSView))]
 	#[name="RsnapSelectionView"]
-	#[ivars=RefCell<Option<Selection>>]
+	#[ivars=SelectionState]
 	pub(super) struct SelectionView;
 	impl SelectionView {
 		#[unsafe(method(drawRect:))]
 		fn draw(&self, _: NSRect) {
-			if let Some(state) = self.ivars().borrow().as_ref() { state.draw(self.bounds()); }
+			if let Some(state) = self.ivars().selection.borrow().as_ref().filter(|s| s.dimensions.is_some()) { state.draw(self.bounds()); }
 		}
 	}
 );
@@ -192,34 +193,81 @@ impl Selection {
 	}
 }
 
+pub(super) struct SelectionState {
+	selection: RefCell<Option<Selection>>,
+	shade: Retained<CAShapeLayer>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct LiveShade {
+	selected: NSRect,
+	cutouts: [Option<NSRect>; 2],
+	scale: f64,
+}
+
+impl LiveShade {
+	fn of(selection: &Selection) -> Option<Self> {
+		selection.dimensions.is_none().then(|| Self {
+			selected: selection.rect,
+			cutouts: [selection.glass, selection.loupe]
+				.map(|r| r.filter(|r| !CGRectContainsRect(selection.rect, *r))),
+			scale: selection.scale,
+		})
+	}
+
+	fn path(self, bounds: NSRect) -> Option<CFRetained<CGPath>> {
+		let screen = NSBezierPath::bezierPathWithRect(bounds).CGPath();
+		let selection = NSBezierPath::bezierPathWithRect(self.selected).CGPath();
+		let mut shade =
+			CGPath::new_copy_by_subtracting_path(Some(&screen), Some(&selection), false)?;
+		for cutout in self.cutouts.into_iter().flatten() {
+			let rounded =
+				NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(cutout, 18., 18.).CGPath();
+			shade = CGPath::new_copy_by_subtracting_path(Some(&shade), Some(&rounded), false)?;
+		}
+		Some(shade)
+	}
+}
+
 impl SelectionView {
 	pub fn new(frame: NSRect, mtm: MainThreadMarker) -> Retained<Self> {
-		let alloc = Self::alloc(mtm).set_ivars(RefCell::default());
-
-		unsafe { objc2::msg_send![super(alloc),initWithFrame:frame] }
+		let shade = CAShapeLayer::layer();
+		shade.setFillColor(Some(
+			&NSColor::colorWithCalibratedWhite_alpha(0., 176. / 255.).CGColor(),
+		));
+		let alloc =
+			Self::alloc(mtm).set_ivars(SelectionState { selection: RefCell::default(), shade });
+		let view: Retained<Self> = unsafe { objc2::msg_send![super(alloc),initWithFrame:frame] };
+		view.setWantsLayer(true);
+		view.layer().expect("layer-backed selection").addSublayer(&view.ivars().shade);
+		view
 	}
-	pub fn update(&self, next: Option<Selection>) {
-		let mut state = self.ivars().borrow_mut();
 
+	pub fn update(&self, next: Option<Selection>) {
+		let mut state = self.ivars().selection.borrow_mut();
 		if *state == next {
 			return;
 		}
-
-		if let (Some(old), Some(new)) = (state.as_ref(), next.as_ref())
-			&& old.dimensions.is_none()
-			&& new.dimensions.is_none()
-			&& old.rect == new.rect
-		{
-			// Behind the highlighted window the scrim is already transparent.
-			for glass in [old.glass, old.loupe, new.glass, new.loupe].into_iter().flatten() {
-				if !CGRectContainsRect(old.rect, glass) {
-					self.setNeedsDisplayInRect(CGRectInset(glass, -1., -1.));
-				}
+		let shade = next.as_ref().and_then(LiveShade::of);
+		if shade != state.as_ref().and_then(LiveShade::of) {
+			CATransaction::begin();
+			CATransaction::setDisableActions(true);
+			let layer = &self.ivars().shade;
+			if let Some(shade) = shade {
+				let bounds = self.bounds();
+				layer.setFrame(bounds);
+				layer.setContentsScale(shade.scale);
+				layer.setPath(shade.path(bounds).as_deref());
+			} else {
+				layer.setPath(None);
 			}
-		} else {
+			CATransaction::commit();
+		}
+		if state.as_ref().is_some_and(|s| s.dimensions.is_some())
+			|| next.as_ref().is_some_and(|s| s.dimensions.is_some())
+		{
 			self.setNeedsDisplay(true);
 		}
-
 		*state = next;
 	}
 }
@@ -235,5 +283,36 @@ fn stroke(path: &NSBezierPath, width: f64, outline: f64, a: f64, b: f64) {
 
 		path.setLineWidth(line);
 		path.stroke();
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{LiveShade, rect};
+	use objc2_core_graphics::CGPath;
+	use objc2_foundation::NSPoint;
+	use std::ptr;
+	#[test]
+	fn live_shade_excludes_selection_and_overlapping_rounded_panels() {
+		let screen = rect(0., 0., 200., 160.);
+		let selected = rect(10., 30., 80., 65.);
+		let panels = [rect(25., 15., 90., 36.), rect(50., 41., 100., 100.)];
+		let shade =
+			LiveShade { selected, cutouts: panels.map(Some), scale: 2. }.path(screen).unwrap();
+		let rounded = panels.map(|r| {
+			objc2_app_kit::NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 18., 18.)
+		});
+		for y in 0..160 {
+			for x in 0..200 {
+				let p = NSPoint::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+				let visible = !objc2_core_graphics::CGRectContainsPoint(selected, p)
+					&& !rounded.iter().any(|r| r.containsPoint(p));
+				assert_eq!(
+					unsafe { CGPath::contains_point(Some(&shade), ptr::null(), p, false) },
+					visible,
+					"at {x},{y}"
+				);
+			}
+		}
 	}
 }
