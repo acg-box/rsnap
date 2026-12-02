@@ -4283,7 +4283,7 @@ checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
 name = "rsnap"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "async-channel 2.5.0",
  "block2",
@@ -4319,7 +4319,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap-capture-core"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "color-eyre",
  "fast_image_resize",
@@ -4336,7 +4336,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap-perf"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "color-eyre",
  "image",
