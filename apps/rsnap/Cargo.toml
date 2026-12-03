@@ -52,5 +52,5 @@ objc2-core-image = { version = "0.3.2", default-features = false, features = ["C
 objc2-core-media = { version = "0.3.2", features = ["objc2-core-video"] }
 objc2-core-video = "0.3.2"
 
-objc2-quartz-core        = { version = "0.3.2", default-features = false, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics", "std"] }
+objc2-quartz-core        = { version = "0.3.2", default-features = false, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics", "std"] }
 objc2-service-management = { version = "0.3.2", features = ["SMAppService"] }

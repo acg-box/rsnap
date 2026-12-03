@@ -1,9 +1,13 @@
 //! Keep moving native HUD layers in a small part of the existing input window.
+use std::cell::Cell;
+
 use objc2::{MainThreadOnly as _, Message as _, rc::Retained};
 use objc2_app_kit::{NSView, NSWindowOrderingMode};
-use objc2_core_graphics::{CGRectContainsRect, CGRectInset, CGRectIntersection, CGRectUnion};
-use objc2_foundation::NSRect;
-use objc2_quartz_core::CATransaction;
+use objc2_core_graphics::{
+	CGRectContainsRect, CGRectInset, CGRectIntersection, CGRectOffset, CGRectUnion,
+};
+use objc2_foundation::{NSPoint, NSRect};
+use objc2_quartz_core::{CALayer, CATransform3D};
 
 use crate::macos::selection::rect;
 
@@ -13,6 +17,8 @@ const HEIGHT: f64 = 292.;
 pub(super) struct Viewport {
 	pub(super) view: Retained<NSView>,
 	pub(super) metal: Retained<NSView>,
+	layer: Retained<CALayer>,
+	translation: Cell<NSPoint>,
 }
 impl Viewport {
 	pub(super) fn new(metal: &NSView, screen: NSRect) -> Option<Self> {
@@ -24,11 +30,12 @@ impl Viewport {
 		let initial = rect(0., screen.size.height - height, screen.size.width.min(WIDTH), height);
 		let view = NSView::initWithFrame(NSView::alloc(metal.mtm()), initial);
 		view.setWantsLayer(true);
-		view.layer()?.setMasksToBounds(true);
+		let layer = view.layer()?;
+		layer.setMasksToBounds(true);
 		// GPUI keeps the original full-window surface for hits, messages, and the frozen editor.
 		parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(metal));
 		view.setBoundsOrigin(initial.origin);
-		Some(Self { view, metal: metal.retain() })
+		Some(Self { view, metal: metal.retain(), layer, translation: Cell::default() })
 	}
 	pub(super) fn follow(&self, screen: NSRect, pointer: NSRect, panels: [Option<NSRect>; 2]) {
 		// Include the halo shadow and a little clear space around the glass rims.
@@ -37,15 +44,49 @@ impl Viewport {
 			.flatten()
 			.fold(CGRectInset(pointer, -18., -18.), |a, b| CGRectUnion(a, b));
 		let required = CGRectIntersection(CGRectInset(required, -8., -8.), screen);
-		if let Some(next) = moved(self.view.bounds(), screen, required) {
-			CATransaction::begin();
-			CATransaction::setDisableActions(true);
+		let current = self.view.bounds();
+		let next = moved(current, screen, required);
+		// A lone halo already moves as a CALayer. The glass panels and their foreground
+		// move together so AppKit does not rebuild cursor regions at every position.
+		let translation = if panels.iter().any(Option::is_some) {
+			group_translation(next.unwrap_or(current), required)
+		} else {
+			NSPoint::ZERO
+		};
+		if next.is_none() && self.translation.get() == translation {
+			return;
+		}
+		if let Some(next) = next {
 			self.view.setFrame(next);
-			// Children continue to use the original window coordinates.
 			self.view.setBoundsOrigin(next.origin);
-			CATransaction::commit();
+		}
+		if self.translation.replace(translation) != translation {
+			self.layer.setSublayerTransform(CATransform3D::new_translation(
+				translation.x,
+				translation.y,
+				0.,
+			));
 		}
 	}
+
+	pub(super) fn local(&self, frame: NSRect) -> NSRect {
+		let offset = self.translation.get();
+		CGRectOffset(frame, -offset.x, -offset.y)
+	}
+}
+
+// Keep the controls inside the viewport both before and after composition.
+fn group_translation(bounds: NSRect, required: NSRect) -> NSPoint {
+	let axis = |origin: f64, span: f64, view: f64, extent: f64| {
+		let centered = (origin + (span - extent) * 0.5 - view).round();
+		let first = (origin + span - view - extent).ceil();
+		let last = (origin - view).floor();
+		if first <= last { centered.clamp(first, last) } else { origin - view }
+	};
+	NSPoint::new(
+		axis(required.origin.x, required.size.width, bounds.origin.x, bounds.size.width),
+		axis(required.origin.y, required.size.height, bounds.origin.y, bounds.size.height),
+	)
 }
 
 fn moved(current: NSRect, screen: NSRect, required: NSRect) -> Option<NSRect> {
@@ -78,9 +119,15 @@ mod tests {
 			rect(1800.25, 843., 650.25, 219.),
 			rect(300.75, 22.75, 612., 317.),
 			rect(2440., 960., 120., 120.),
+			rect(2291., 607.5, 269., 180.25),
 		] {
 			current = moved(current, screen, required).unwrap_or(current);
 			assert!(CGRectContainsRect(current, required) && CGRectContainsRect(screen, current));
+			let shift = group_translation(current, required);
+			let local = CGRectOffset(required, -shift.x, -shift.y);
+			assert!(CGRectContainsRect(current, local));
+			assert_eq!(CGRectOffset(local, shift.x, shift.y), required);
+			assert_eq!((shift.x.fract(), shift.y.fract()), (0., 0.));
 			assert_eq!(moved(current, screen, required), None);
 		}
 	}

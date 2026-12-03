@@ -274,16 +274,13 @@ impl Overlay {
 		};
 		let (rgb, patch) = self.sample_pointer(scene.hud.loupe_visible);
 
+		CATransaction::begin();
+		CATransaction::setDisableActions(true);
 		mat.foreground.sample(rgb);
-
 		if scene.hud.loupe_visible {
-			CATransaction::begin();
-			CATransaction::setDisableActions(true);
-
 			mat.live_chrome.sample(patch);
-
-			CATransaction::commit();
 		}
+		CATransaction::commit();
 	}
 
 	pub(super) fn update_live(&self, w: &Window) {
@@ -308,14 +305,11 @@ impl Overlay {
 			None
 		};
 
-		self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark);
-
 		if let Some(mat) = &self.material {
-			// AppKit schedules the view changes above in its run-loop transaction.
-			// Only the custom layers need their implicit movement animations disabled.
+			// Publish the position, glass, text, and sampled pixels in the same transaction.
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
-
+			self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
 
 			CATransaction::commit();

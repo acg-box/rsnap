@@ -8,9 +8,7 @@ use gpui::Rgba;
 use image::RgbaImage;
 use objc2::{MainThreadMarker, MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
-use objc2_core_foundation::{
-	CFDictionary, CFNumber, CFPropertyList, CFRetained, CFType, CGPoint, CGSize,
-};
+use objc2_core_foundation::{CFDictionary, CFNumber, CFPropertyList, CFRetained, CFType, CGSize};
 use objc2_core_graphics::{CGColor, CGColorSpace, CGPath, kCGColorSpaceSRGB};
 use objc2_foundation::NSRect;
 use objc2_io_surface::{
@@ -135,13 +133,16 @@ impl LiveChrome {
 			}
 		}
 
-		self.halo.setPosition(CGPoint::new(
+		let halo = selection::rect(
 			f64::from(pointer.0),
 			self.view.bounds().size.height - f64::from(pointer.1),
-		));
+			0.,
+			0.,
+		);
+		self.halo.setPosition(mat.live_relative(halo).origin);
 
-		place(&self.hud, primary.map(|f| mat.local(f)));
-		place(&self.loupe, loupe.as_ref().map(|l| mat.local(l.frame)));
+		place(&self.hud, primary.map(|f| mat.live_relative(mat.local(f))));
+		place(&self.loupe, loupe.as_ref().map(|l| mat.live_relative(mat.local(l.frame))));
 
 		if let Some(l) = loupe {
 			let side = f64::from(l.frame.2);
