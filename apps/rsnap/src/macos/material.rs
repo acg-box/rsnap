@@ -186,8 +186,14 @@ impl Material {
 			h.into(),
 		)
 	}
+	fn live_relative(&self, rect: NSRect) -> NSRect {
+		self.viewport.as_ref().map_or(rect, |view| view.local(rect))
+	}
 	pub fn foreground_frame(&self, f: Frame) -> NSRect {
 		let r = self.local(f);
+		if let Some(viewport) = &self.viewport {
+			return viewport.local(r);
+		}
 
 		unsafe { self.foreground.superview() }
 			.map_or(r, |v| v.convertRect_fromView(r, Some(&self.backing)))
@@ -245,7 +251,10 @@ impl Material {
 				glass.source.take();
 			}
 
-			glass.place_live(frame.filter(|_| frozen.is_none()), loupe.map(|p| self.local(p)));
+			glass.place_live(
+				frame.filter(|_| frozen.is_none()).map(|r| self.live_relative(r)),
+				loupe.map(|p| self.live_relative(self.local(p))),
+			);
 
 			LiquidGlass::place(&glass.toolbar, frame.filter(|_| frozen.is_some()));
 		}
