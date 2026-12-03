@@ -291,15 +291,10 @@ pub(super) async fn begin_selection(
 		})
 		.ok_or("The selected display is no longer available.")?;
 	if quick {
-		let candidates = windows::candidates()?;
-		let content = shareable_content(request_on_screen_windows).await?;
-		let (filter, config, monitor) = capture_target(&content, monitor.id, None, format)?;
-		let snapshot = capture_snapshot(&filter, &config, monitor, format);
-		let windows = windows::resolve(candidates, Some(&content)).await;
-		let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;
-
-		frame.windows = windows;
-
+		let frame = smol::unblock(move || {
+			objc2::rc::autoreleasepool(|_| smol::block_on(quick_frame(monitor.id, format)))
+		})
+		.await?;
 		return Ok((frame, None));
 	}
 
@@ -316,6 +311,18 @@ pub(super) async fn begin_selection(
 	};
 
 	Ok((frame, Some(targets)))
+}
+
+async fn quick_frame(display: u32, format: ScreenshotFormat) -> CaptureResult {
+	let content = shareable_content(request_on_screen_windows);
+	let candidates = windows::candidates()?;
+	let content = content.await?;
+	let (filter, config, monitor) = capture_target(&content, display, None, format)?;
+	let snapshot = capture_snapshot(&filter, &config, monitor, format);
+	let windows = windows::resolve(candidates, Some(&content)).await;
+	let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;
+	frame.windows = windows;
+	Ok(frame)
 }
 
 async fn live_windows() -> Result<Vec<WindowRect>, String> {
@@ -506,9 +513,10 @@ fn request_capture_window(callback: &ContentCallback) {
 	}
 }
 
-async fn shareable_content(
+// Start the request immediately so Quick can read its Quartz map while ScreenCaptureKit responds.
+fn shareable_content(
 	request: fn(&ContentCallback),
-) -> Result<Retained<SCShareableContent>, String> {
+) -> impl Future<Output = Result<Retained<SCShareableContent>, String>> {
 	let (tx, rx) = async_channel::bounded(1);
 	let callback = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
 		let result = unsafe { Retained::retain(content) }
@@ -518,5 +526,5 @@ async fn shareable_content(
 
 	request(&callback);
 
-	rx.recv().await.map_err(|e| e.to_string())?
+	async move { rx.recv().await.map_err(|e| e.to_string())? }
 }
