@@ -334,7 +334,7 @@ unsafe impl Send for ScreenPixels {}
 unsafe impl Sync for ScreenPixels {}
 pub(super) struct LiveFeed {
 	pub hdr_region: Option<HdrRegion>,
-	pointer: Option<region::PointerRegion>,
+	pointer: Option<Arc<region::PointerRegion>>,
 	stream: Retained<SCStream>,
 	output: Retained<Output>,
 	pub wake: Receiver<()>,
@@ -409,7 +409,7 @@ impl LiveFeed {
 				wake,
 				started,
 				hdr_region: None,
-				pointer: pointer.map(|(region, _)| region),
+				pointer: pointer.map(|(region, _)| Arc::new(region)),
 			})
 		}
 	}
