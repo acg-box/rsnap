@@ -6,6 +6,9 @@ interface Event {
 	hostTime: number;
 }
 interface Track {
+	repeatRun: number;
+	maxRepeatRun: number;
+	repeats: number;
 	step: number;
 	lastPts: number;
 	steps: Set<number>;
@@ -15,6 +18,9 @@ interface Track {
 	latency: number[];
 }
 interface Totals {
+	displayHz: number;
+	maxRepeatRun: number;
+	repeats: number;
 	shown: number;
 	submitted: number;
 	seconds: number;
@@ -57,6 +63,9 @@ function readTracks(
 			const key = trial + ',' + index;
 			const track: Track = tracks.get(key) ?? {
 				step: -1,
+				repeatRun: 0,
+				maxRepeatRun: 0,
+				repeats: 0,
 				lastPts: 0,
 				steps: new Set<number>(),
 				positionsAtDisplayTime: new Map<number, number>(),
@@ -67,7 +76,15 @@ function readTracks(
 			if (compareStreams && pts <= last.hostTime && pts >= Number(events[x]?.hostTime))
 				track.positionsAtDisplayTime.set(pts, x);
 			// A sweep repeats each x. Only a position already delivered at display time can be visible.
-			if (track.step >= 0 && track.step % width === x) return;
+			if (track.step >= 0 && track.step % width === x) {
+				// The observer remains active while the final position settles.
+				if (track.step < events.length - 1 && pts > track.lastPts) {
+					track.repeats++;
+					track.repeatRun++;
+					track.maxRepeatRun = Math.max(track.maxRepeatRun, track.repeatRun);
+				}
+				return;
+			}
 			let step = x;
 			for (let next = x + width; next < events.length; next += width) {
 				if (Number(events[next]?.hostTime) > pts) break;
@@ -82,6 +99,7 @@ function readTracks(
 			}
 			const age = 1000 * (pts - Number(events[step]?.hostTime));
 			if (Number.isFinite(age)) track.latency.push(age);
+			track.repeatRun = 0;
 			track.step = step;
 			track.lastPts = pts;
 			track.steps.add(step);
@@ -94,10 +112,18 @@ function readTracks(
 /** Count one new optical position per component. Repeated captures of that position do not count. */
 export function reportHud(directories: string[], output: string, compareStreams = false) {
 	const totals = new Map<string, Totals>();
+	const replay = [
+		'directory,round,host,expanded,host_idle_pct,input_gap_p95_ms,input_gap_max_ms,input_gaps_over_refresh',
+	];
 	const comparison = [
 		'directory,round,host,expanded,component,window_only,display_only,both,seconds,same_time_frames,same_time_different_position',
 	];
 	for (const [directoryIndex, dir] of directories.entries()) {
+		const cpuFile = join(dir, 'host-cpu.csv');
+		const idle = new Map<string, string | undefined>();
+		if (existsSync(cpuFile))
+			for (const [round, host, expanded, pct] of rows(cpuFile))
+				idle.set([round, host, expanded].join(','), pct);
 		const metadata = join(dir, 'trace.csv');
 		// The original comparison stored a single 120-position sweep at 120 Hz.
 		const [displayHz = NaN, inputHz = NaN, width = NaN, passes = NaN, first = NaN] = existsSync(
@@ -130,15 +156,36 @@ export function reportHud(directories: string[], output: string, compareStreams 
 			if (!last || events.length !== width * passes)
 				throw new Error('Incomplete pointer trace in ' + trial);
 			const [, host, expanded] = trial.split(',');
+			const gaps = events
+				.slice(1)
+				.map((event, i) => (event.hostTime - Number(events[i]?.hostTime)) * 1000);
+			replay.push(
+				[
+					directoryIndex,
+					trial,
+					idle.get(trial),
+					gaps.length ? percentile(gaps, 0.95)?.toFixed(3) : '',
+					gaps.length ? Math.max(...gaps).toFixed(3) : '',
+					displayHz > 0 ? gaps.filter((ms) => ms > 1000 / displayHz).length : '',
+				].join(','),
+			);
 			const seconds = (last.at - Number(events[0]?.at)) / 1000 + 1 / inputHz;
-			const components = expanded === 'true' ? ['halo', 'hud', 'loupe'] : ['halo', 'hud'];
+			const components =
+				host === 'quick'
+					? ['halo']
+					: expanded === 'true'
+						? ['halo', 'hud', 'loupe']
+						: ['halo', 'hud'];
 			components.forEach((component, index) => {
 				const track = tracks.get(trial + ',' + index);
 				if (!track || track.step !== events.length - 1)
 					throw new Error('Missing final position for ' + trial + ' ' + component);
 				const key = [host, expanded, component].join(',');
 				const total = totals.get(key) ?? {
+					displayHz,
+					maxRepeatRun: 0,
 					shown: 0,
+					repeats: 0,
 					submitted: 0,
 					seconds: 0,
 					refreshes: 0,
@@ -176,10 +223,17 @@ export function reportHud(directories: string[], output: string, compareStreams 
 						].join(','),
 					);
 				}
+				if (!Object.is(total.displayHz, displayHz))
+					throw new Error('Mixed display rates for ' + key);
+				total.maxRepeatRun = Math.max(total.maxRepeatRun, track.maxRepeatRun);
 				total.shown += track.steps.size;
+				total.repeats += track.repeats;
 				total.submitted += events.length;
-				total.seconds += seconds;
-				total.refreshes += seconds * displayHz;
+				// Each sweep begins with an anchor. Only the intervals between
+				// visible positions measure cadence. Do not count the anchor as an extra refresh.
+				const span = track.gaps.reduce((sum, gap) => sum + gap, 0) / 1000;
+				total.seconds += span;
+				total.refreshes += Math.round(span * displayHz);
 				total.gaps.push(...track.gaps);
 				total.latency.push(...track.latency);
 				total.maxActiveGap = Math.max(total.maxActiveGap, track.maxActiveGap);
@@ -191,28 +245,66 @@ export function reportHud(directories: string[], output: string, compareStreams 
 			});
 		}
 	}
+	const checks = [
+		'host,expanded,component,display_hz,min_fps,max_consecutive_repeats,status,reason',
+	];
+	const passed = new Set<string>();
 	const lines = [
-		'host,expanded,component,shown,submitted,fps,missed_refresh_pct,p95_gap_ms,max_gap_ms,p95_input_to_pixel_ms,max_active_gap_ms,max_final_input_to_pixel_ms',
+		'host,expanded,component,shown,submitted,fps,missed_refresh_pct,p95_gap_ms,max_gap_ms,p95_input_to_pixel_ms,max_active_gap_ms,max_final_input_to_pixel_ms,repeated_complete',
 	];
 	for (const [key, row] of totals) {
-		const missed = Math.max(0, 100 * (1 - row.shown / row.refreshes));
+		const fps = row.gaps.length / row.seconds;
+		const latency = percentile(row.latency, 0.95);
+		const gap = Math.max(...row.gaps);
+		const minFps = row.displayHz * 0.98;
+		const reasons = [];
+		// Discard floating-point noise at the thresholds before formatting the report.
+		if (Number((fps - minFps).toFixed(6)) < 0) reasons.push('fps');
+		if (latency !== undefined && Number(latency.toFixed(6)) >= 10) reasons.push('latency');
+		if (row.maxRepeatRun >= 2) reasons.push('repeats');
+		let status = reasons.length ? 'fail' : 'pass';
+		if (!(row.displayHz > 0) || !Number.isFinite(fps) || latency === undefined) {
+			status = 'review';
+			reasons.push('insufficient-data');
+		} else if (Math.round((gap * row.displayHz) / 1000) >= 3 && row.maxRepeatRun < 2) {
+			// An observation gap can also mean that the recorder missed a frame.
+			if (status === 'pass') status = 'review';
+			reasons.push('gap');
+		}
+		if (status === 'pass') passed.add(key);
+		checks.push(
+			[
+				key,
+				row.displayHz || '',
+				row.displayHz > 0 ? minFps.toFixed(2) : '',
+				row.maxRepeatRun,
+				status,
+				reasons.join('+'),
+			].join(','),
+		);
+		const missed = Math.max(0, 100 * (1 - row.gaps.length / row.refreshes));
 		lines.push(
 			[
 				key,
 				row.shown,
 				row.submitted,
-				(row.shown / row.seconds).toFixed(1),
+				Number.isFinite(fps) ? fps.toFixed(1) : '',
 				Number.isFinite(missed) ? missed.toFixed(1) : '',
 				percentile(row.gaps, 0.95)?.toFixed(2),
-				Math.max(...row.gaps).toFixed(2),
-				percentile(row.latency, 0.95)?.toFixed(2),
+				row.gaps.length ? gap.toFixed(2) : '',
+				latency?.toFixed(2),
 				row.maxActiveGap.toFixed(2),
 				row.maxFinalLatency.toFixed(2),
+				row.repeats,
 			].join(','),
 		);
 	}
 	if (compareStreams)
 		writeFileSync(join(output, 'observer-comparison.csv'), comparison.join('\n') + '\n');
 	writeFileSync(join(output, 'motion.csv'), lines.join('\n') + '\n');
+	writeFileSync(join(output, 'replay-load.csv'), replay.join('\n') + '\n');
+	writeFileSync(join(output, 'acceptance.csv'), checks.join('\n') + '\n');
 	console.log(lines.join('\n'));
+	console.log(checks.join('\n'));
+	return passed;
 }

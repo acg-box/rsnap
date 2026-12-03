@@ -46,11 +46,15 @@ updates. Vision text recognition runs in a separate invocation of the same execu
 AppKit composites an `NSGlassEffectView` behind the controls on supported systems.
 Quick Screenshot puts the fixed image in an opaque window behind the input window.
 The input window moves the halo to the latest AppKit pointer position. In New Screenshot,
-the display link updates the halo, coordinate and color readout, and optional loupe together. Both modes preserve the order of mouse presses and releases.
+the same pointer event updates the coordinates, color, and optional loupe.
+The display link handles new samples and selection drags. Both modes preserve the
+order of mouse presses and releases.
 The live overlay can open as soon as Quartz supplies the display geometry and
 front-to-back window list. ScreenCaptureKit supplies the first color sample
 asynchronously. The HUD displays the first available sRGB value immediately. The
-loupe copies a small grid around the pointer from the captured pixel buffer.
+loupe samples a native-resolution region that follows the pointer. Each buffer
+identifies its source region. After a long pointer jump, the loupe shows the
+sample as soon as the new region arrives.
 
 `packages/rsnap-capture-core` owns capture-session transitions, selection geometry,
 annotations, image export, and scroll stitching. The host passes Rust types directly
@@ -61,9 +65,11 @@ Rsnap requires an Apple silicon Mac with macOS 14 or later. Liquid Glass require
 
 To compare pointer motion against Swift v0.3.8, run
 `node scripts/compare-hud-macos.ts`. The test loads the tagged capture view into a
-background test window. It replays the same path through both views at twice the
-display refresh rate. For a continuously updating source, run
+background test window. Both views sample a 9 × 9 grid. The test replays the same
+path at twice the display refresh rate. For a continuously updating source, run
 `node scripts/compare-hud-macos.ts target/telemetry/hud-live --live-source`.
+Use `replay-load.csv` to compare CPU idle time and gaps between input events
+for each sweep. A gap longer than one display refresh can affect the result.
 The filter includes only the test source window on a display-sized frame.
 Add `--rust-only --appkit-input` to replay mouse events through the test
 process’s AppKit queue. Add `--window-hover` to highlight a window or
@@ -71,6 +77,74 @@ process’s AppKit queue. Add `--window-hover` to highlight a window or
 uses the cached Rust build and skips the Swift build. Use `--expanded-only` to time
 the same pointer path with the loupe open in every round. In `motion.csv`, the Rust
 halo and loupe rows count new positions seen at the halo and the sample grid center.
+
+For a Quick Screenshot comparison, run
+`node scripts/compare-hud-macos.ts target/telemetry/hud-quick --appkit-input --quick --window-hover`.
+This mode tracks only the halo. It uses the same input path and trajectory as the
+live comparison with `--appkit-input --live-source --window-hover`.
+
+Run `node scripts/compare-hud-macos.ts target/telemetry/hud-check --check` for
+the background acceptance test. It checks Quick Screenshot, the live HUD and
+the expanded 9 × 9 loupe. It also verifies Clear and Regular Liquid Glass.
+For each visible component, the mean rate of new positions must reach 98% of
+the display refresh rate (161.7 FPS at 165 Hz). The P95 time from an input
+post to the observed position must be less than 10 ms.
+
+Two consecutive complete frames that repeat the previous position during
+motion fail the check. If the interval between new positions spans three or
+more refresh periods after rounding, the recorder can have missed frames.
+Without confirmed repeats, review this gap before acceptance.
+`motion.csv` contains the measurements. `acceptance.csv` gives the status
+and reasons for each component. The command exits with a nonzero status for
+a failure, a pending review or a missing component. Other comparison commands
+report the same criteria without enforcing them. The background test does
+not measure global shortcut delivery or physical mouse latency.
+
+To test the 4.17 ms application budget for a 240 Hz screen, build Rsnap with
+`--profile final-release --features hud-bench`. Run
+`rsnap --bench-hud-window producer 240 --window-hover` for the expanded loupe.
+Add `--collapsed` for the live HUD or `--quick` for Quick Screenshot. Each run
+uses 480 input positions. The report separates time spent preparing the layers,
+flushing the transaction and returning to the caller, and waiting for the timer.
+`work_over_budget` counts submissions that take longer than one period.
+`missed_deadlines` also includes time lost before the work starts. A slower
+display can run this test. Use a physical 240 Hz display to verify 240 Hz motion.
+
+To test a still source without moving the system pointer, run
+
+```sh
+node scripts/compare-hud-macos.ts target/telemetry/hud-still \
+  --rust-only --appkit-input --independent-input --still-source \
+  --behind-desktop --display-sized --window-hover --expanded-only
+```
+
+The input worker posts only to the test process. It also publishes the same
+position for the native pointer sampler. Its timer does not wake the application
+main loop. The recorder reads a fixed area of the private test
+window. The window stays below the wallpaper and ignores the system pointer.
+Omit `--display-sized` to compare a smaller window with the same recorder.
+Use `--live-source` in place of `--still-source` to animate the source.
+This test does not measure the global shortcut or physical scanout.
+In `ticks.csv`, `input_source` identifies an AppKit event from a local or global
+monitor, or a direct device read. Only AppKit events have an `event_timestamp`.
+Compare that time with `received` to measure event age at the handler.
+
+To measure startup in the same protected window, run
+`rsnap --bench-hud-window startup <output-directory> --behind-desktop --display-sized --independent-input`.
+The test opens three capture sessions in one process. The first session
+includes initialization costs. It saves event times and observed halo positions.
+It does not send a global shortcut or save desktop images.
+
+Run `rsnap --bench-hud-window regions` to check the live 9 × 9 sample
+against a full-resolution reference. It checks continuous motion, long jumps,
+and changes in neighboring pixels while the pointer stays still.
+
+For a compositor trace, build with `hud-bench` and run
+`rsnap --bench-hud-window composition <output-directory> --window-hover`.
+This replays one path in a background window with the 9 × 9 magnifier.
+The test switches the live source and the window recorder on and off independently. Use Instruments
+to measure swaps in all four conditions. Pixel observations are available only
+while the window recorder runs.
 
 ## Usage
 
@@ -113,7 +187,9 @@ requires permission to send mouse and keyboard input on the test Mac.
 - New Screenshot: `Alt+X` (macOS: Option-X). Use this for the normal live capture overlay.
 - Quick Screenshot: `Alt+Shift+X` (macOS: Option-Shift-X). Use this for transient UI that
   would disappear when another app activates, such as context menus and submenu stacks.
-- In New Screenshot, `Tab` toggles the loupe. Quick Screenshot shows the pointer halo during selection.
+- In New Screenshot, `Tab` toggles the 9 × 9 magnifier. The center cell shows
+  the pixel under the pointer. Quick Screenshot shows only the pointer halo
+  during selection.
 - Press `C` to center a frozen selection. Rsnap first tries to move the frame at
   its original size. It can trim background to exclude outside content. If the
   move crosses a display edge or could cut selected detail, it keeps the original

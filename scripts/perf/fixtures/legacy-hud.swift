@@ -38,7 +38,7 @@ final class LegacyBenchmark: NSObject {
         view.updateLivePointerPreview(to: pointer, rendersImmediately: true)
     }
 
-    static func sample(_ wantsLoupe: Bool, side: Int) -> LiveChromeSample? {
+    static func sample(_ wantsLoupe: Bool) -> LiveChromeSample? {
         guard let pixels, let view, let window = view.window else { return nil }
         let local = window.convertPoint(fromScreen: pointer)
         guard let screen = window.screen else { return nil }
@@ -47,7 +47,7 @@ final class LegacyBenchmark: NSObject {
         return LiveChromeSample(
             rgbSample: PixelBufferBridge.rgbSample(from: pixels, point: point, displayFrame: frame),
             rgbCapturedAtUptime: ProcessInfo.processInfo.systemUptime,
-            loupePatch: wantsLoupe ? PixelBufferBridge.loupePatch(from: pixels, point: point, displayFrame: frame, sidePixels: side) : nil
+            loupePatch: wantsLoupe ? PixelBufferBridge.loupePatch(from: pixels, point: point, displayFrame: frame, sidePixels: 9) : nil
         )
     }
 

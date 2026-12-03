@@ -35,17 +35,50 @@ const metadata: unknown = JSON.parse(
 if (!isRecord(metadata) || typeof metadata.target_directory !== 'string')
 	throw new Error('Missing Cargo target directory');
 const target = metadata.target_directory;
+const binary = join(target, 'final-release/rsnap');
+if (flags.includes('--check')) {
+	if (flags.some((flag) => !['--check', '--rust-only'].includes(flag)))
+		throw new Error('--check runs the full Rust suite and takes no scenario flags');
+	mkdirSync(output, { recursive: true });
+	const glass = ['-hudGlassEnabled', 'YES', '-hudGlassMode', 'liquid_glass', '-liquidGlassStyle'];
+	const run = (args: string[]) =>
+		execFileSync(binary, args, { cwd: root, stdio: 'inherit', timeout: 60_000 });
+	const traces = [];
+	for (const mode of ['quick', 'live']) {
+		const dir = join(output, mode);
+		run([
+			'--bench-hud-window',
+			'compare',
+			dir,
+			'--rust-only',
+			'--appkit-input',
+			'--window-hover',
+			mode === 'quick' ? '--quick' : '--live-source',
+			...glass,
+			'clear',
+		]);
+		traces.push(dir);
+	}
+	const passed = reportHud(traces, output);
+	for (const style of ['clear', 'regular'])
+		run(['--verify-glass-window', join(output, style), ...glass, style]);
+	const required = [
+		'quick,false,halo',
+		'rust,false,halo',
+		'rust,false,hud',
+		'rust,true,halo',
+		'rust,true,hud',
+		'rust,true,loupe',
+	];
+	process.exit(required.every((key) => passed.has(key)) ? 0 : 1);
+}
 function replay(legacy?: string) {
-	execFileSync(
-		join(target, 'final-release/rsnap'),
-		['--bench-hud-window', 'compare', output, ...flags],
-		{
-			cwd: root,
-			stdio: 'inherit',
-			timeout: 240_000,
-			env: legacy ? { ...process.env, DYLD_INSERT_LIBRARIES: legacy } : process.env,
-		},
-	);
+	execFileSync(binary, ['--bench-hud-window', 'compare', output, ...flags], {
+		cwd: root,
+		stdio: 'inherit',
+		timeout: 240_000,
+		env: legacy ? { ...process.env, DYLD_INSERT_LIBRARIES: legacy } : process.env,
+	});
 	reportHud([output], output, flags.includes('--display-witness'));
 }
 if (
@@ -86,7 +119,7 @@ try {
 	patch(
 		'LivePreview.swift',
 		'controller?.liveChromeSnapshot(\n\t\t\t\tpoint: point,',
-		'if LegacyBenchmark.view === self { return LegacyBenchmark.sample(wantsLoupePatch, side: self.settings.loupeSampleSize.sidePixels) }\n return controller?.liveChromeSnapshot(\n\t\t\t\tpoint: point,',
+		'if LegacyBenchmark.view === self { return LegacyBenchmark.sample(wantsLoupePatch) }\n return controller?.liveChromeSnapshot(\n\t\t\t\tpoint: point,',
 	);
 	const renderer = join(kit, 'LiveOverlayRenderer.swift');
 	writeFileSync(
