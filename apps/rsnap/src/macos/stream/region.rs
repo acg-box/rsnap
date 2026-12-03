@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 
 use async_channel::Sender;
 use block2::RcBlock;
+use objc2::Message;
 use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CFRunLoop, kCFRunLoopCommonModes};
 use objc2_core_graphics::{CGRectMakeWithDictionaryRepresentation, CGRectUnion};
 use objc2_core_media::CMSampleBuffer;
 use objc2_core_video::{CVPixelBuffer, CVPixelBufferGetHeight, CVPixelBufferGetWidth};
@@ -71,6 +73,7 @@ impl FrameRegion {
 }
 
 enum PendingCrop {
+	Queued(CGPoint),
 	Unchanged,
 	PointerMoved,
 }
@@ -122,11 +125,68 @@ impl Request {
 		let lead = CROP_LEAD.as_secs_f64() * (TILE_POINTS / travel).min(1.);
 		CGPoint::new(point.x + vx * lead, point.y + vy * lead)
 	}
+	fn next_crop(&mut self, monitor: MonitorRect, point: CGPoint) -> Option<CGRect> {
+		if let Some(PendingCrop::Queued(latest)) = &mut self.pending {
+			*latest = point;
+			return None;
+		}
+		let previous = self.last_move.0;
+		let ahead = self.ahead(point);
+		if self.pending.is_some() {
+			return None;
+		}
+		let rect = self.applied;
+		let outside = |p, origin, size: f64, extent| {
+			let margin = (size * 0.25_f64).min(CROP_INSET);
+			(origin > 0. && p < origin + margin)
+				|| (origin + size < extent && p >= origin + size - margin)
+		};
+		let needs_crop = |p: CGPoint| {
+			outside(p.x, rect.origin.x, rect.size.width, f64::from(monitor.width))
+				|| outside(p.y, rect.origin.y, rect.size.height, f64::from(monitor.height))
+		};
+		if !needs_crop(point) && !needs_crop(ahead) {
+			return None;
+		}
+		let target = CGRectUnion(centered(monitor, point), centered(monitor, ahead));
+		let span = CGRectUnion(rect, target);
+		let next = if span.size.width * span.size.height <= MAX_CROP_AREA {
+			span
+		} else if objc2_core_graphics::CGRectContainsPoint(self.preceding, point)
+			&& objc2_core_graphics::CGRectContainsPoint(rect, previous)
+			&& !objc2_core_graphics::CGRectIntersectsRect(rect, target)
+		{
+			// A return to the preceding crop can keep both visited endpoints live.
+			jump_span(monitor, previous, point).unwrap_or(target)
+		} else {
+			target
+		};
+		if next == rect {
+			return None;
+		}
+		self.pending = Some(PendingCrop::Unchanged);
+		Some(next)
+	}
+
+	fn take_queued(
+		&mut self,
+		monitor: MonitorRect,
+		first: CGPoint,
+		rect: CGRect,
+	) -> Option<CGRect> {
+		let Some(PendingCrop::Queued(latest)) = self.pending.take() else { return None };
+		if latest == first {
+			self.pending = Some(PendingCrop::Unchanged);
+			Some(rect)
+		} else {
+			self.next_crop(monitor, latest)
+		}
+	}
 }
 
 pub(super) struct PointerRegion {
 	pub(super) monitor: MonitorRect,
-	request: Arc<Mutex<Request>>,
+	request: Mutex<Request>,
 }
 impl PointerRegion {
 	pub(super) fn new(monitor: MonitorRect, point: CGPoint) -> (Self, CGRect) {
@@ -135,13 +195,13 @@ impl PointerRegion {
 		(
 			Self {
 				monitor,
-				request: Arc::new(Mutex::new(Request {
+				request: Mutex::new(Request {
 					applied: rect,
 					preceding: rect,
 					pending: None,
 					last_move: (point, now),
 					anchor: (point, now),
-				})),
+				}),
 			},
 			rect,
 		)
@@ -157,56 +217,48 @@ impl PointerRegion {
 			config.setShowsCursor(false);
 		}
 	}
-	fn next_crop(&self, point: CGPoint) -> Option<CGRect> {
+	pub(super) fn track(self: &Arc<Self>, point: CGPoint, stream: &SCStream, wake: &Sender<()>) {
 		let mut request = self.request.lock().expect("pointer region");
-		let previous = request.last_move.0;
-		let ahead = request.ahead(point);
-		if request.pending.is_some() {
-			return None;
+		let Some(next) = request.next_crop(self.monitor, point) else { return };
+		if objc2_core_graphics::CGRectIntersectsRect(request.applied, next) {
+			drop(request);
+			self.submit(next, stream, wake);
+			return;
 		}
-		let rect = request.applied;
-		let outside = |p, origin, size: f64, extent| {
-			let margin = (size * 0.25_f64).min(CROP_INSET);
-			(origin > 0. && p < origin + margin)
-				|| (origin + size < extent && p >= origin + size - margin)
-		};
-		let needs_crop = |p: CGPoint| {
-			outside(p.x, rect.origin.x, rect.size.width, f64::from(self.monitor.width))
-				|| outside(p.y, rect.origin.y, rect.size.height, f64::from(self.monitor.height))
-		};
-		if !needs_crop(point) && !needs_crop(ahead) {
-			return None;
-		}
-		let target = CGRectUnion(centered(self.monitor, point), centered(self.monitor, ahead));
-		let span = CGRectUnion(rect, target);
-		let next = if span.size.width * span.size.height <= MAX_CROP_AREA {
-			span
-		} else if objc2_core_graphics::CGRectContainsPoint(request.preceding, point)
-			&& objc2_core_graphics::CGRectContainsPoint(rect, previous)
-			&& !objc2_core_graphics::CGRectIntersectsRect(rect, target)
-		{
-			// A return to the preceding crop can keep both visited endpoints live.
-			jump_span(self.monitor, previous, point).unwrap_or(target)
-		} else {
-			target
-		};
-		if next == rect {
-			return None;
-		}
-		request.pending = Some(PendingCrop::Unchanged);
-		Some(next)
+		// AppKit can deliver several distant pointer positions in one event batch.
+		// Submit only its latest destination before ScreenCaptureKit starts moving the crop.
+		request.pending = Some(PendingCrop::Queued(point));
+		drop(request);
+		let owner = Arc::downgrade(self);
+		let stream = stream.retain();
+		let wake = wake.clone();
+		let send = RcBlock::new(move || {
+			let Some(region) = owner.upgrade() else { return };
+			let next = region.request.lock().expect("pointer region").take_queued(
+				region.monitor,
+				point,
+				next,
+			);
+			if let Some(next) = next {
+				region.submit(next, &stream, &wake);
+			}
+		});
+		let main = CFRunLoop::main().expect("AppKit has a main run loop");
+		unsafe { main.perform_block(kCFRunLoopCommonModes.map(|s| s.as_ref()), Some(&send)) };
+		main.wake_up();
 	}
-	pub(super) fn track(&self, point: CGPoint, stream: &SCStream, wake: &Sender<()>) {
-		let Some(next) = self.next_crop(point) else { return };
+	fn submit(self: &Arc<Self>, next: CGRect, stream: &SCStream, wake: &Sender<()>) {
 		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
 		self.configure(&config, next);
-		let state = self.request.clone();
+		let owner = Arc::downgrade(self);
 		let wake = wake.clone();
 		let completion = RcBlock::new(move |error: *mut NSError| {
 			if let Some(error) = unsafe { error.as_ref() } {
 				tracing::warn!(message = %error.localizedDescription(), "Cannot move live sampling region");
 			}
-			finish_crop(&state, error.is_null().then_some(next), &wake);
+			if let Some(region) = owner.upgrade() {
+				finish_crop(&region.request, error.is_null().then_some(next), &wake);
+			}
 		});
 		unsafe { stream.updateConfiguration_completionHandler(&config, Some(&completion)) };
 	}
@@ -277,6 +329,43 @@ pub(super) fn covers(rect: CGRect, monitor: MonitorRect, point: CGPoint, side: u
 mod tests {
 	use super::*;
 	use rsnap_capture_core::GlobalPoint;
+
+	impl PointerRegion {
+		fn next_crop(&self, point: CGPoint) -> Option<CGRect> {
+			self.request.lock().unwrap().next_crop(self.monitor, point)
+		}
+	}
+
+	#[test]
+	fn a_queued_jump_uses_the_last_point_even_if_it_returns_home() {
+		let monitor = MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(0, 0),
+			width: 2560,
+			height: 1080,
+			scale_factor_x1000: 2000,
+		};
+		let home = CGPoint::new(20., 20.);
+		let via = CGPoint::new(1650., 1000.);
+		let far = CGPoint::new(2450., 200.);
+		for end in [home, via, far] {
+			let (region, initial) = PointerRegion::new(monitor, home);
+			let mut r = region.request.lock().unwrap();
+			let first = r.next_crop(monitor, via).unwrap();
+			assert!(!objc2_core_graphics::CGRectIntersectsRect(initial, first));
+			r.pending = Some(PendingCrop::Queued(via));
+			for point in [far, via, end] {
+				assert!(r.next_crop(monitor, point).is_none());
+			}
+			let next = r.take_queued(monitor, via, first);
+			if end == home {
+				assert!(next.is_none() && r.pending.is_none());
+			} else {
+				assert!(covers(next.unwrap(), monitor, end, 9));
+				assert!(matches!(r.pending, Some(PendingCrop::Unchanged)));
+			}
+		}
+	}
 
 	#[test]
 	fn a_far_return_keeps_both_endpoints_live_within_the_crop_budget() {
