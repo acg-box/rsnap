@@ -388,7 +388,7 @@ impl Settings {
 				s.recording = Some(i);
 				s.message = None;
 
-				w.focus(&s.focus);
+				w.focus(&s.focus, cx);
 				cx.notify();
 			};
 			let entry = self

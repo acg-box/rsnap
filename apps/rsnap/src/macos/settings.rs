@@ -365,7 +365,7 @@ fn open_settings(
 				})
 				.detach();
 
-				w.focus(&focus);
+				w.focus(&focus, cx);
 				Settings {
 					updater,
 					commands,

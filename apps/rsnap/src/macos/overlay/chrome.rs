@@ -377,6 +377,7 @@ pub(in crate::macos) fn surface(mat: Option<&Material>, f: Frame, dark: bool) ->
 		radius > 0.,
 		|d| {
 			d.shadow(vec![gpui::BoxShadow {
+				inset: false,
 				color: gpui::rgba(0x00000022).into(),
 				offset: Default::default(),
 				blur_radius: gpui::px(radius),
