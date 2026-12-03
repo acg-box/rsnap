@@ -9,7 +9,7 @@ use async_channel::Receiver;
 use block2::{DynBlock, RcBlock};
 use gpui::RenderImage;
 use image::{Frame, RgbaImage};
-use objc2::rc::Retained;
+use objc2::rc::{self, Retained};
 use objc2::{AnyThread as _, MainThreadMarker};
 use objc2_app_kit::NSScreen;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
@@ -27,6 +27,7 @@ use objc2_screen_capture_kit::SCStreamConfigurationPreset;
 use objc2_screen_capture_kit::{
 	SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
 };
+use smol::Task;
 
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::hdr;
@@ -35,9 +36,10 @@ use crate::macos::stream::{LiveFeed, ScreenPixels};
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
 
-type CaptureResult = Result<DesktopFrame, String>;
-pub(super) type WindowTargets = smol::Task<Result<Vec<WindowRect>, String>>;
+pub(super) type WindowTargets = Task<Result<Vec<WindowRect>, String>>;
 
+type CaptureResult = Result<DesktopFrame, String>;
+type ContentCallback = DynBlock<dyn Fn(*mut SCShareableContent, *mut NSError)>;
 type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, MonitorRect);
 
 #[derive(Clone)]
@@ -267,6 +269,18 @@ pub(super) fn stream_configuration(format: ScreenshotFormat) -> Retained<SCStrea
 	}
 }
 
+pub(super) fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> Task<CaptureResult> {
+	capture_task(move || async move {
+		let content = shareable_content(request_capture_window).await?;
+		let (filter, config, monitor) = capture_target(&content, display, Some(overlay), format)?;
+
+		capture_snapshot(&filter, &config, monitor, format)
+			.recv()
+			.await
+			.map_err(|e| e.to_string())?
+	})
+}
+
 /// A hidden window can open while Quartz reads the on-screen selection targets.
 /// Quick capture takes its immutable pixels and window map before opening.
 pub(super) async fn begin_selection(
@@ -290,17 +304,16 @@ pub(super) async fn begin_selection(
 				.then(|| monitor_rect(id, bounds, screen.backingScaleFactor()))
 		})
 		.ok_or("The selected display is no longer available.")?;
+
 	if quick {
-		let frame = smol::unblock(move || {
-			objc2::rc::autoreleasepool(|_| smol::block_on(quick_frame(monitor.id, format)))
-		})
-		.await?;
+		let frame = capture_task(move || quick_frame(monitor.id, format)).await?;
+
 		return Ok((frame, None));
 	}
 
 	// The blocking pool owns the synchronous WindowServer request and the
 	// optional Dock measurement. Only the final rectangles leave this worker.
-	let targets = smol::unblock(|| objc2::rc::autoreleasepool(|_| smol::block_on(live_windows())));
+	let targets = capture_task(live_windows);
 	let frame = DesktopFrame {
 		format,
 		monitor,
@@ -311,36 +324,6 @@ pub(super) async fn begin_selection(
 	};
 
 	Ok((frame, Some(targets)))
-}
-
-async fn quick_frame(display: u32, format: ScreenshotFormat) -> CaptureResult {
-	let content = shareable_content(request_on_screen_windows);
-	let candidates = windows::candidates()?;
-	let content = content.await?;
-	let (filter, config, monitor) = capture_target(&content, display, None, format)?;
-	let snapshot = capture_snapshot(&filter, &config, monitor, format);
-	let windows = windows::resolve(candidates, Some(&content)).await;
-	let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;
-	frame.windows = windows;
-	Ok(frame)
-}
-
-async fn live_windows() -> Result<Vec<WindowRect>, String> {
-	let candidates = windows::candidates()?;
-	let content = if candidates.iter().any(|w| matches!(w, windows::Candidate::Dock(_))) {
-		shareable_content(request_on_screen_windows).await.ok()
-	} else {
-		None
-	};
-
-	Ok(windows::resolve(candidates, content.as_deref()).await)
-}
-
-pub(super) async fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> CaptureResult {
-	let content = shareable_content(request_capture_window).await?;
-	let (filter, config, monitor) = capture_target(&content, display, Some(overlay), format)?;
-
-	capture_snapshot(&filter, &config, monitor, format).recv().await.map_err(|e| e.to_string())?
 }
 
 pub(super) async fn opened_feed(
@@ -354,6 +337,16 @@ pub(super) async fn opened_feed(
 	feed.first_frame().await?;
 
 	Ok(feed)
+}
+
+// Construct the native request on the worker. The first snapshot submission can
+// block, and only its owned result needs to cross back to the UI thread.
+fn capture_task<F, T>(start: impl FnOnce() -> F + Send + 'static) -> Task<T>
+where
+	F: Future<Output = T>,
+	T: Send + 'static,
+{
+	smol::unblock(move || rc::autoreleasepool(|_| smol::block_on(start())))
 }
 
 fn hdr_configuration() -> Retained<SCStreamConfiguration> {
@@ -398,22 +391,24 @@ fn start_live(
 			.and_then(|content| {
 				let (filter, config, monitor) =
 					capture_target(content, display, Some(overlay), ScreenshotFormat::Sdr)?;
-
 				let mut feed = match purpose {
 					StreamPurpose::Pointer(seed) => {
 						let point = seed.unwrap_or_else(|| {
 							let location = CGEvent::location(CGEvent::new(None).as_deref());
+
 							CGPoint::new(
 								location.x - f64::from(monitor.origin.x),
 								location.y - f64::from(monitor.origin.y),
 							)
 						});
+
 						LiveFeed::start_pointer(&filter, &config, monitor, point)?
 					},
 					StreamPurpose::Scroll(_) => {
 						unsafe {
 							config.setMinimumFrameInterval(CMTime::new(1, 120));
 						}
+
 						LiveFeed::start(&filter, &config)?
 					},
 				};
@@ -494,8 +489,6 @@ fn monitor_rect(id: u32, bounds: CGRect, scale: f64) -> MonitorRect {
 	}
 }
 
-type ContentCallback = DynBlock<dyn Fn(*mut SCShareableContent, *mut NSError)>;
-
 fn request_on_screen_windows(callback: &ContentCallback) {
 	unsafe {
 		SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, callback);
@@ -527,4 +520,29 @@ fn shareable_content(
 	request(&callback);
 
 	async move { rx.recv().await.map_err(|e| e.to_string())? }
+}
+
+async fn quick_frame(display: u32, format: ScreenshotFormat) -> CaptureResult {
+	let content = shareable_content(request_on_screen_windows);
+	let candidates = windows::candidates()?;
+	let content = content.await?;
+	let (filter, config, monitor) = capture_target(&content, display, None, format)?;
+	let snapshot = capture_snapshot(&filter, &config, monitor, format);
+	let windows = windows::resolve(candidates, Some(&content)).await;
+	let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;
+
+	frame.windows = windows;
+
+	Ok(frame)
+}
+
+async fn live_windows() -> Result<Vec<WindowRect>, String> {
+	let candidates = windows::candidates()?;
+	let content = if candidates.iter().any(|w| matches!(w, windows::Candidate::Dock(_))) {
+		shareable_content(request_on_screen_windows).await.ok()
+	} else {
+		None
+	};
+
+	Ok(windows::resolve(candidates, content.as_deref()).await)
 }
