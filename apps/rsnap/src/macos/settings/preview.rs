@@ -11,7 +11,6 @@ use std::{
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use global_hotkey::GlobalHotKeyManager;
-use gpui::Application;
 use gpui::AsyncApp;
 use gpui::WindowHandle;
 use objc2::MainThreadMarker;
@@ -31,7 +30,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 	fs::create_dir_all(&dir)?;
 
-	Application::new().run(move |cx| {
+	gpui_platform::application().run(move |cx| {
 		let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
 
 		app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -48,7 +47,6 @@ pub(in crate::macos) fn run() -> Result<()> {
 					.update(|cx| {
 						settings::open_settings(cx, keys, tx, updater, Pane::Capture, false)
 					})
-					.map_err(Error::msg)?
 					.map_err(Error::msg)?;
 				let native = h
 					.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::window))
@@ -113,7 +111,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 				process::exit(1);
 			}
 
-			let _ = cx.update(|cx| cx.quit());
+			cx.update(|cx| cx.quit());
 		})
 		.detach();
 	});

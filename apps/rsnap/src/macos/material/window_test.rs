@@ -18,8 +18,8 @@ use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use gpui::WindowHandle;
 use gpui::WindowKind;
 use gpui::{
-	AppContext as _, Application, AsyncApp, Bounds, Context, IntoElement, ParentElement as _,
-	Render, Styled as _, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+	AppContext as _, AsyncApp, Bounds, Context, IntoElement, ParentElement as _, Render,
+	Styled as _, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
 };
 use image::RgbaImage;
 use objc2::MainThreadOnly as _;
@@ -343,7 +343,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 	fs::create_dir_all(&path)?;
 
-	Application::new().run(move |cx| {
+	gpui_platform::application().run(move |cx| {
 		NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"))
 			.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
@@ -354,7 +354,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 				process::exit(1);
 			}
 
-			let _ = cx.update(|cx| cx.quit());
+			cx.update(|cx| cx.quit());
 		})
 		.detach();
 	});
@@ -441,33 +441,30 @@ fn open_fixture(cx: &mut AsyncApp) -> Result<(WindowHandle<Fixture>, Retained<NS
 		gpui::size(gpui::px(WIDTH as f32), gpui::px(HEIGHT as f32)),
 	);
 	let handle = cx
-		.update(|cx| {
-			cx.open_window(
-				WindowOptions {
-					kind: WindowKind::PopUp,
-					window_bounds: Some(WindowBounds::Windowed(bounds)),
-					titlebar: None,
-					show: false,
-					focus: false,
-					is_resizable: false,
-					window_background: WindowBackgroundAppearance::Transparent,
-					..Default::default()
-				},
-				|_, cx| {
-					cx.new(|_| Fixture {
-						quick: None,
-						material: None,
-						tick: 0,
-						pattern: a,
-						next: b,
-						source: None,
-						marks: Vec::new(),
-						pixels: None,
-					})
-				},
-			)
-		})
-		.map_err(Error::msg)?
+		.open_window(
+			WindowOptions {
+				kind: WindowKind::PopUp,
+				window_bounds: Some(WindowBounds::Windowed(bounds)),
+				titlebar: None,
+				show: false,
+				focus: false,
+				is_resizable: false,
+				window_background: WindowBackgroundAppearance::Transparent,
+				..Default::default()
+			},
+			|_, cx| {
+				cx.new(|_| Fixture {
+					quick: None,
+					material: None,
+					tick: 0,
+					pattern: a,
+					next: b,
+					source: None,
+					marks: Vec::new(),
+					pixels: None,
+				})
+			},
+		)
 		.map_err(Error::msg)?;
 	let native = handle
 		.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::window))

@@ -176,9 +176,14 @@ pub(super) fn install_app_menus(cx: &mut App) {
 		KeyBinding::new("cmd-a", SelectAll, settings),
 	]);
 	cx.set_menus(vec![
-		Menu { name: "Rsnap".into(), items: vec![MenuItem::action("Quit Rsnap", Quit)] },
+		Menu {
+			name: "Rsnap".into(),
+			items: vec![MenuItem::action("Quit Rsnap", Quit)],
+			disabled: false,
+		},
 		Menu {
 			name: "Edit".into(),
+			disabled: false,
 			items: vec![
 				MenuItem::os_action("Undo", Undo, OsAction::Undo),
 				MenuItem::os_action("Redo", Redo, OsAction::Redo),

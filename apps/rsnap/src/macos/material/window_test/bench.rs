@@ -18,8 +18,8 @@ use std::{
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use gpui::WindowKind;
 use gpui::{
-	AppContext as _, Application, AsyncApp, Bounds, WindowBackgroundAppearance, WindowBounds,
-	WindowHandle, WindowOptions,
+	AppContext as _, AsyncApp, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+	WindowOptions,
 };
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::NSWindow;
@@ -57,7 +57,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 		"Expected quick, live, compare, producer, startup, regions, or composition"
 	);
 
-	Application::new().run(move |cx| {
+	gpui_platform::application().run(move |cx| {
 		NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"))
 			.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
@@ -68,7 +68,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 				process::exit(1);
 			}
 
-			let _ = cx.update(|cx| cx.quit());
+			cx.update(|cx| cx.quit());
 		})
 		.detach();
 	});
@@ -97,7 +97,7 @@ fn open_overlay(
 		let display_id = cx
 			.displays()
 			.into_iter()
-			.find(|d| u32::from(d.id()) == frame.monitor.id)
+			.find(|d| u64::from(d.id()) == u64::from(frame.monitor.id))
 			.ok_or_else(|| std::io::Error::other("The test display disconnected"))?
 			.id();
 		cx.open_window(
@@ -126,7 +126,6 @@ fn open_overlay(
 			},
 		)
 	})
-	.map_err(Error::msg)?
 	.map_err(Error::msg)
 }
 

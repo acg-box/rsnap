@@ -29,8 +29,8 @@ use color_eyre::eyre::{self};
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use gpui::AsyncApp;
 use gpui::{
-	App, AppContext as _, Application, Bounds, WindowBackgroundAppearance, WindowBounds,
-	WindowHandle, WindowKind, WindowOptions,
+	App, AppContext as _, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+	WindowKind, WindowOptions,
 };
 use objc2::MainThreadMarker;
 use objc2::Message;
@@ -84,7 +84,7 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 		_ => {},
 	}
 
-	let app = Application::new();
+	let app = gpui_platform::application();
 	let (tx, rx) = async_channel::unbounded();
 	let reopen = tx.clone();
 
@@ -173,7 +173,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 			match command {
 				Command::Hotkey(_) => unreachable!(),
 				Command::Quit => {
-					let _ = cx.update(|cx| cx.quit());
+					cx.update(|cx| cx.quit());
 
 					break;
 				},
@@ -194,7 +194,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 					}
 				},
 				Command::Settings(pane) => {
-					let _ = cx.update(|cx| {
+					cx.update(|cx| {
 						settings::show(
 							cx,
 							&mut preferences,
@@ -262,40 +262,35 @@ async fn acquire_overlay(
 
 		"Could not start Quick Screenshot. Try again.".to_owned()
 	})?;
-	let handle = cx
-		.update(|cx| {
-			let display = cx
-				.displays()
-				.into_iter()
-				.find(|d| u32::from(d.id()) == frame.monitor.id)
-				.ok_or_else(|| "The selected display disconnected.".to_owned())?;
-			let bounds = Bounds::new(
-				Default::default(),
-				gpui::size(
-					gpui::px(frame.monitor.width as f32),
-					gpui::px(frame.monitor.height as f32),
-				),
-			);
-			let options = WindowOptions {
-				display_id: Some(display.id()),
-				window_bounds: Some(WindowBounds::Windowed(bounds)),
-				titlebar: None,
-				kind: WindowKind::PopUp,
-				is_movable: false,
-				is_resizable: false,
-				is_minimizable: false,
-				focus: false,
-				show: false,
-				window_background: WindowBackgroundAppearance::Transparent,
-				..Default::default()
-			};
+	let handle = cx.update(|cx| {
+		let display = cx
+			.displays()
+			.into_iter()
+			.find(|d| u64::from(d.id()) == u64::from(frame.monitor.id))
+			.ok_or_else(|| "The selected display disconnected.".to_owned())?;
+		let bounds = Bounds::new(
+			Default::default(),
+			gpui::size(gpui::px(frame.monitor.width as f32), gpui::px(frame.monitor.height as f32)),
+		);
+		let options = WindowOptions {
+			display_id: Some(display.id()),
+			window_bounds: Some(WindowBounds::Windowed(bounds)),
+			titlebar: None,
+			kind: WindowKind::PopUp,
+			is_movable: false,
+			is_resizable: false,
+			is_minimizable: false,
+			focus: false,
+			show: false,
+			window_background: WindowBackgroundAppearance::Transparent,
+			..Default::default()
+		};
 
-			cx.open_window(options, |w, cx| {
-				cx.new(|cx| Overlay::new(frame, escape.zip(recovery), previous, w, cx))
-			})
-			.map_err(window_error)
+		cx.open_window(options, |w, cx| {
+			cx.new(|cx| Overlay::new(frame, escape.zip(recovery), previous, w, cx))
 		})
-		.map_err(window_error)??;
+		.map_err(window_error)
+	})?;
 	let (native, surface) = handle
 		.update(cx, |overlay, w, cx| {
 			if !quick {

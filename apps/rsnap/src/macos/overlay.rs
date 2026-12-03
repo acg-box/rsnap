@@ -129,7 +129,7 @@ impl Overlay {
 		let _ = core.pop_host_request();
 		let focus = cx.focus_handle();
 
-		window.focus(&focus);
+		window.focus(&focus, cx);
 
 		static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -1243,7 +1243,9 @@ mod tests {
 			);
 
 			for modifier in ["cmd", "alt", "ctrl", "shift", "fn"] {
-				let stroke = Keystroke::parse(&format!("{modifier}-{key}")).expect("modified key");
+				let modified = format!("{modifier}-{key}");
+				let stroke = Keystroke::parse_with_os(&modified, gpui::OperatingSystem::Mac)
+					.expect("modified key");
 
 				assert_eq!(overlay::plain_frozen_tool(&stroke), None);
 			}

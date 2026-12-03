@@ -112,6 +112,7 @@ impl Overlay {
 		.rounded(gpui::px(9.))
 		.bg(gpui::rgba(0x000000b8))
 		.shadow(vec![gpui::BoxShadow {
+			inset: false,
 			color: gpui::rgba(0x00000052).into(),
 			offset: gpui::point(gpui::px(0.), gpui::px(2.)),
 			blur_radius: gpui::px(12.),
@@ -354,6 +355,7 @@ impl Overlay {
 				.bg(gpui::rgba(color))
 				.when(blur > 0., |disk| {
 					disk.shadow(vec![gpui::BoxShadow {
+						inset: false,
 						color: gpui::rgba(shadow).into(),
 						offset: Default::default(),
 						blur_radius: gpui::px(blur),
