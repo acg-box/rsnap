@@ -51,7 +51,30 @@ use rsnap_capture_core::{
 };
 use rsnap_capture_core::{PngCompression, RectPoints};
 
+// The capture panel stays inactive so it can preserve another application's menus.
+// End this user interaction when live selection freezes or the panel closes.
+struct CaptureActivity(
+	Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+);
+impl CaptureActivity {
+	fn begin() -> Self {
+		use objc2_foundation::{NSActivityOptions, NSProcessInfo};
+		let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+			| NSActivityOptions::LatencyCritical;
+		Self(NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+			options,
+			objc2_foundation::ns_string!("Track the screenshot selection"),
+		))
+	}
+}
+impl Drop for CaptureActivity {
+	fn drop(&mut self) {
+		unsafe { objc2_foundation::NSProcessInfo::processInfo().endActivity(&self.0) };
+	}
+}
+
 pub(super) struct Overlay {
+	activity: Option<CaptureActivity>,
 	presented: bool,
 	display_clock: Option<Rc<display_clock::DisplayClock>>,
 	capture_id: u64,
@@ -80,7 +103,6 @@ pub(super) struct Overlay {
 	toolbar_above: bool,
 	hud_hint: bool,
 	display_top: f64,
-	loupe_side: u32,
 	inward_handles: bool,
 	busy: bool,
 	pointer: Point<Pixels>,
@@ -116,9 +138,10 @@ impl Overlay {
 			.and_then(|view| view.window())
 			.expect("A macOS overlay needs an AppKit window")
 			.windowNumber() as u32;
-		let (hud_hint, loupe_side, inward_handles) = chrome::preferences();
+		let (hud_hint, inward_handles) = chrome::preferences();
 
 		Self {
+			activity: Some(CaptureActivity::begin()),
 			presented: false,
 			display_clock: None,
 			ime: Default::default(),
@@ -148,11 +171,13 @@ impl Overlay {
 			toolbar_above,
 			display_top: CGDisplayBounds(CGMainDisplayID()).size.height,
 			hud_hint,
-			loupe_side,
 			inward_handles,
 			busy: false,
 			pointer: window.mouse_position(),
 		}
+	}
+	pub(super) fn set_window_targets(&mut self, windows: Vec<rsnap_capture_core::WindowRect>) {
+		self.frame.windows = windows;
 	}
 	#[cfg(feature = "hud-bench")]
 	pub(super) fn set_benchmark_source(&mut self, quick: bool, feed: Option<LiveFeed>) {
@@ -185,6 +210,10 @@ impl Overlay {
 		}
 	}
 	#[cfg(feature = "hud-bench")]
+	pub(super) fn benchmark_rendered_color(&self) -> Option<rsnap_capture_core::Rgb> {
+		self.material.as_ref()?.foreground.rendered_sample()
+	}
+	#[cfg(feature = "hud-bench")]
 	pub(super) fn benchmark_hud(&self) -> (bool, Option<rsnap_capture_core::Rgb>, bool) {
 		let foreground = &self.material.as_ref().expect("overlay material").foreground;
 
@@ -193,6 +222,19 @@ impl Overlay {
 			foreground.displayed_sample(),
 			self.core.scene_model().hud.loupe_visible,
 		)
+	}
+	#[cfg(feature = "hud-bench")]
+	pub(super) fn benchmark_initial_pointer(&self) -> Option<Point<Pixels>> {
+		let scene = self.core.scene_model();
+		let monitor = self.frame.monitor;
+		let point = GlobalPoint::new(
+			monitor.origin.x + f32::from(self.pointer.x).floor() as i32,
+			monitor.origin.y + f32::from(self.pointer.y).floor() as i32,
+		);
+		(scene.hud.pointer == Some(point)
+			&& scene.active_monitor == Some(monitor)
+			&& scene.highlighted_window == self.frame.window_at(point))
+		.then_some(self.pointer)
 	}
 	#[cfg(feature = "hud-bench")]
 	pub(super) fn benchmark_marks(&self) {
@@ -204,10 +246,12 @@ impl Overlay {
 		point: Point<Pixels>,
 		w: &mut Window,
 		cx: &mut Context<Self>,
-	) {
+	) -> std::time::Instant {
 		assert!(self.apply_pointer(point, Phase::Move, w, cx));
 		self.update_live(w);
+		let ready = std::time::Instant::now();
 		objc2_quartz_core::CATransaction::flush();
+		ready
 	}
 	pub fn listen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
 		#[cfg(feature = "hud-bench")]
@@ -220,47 +264,56 @@ impl Overlay {
 		self.input = platform::DragInput::install(
 			window,
 			self.frame.monitor,
-			self.quick || self.material.is_some(),
+			(self.quick || self.material.is_some()).then_some(self.pointer),
 			submit,
 		);
+	}
 
-		if !self.quick {
-			let id = self.frame.monitor.id;
-			let window_id = self.window_id;
+	pub(super) fn start_live_samples(
+		&self,
+		seed: Option<objc2_core_foundation::CGPoint>,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		let id = self.frame.monitor.id;
+		let window_id = self.window_id;
 
-			cx.spawn_in(window, async move |this, cx| {
-				let open = capture::opened_feed(id, StreamPurpose::Pointer, window_id);
-				let result = open
-					.with_timeout(Duration::from_secs(3), cx.background_executor())
-					.await
-					.map_err(|e| e.to_string())
-					.and_then(|r| r);
-				let _ = this.update_in(cx, |this, w, cx| {
-					if this.core.scene_model().mode != CaptureMode::Live {
-						return;
-					}
+		let open = cx.background_executor().spawn(capture::opened_feed(
+			id,
+			StreamPurpose::Pointer(seed),
+			window_id,
+		));
+		cx.spawn_in(window, async move |this, cx| {
+			let result = open
+				.with_timeout(Duration::from_secs(3), cx.background_executor())
+				.await
+				.map_err(|e| e.to_string())
+				.and_then(|r| r);
+			let _ = this.update_in(cx, |this, w, cx| {
+				if this.core.scene_model().mode != CaptureMode::Live {
+					return;
+				}
 
-					match result {
-						Ok(feed) => {
-							Self::watch_live_samples(&feed, w, cx).detach();
+				match result {
+					Ok(feed) => {
+						Self::watch_live_samples(&feed, w, cx).detach();
 
-							this.live = Some(feed);
+						this.live = Some(feed);
 
-							this.request_live_frame(display_clock::Change::Sample, w, cx);
-						},
-						Err(error) => {
-							tracing::warn!(%error,"Live color stream did not start");
+						this.request_live_frame(display_clock::Change::Sample, w, cx);
+					},
+					Err(error) => {
+						tracing::warn!(%error,"Live color stream did not start");
 
-							this.core.handle_host_report(HostReport::StatusMessage {
-								message: "Color sampling unavailable. Try again.".into(),
-							});
-							cx.notify();
-						},
-					}
-				});
-			})
-			.detach();
-		}
+						this.core.handle_host_report(HostReport::StatusMessage {
+							message: "Color sampling unavailable. Try again.".into(),
+						});
+						cx.notify();
+					},
+				}
+			});
+		})
+		.detach();
 	}
 	#[cfg(feature = "hud-bench")]
 	fn trace_path(&self) -> Option<std::ffi::OsString> {
@@ -299,6 +352,9 @@ impl Overlay {
 	}
 	pub fn present(&mut self, window: &Window, cx: &mut Context<Self>) {
 		self.material = super::material::Material::new(window);
+		if let Some(mat) = &mut self.material {
+			mat.begin_live(window);
+		}
 		self.display_clock = platform::native_view(window)
 			.and_then(|v| v.window()?.screen())
 			.map(|screen| Rc::new(display_clock::DisplayClock::new(&screen, window, cx)));
@@ -314,7 +370,14 @@ impl Overlay {
 		}
 
 		self.presented = true;
-		self.pointer = window.mouse_position();
+		// GPUI caches the last input position. A hidden capture window can move and
+		// resize before it receives its first mouse event.
+		self.pointer = platform::native_view(window).and_then(|v| v.window()).map_or_else(
+			|| window.mouse_position(),
+			|native| platform::hover::position(&native, self.frame.monitor),
+		);
+		let hover = self.live_pointer_event(self.pointer, Phase::Move);
+		self.core.handle_host_event(hover);
 
 		cx.notify();
 	}
@@ -365,14 +428,27 @@ impl Overlay {
 		display_clock::record_input(f32::from(pos.x));
 
 		self.pointer = pos;
+		let event = self.live_pointer_event(pos, phase);
 
+		if phase.is_motion() && self.material.is_some() {
+			self.core.handle_host_event(event);
+
+			true
+		} else {
+			self.dispatch(event, window, cx);
+
+			false
+		}
+	}
+
+	fn live_pointer_event(&self, pos: Point<Pixels>, phase: Phase) -> HostEvent {
 		let m = self.frame.monitor;
 		let (x, y) = (f32::from(pos.x), f32::from(pos.y));
 		let sample = GlobalPoint::new(m.origin.x + x.floor() as i32, m.origin.y + y.floor() as i32);
 		let point = m.drag_endpoint(x, y);
 		let active_monitor = Some(m);
 		let highlighted_window = self.frame.window_at(sample);
-		let event = match phase {
+		match phase {
 			Phase::Move => HostEvent::PointerMoved {
 				point: sample,
 				rgb: None,
@@ -388,16 +464,6 @@ impl Overlay {
 			Phase::Up => {
 				HostEvent::PrimaryInteractionCompleted { point, active_monitor, highlighted_window }
 			},
-		};
-
-		if phase.is_motion() && self.material.is_some() {
-			self.core.handle_host_event(event);
-
-			true
-		} else {
-			self.dispatch(event, window, cx);
-
-			false
 		}
 	}
 	pub(super) fn dispatch(
@@ -501,10 +567,14 @@ impl Overlay {
 		}
 	}
 	fn commit(&mut self, selection: GlobalRect, editable: bool) {
+		self.activity.take();
 		self.input.take();
 		self.live.take();
 
 		self.editable = editable;
+		if let Some(mat) = &mut self.material {
+			mat.end_live();
+		}
 
 		self.show_snapshot();
 		self.quick_backdrop.take();

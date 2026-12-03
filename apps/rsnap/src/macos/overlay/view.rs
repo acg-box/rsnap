@@ -23,8 +23,12 @@ use rsnap_capture_core::{
 
 impl Overlay {
 	fn capture_surface(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+		let live = self.core.scene_model().mode == CaptureMode::Live;
+		if let Some(material) = &self.material {
+			material.selection.set_live_hit_region(live);
+		}
 		gpui::div()
-			.bg(if self.core.scene_model().mode == CaptureMode::Live {
+			.bg(if live && self.material.is_none() {
 				gpui::rgba(0x00000001)
 			} else {
 				gpui::rgba(0)
@@ -156,6 +160,13 @@ impl Overlay {
 			.or_else(|| scene.highlighted_window.and_then(|w| w.global_rect()));
 
 		if let Some(mat) = &self.material {
+			if !frozen {
+				mat.follow(
+					(f32::from(self.pointer.x), f32::from(self.pointer.y)),
+					show_primary.then_some(primary),
+					loupe,
+				);
+			}
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
 				Some(image) if self.scroll.is_some() => {
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
@@ -166,25 +177,29 @@ impl Overlay {
 
 			mat.place(show_primary.then_some(primary), loupe, desktop, dark);
 
-			let content = if frozen {
-				let items = scene
-					.toolbar_items
-					.iter()
-					.map(|i| (chrome::glyph(i.kind), i.selected, self.enabled(i.kind, i.enabled)))
-					.collect();
+			if show_primary {
+				let content = if frozen {
+					let items = scene
+						.toolbar_items
+						.iter()
+						.map(|i| {
+							(chrome::glyph(i.kind), i.selected, self.enabled(i.kind, i.enabled))
+						})
+						.collect();
 
-				Content::Toolbar {
-					items,
-					above: scene.frozen_selection.is_some_and(|r| y < (r.y - m.origin.y) as f32),
-				}
+					Content::Toolbar {
+						items,
+						above: scene
+							.frozen_selection
+							.is_some_and(|r| y < (r.y - m.origin.y) as f32),
+					}
+				} else {
+					Content::Hud { position: self.coordinates(), rgb, hint: self.hud_hint }
+				};
+				mat.foreground.update(mat.foreground_frame(primary), Chrome { content, dark });
 			} else {
-				Content::Hud { position: self.coordinates(), rgb, hint: self.hud_hint }
-			};
-
-			mat.foreground.update(
-				mat.foreground_frame(primary),
-				show_primary.then_some(Chrome { content, dark }),
-			);
+				mat.foreground.hide();
+			}
 
 			if let Some(hover) = &mat.hover {
 				hover.update(
@@ -231,19 +246,16 @@ impl Overlay {
 		}
 	}
 	fn sample_pointer(&self, loupe: bool) -> (Option<Rgb>, Option<RgbaImage>) {
-		let pixels = self.live.as_ref().and_then(|feed| feed.snapshot());
-
-		pixels
+		let monitor = self.frame.monitor;
+		let (x, y) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
+		let side = loupe.then_some(chrome::Loupe::CELLS);
+		if let Some(feed) = &self.live {
+			return feed.pointer_sample(monitor, x, y, side);
+		}
+		self.frame
+			.pixels
 			.as_ref()
-			.or(self.frame.pixels.as_ref())
-			.map(|p| {
-				p.pointer_sample(
-					self.frame.monitor,
-					f32::from(self.pointer.x),
-					f32::from(self.pointer.y),
-					loupe.then_some(self.loupe_side),
-				)
-			})
+			.map(|p| p.pointer_sample(monitor, x, y, side))
 			.unwrap_or_default()
 	}
 
@@ -290,13 +302,7 @@ impl Overlay {
 		let show_loupe = show_hud && scene.hud.loupe_visible;
 		let (rgb, patch) = if show_hud { self.sample_pointer(show_loupe) } else { (None, None) };
 		let loupe = if show_loupe {
-			Some(chrome::Loupe::new(
-				primary,
-				pointer,
-				(m.width as f32, m.height as f32),
-				self.loupe_side,
-				patch,
-			))
+			Some(chrome::Loupe::new(primary, pointer, (m.width as f32, m.height as f32), patch))
 		} else {
 			None
 		};

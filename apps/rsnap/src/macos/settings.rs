@@ -40,7 +40,6 @@ use swatches::Swatches;
 
 pub(super) const FORMAT_KEY: &str = "screenshotFormat";
 pub(super) const PNG_COMPRESSION_KEY: &str = "pngCompression";
-
 const BINDINGS: [(&str, &str, Command); 2] = [
 	("captureHotkey", "Option-X", Command::Capture),
 	("quickScreenshotHotkey", "Option-Shift-X", Command::Quick),

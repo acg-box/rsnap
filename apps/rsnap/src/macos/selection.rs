@@ -9,7 +9,7 @@ use objc2_app_kit::{
 	NSStringDrawing as _, NSView, NSWindingRule,
 };
 use objc2_core_foundation::CFRetained;
-use objc2_core_graphics::{CGPath, CGRectContainsRect};
+use objc2_core_graphics::{CGPath, CGRectContainsRect, CGRectInset, CGRectUnion};
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::{CAShapeLayer, CATransaction};
 
@@ -65,9 +65,7 @@ impl Selection {
 
 		NSGraphicsContext::restoreGraphicsState_class();
 
-		let Some((width, height)) = self.dimensions else {
-			return;
-		};
+		let Some(dimensions) = self.dimensions else { return };
 		let outset = (1.55 + 1. / self.scale) * 0.5;
 		let path = NSBezierPath::bezierPath();
 		let (x, y, w, h) = (
@@ -125,9 +123,9 @@ impl Selection {
 			stroke(&handles, 1.3, 0.8, 124., 246.);
 		}
 
-		self.draw_badge(bounds, width, height);
+		self.badge(bounds, dimensions).draw();
 	}
-	fn draw_badge(&self, bounds: NSRect, width: u32, height: u32) {
+	fn badge(&self, bounds: NSRect, (width, height): (u32, u32)) -> Badge {
 		let r = self.rect;
 		let mut label = format!("{width}x{height}px");
 
@@ -136,15 +134,8 @@ impl Selection {
 		}
 
 		let text = NSString::from_str(&label);
-		let font = foreground::mono_font();
-		let attrs = |color: &NSColor| unsafe {
-			NSDictionary::<NSString, AnyObject>::from_slices(
-				&[NSFontAttributeName, NSForegroundColorAttributeName],
-				&[&*font, color],
-			)
-		};
-		let white = NSColor::colorWithCalibratedWhite_alpha(1., 0.98);
-		let size = unsafe { text.sizeWithAttributes(Some(&attrs(&white))) };
+		let size =
+			unsafe { text.sizeWithAttributes(Some(&badge_attributes(&NSColor::whiteColor()))) };
 		let (w, h) = (size.width.ceil(), size.height.ceil());
 		let x = r.origin.x + r.size.width - w;
 		let outside = rect(x, r.origin.y - 8. - h, w, h);
@@ -174,6 +165,30 @@ impl Selection {
 			)
 		};
 
+		Badge { text, frame: rect(pos.x, pos.y, w, h) }
+	}
+
+	fn bitmap_bounds(&self, bounds: NSRect, dimensions: (u32, u32)) -> NSRect {
+		let badge = self.badge(bounds, dimensions);
+		// Include the 10.5-point outer handles and the antialiased strokes.
+		let border = CGRectInset(self.rect, -12.5, -12.5);
+		let label = CGRectInset(badge.frame, -2., -2.);
+		[self.glass, self.loupe]
+			.into_iter()
+			.flatten()
+			.fold(CGRectUnion(border, label), |area, panel| {
+				CGRectUnion(area, CGRectInset(panel, -1., -1.))
+			})
+	}
+}
+
+struct Badge {
+	text: Retained<NSString>,
+	frame: NSRect,
+}
+impl Badge {
+	fn draw(&self) {
+		let pos = self.frame.origin;
 		for (dx, dy, v, a) in [
 			(0., -1., 0., 0.6),
 			(-1., 0., 0., 0.75),
@@ -184,12 +199,22 @@ impl Selection {
 			let color = NSColor::colorWithCalibratedWhite_alpha(v, a);
 
 			unsafe {
-				text.drawAtPoint_withAttributes(
+				self.text.drawAtPoint_withAttributes(
 					NSPoint::new(pos.x + dx, pos.y + dy),
-					Some(&attrs(&color)),
+					Some(&badge_attributes(&color)),
 				)
 			};
 		}
+	}
+}
+
+fn badge_attributes(color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
+	let font = foreground::mono_font();
+	unsafe {
+		NSDictionary::from_slices(
+			&[NSFontAttributeName, NSForegroundColorAttributeName],
+			&[&*font, color],
+		)
 	}
 }
 
@@ -217,15 +242,11 @@ impl LiveShade {
 
 	fn path(self, bounds: NSRect) -> Option<CFRetained<CGPath>> {
 		let screen = NSBezierPath::bezierPathWithRect(bounds).CGPath();
-		let selection = NSBezierPath::bezierPathWithRect(self.selected).CGPath();
-		let mut shade =
-			CGPath::new_copy_by_subtracting_path(Some(&screen), Some(&selection), false)?;
+		let holes = NSBezierPath::bezierPathWithRect(self.selected);
 		for cutout in self.cutouts.into_iter().flatten() {
-			let rounded =
-				NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(cutout, 18., 18.).CGPath();
-			shade = CGPath::new_copy_by_subtracting_path(Some(&shade), Some(&rounded), false)?;
+			holes.appendBezierPathWithRoundedRect_xRadius_yRadius(cutout, 18., 18.);
 		}
-		Some(shade)
+		CGPath::new_copy_by_subtracting_path(Some(&screen), Some(&holes.CGPath()), false)
 	}
 }
 
@@ -241,6 +262,19 @@ impl SelectionView {
 		view.setWantsLayer(true);
 		view.layer().expect("layer-backed selection").addSublayer(&view.ivars().shade);
 		view
+	}
+
+	/// Give the live overlay a hit region beneath the sampled pixels and native glass.
+	pub fn set_live_hit_region(&self, live: bool) {
+		let layer = self.layer().expect("layer-backed selection");
+		if layer.backgroundColor().is_some() != live {
+			let color =
+				live.then(|| NSColor::colorWithCalibratedWhite_alpha(0., 1. / 255.).CGColor());
+			CATransaction::begin();
+			CATransaction::setDisableActions(true);
+			layer.setBackgroundColor(color.as_deref());
+			CATransaction::commit();
+		}
 	}
 
 	pub fn update(&self, next: Option<Selection>) {
@@ -263,10 +297,12 @@ impl SelectionView {
 			}
 			CATransaction::commit();
 		}
-		if state.as_ref().is_some_and(|s| s.dimensions.is_some())
-			|| next.as_ref().is_some_and(|s| s.dimensions.is_some())
-		{
-			self.setNeedsDisplay(true);
+		let bitmap = |s: &Selection| s.dimensions.map(|d| s.bitmap_bounds(self.bounds(), d));
+		match (state.as_ref().and_then(bitmap), next.as_ref().and_then(bitmap)) {
+			(Some(before), Some(after)) => self.setNeedsDisplayInRect(CGRectUnion(before, after)),
+			// Entering or leaving the bitmap-backed selection changes the whole dimmed background.
+			(Some(_), None) | (None, Some(_)) => self.setNeedsDisplay(true),
+			(None, None) => {},
 		}
 		*state = next;
 	}
@@ -288,10 +324,37 @@ fn stroke(path: &NSBezierPath, width: f64, outline: f64, a: f64, b: f64) {
 
 #[cfg(test)]
 mod tests {
-	use super::{LiveShade, rect};
+	use super::{LiveShade, Selection, rect};
 	use objc2_core_graphics::CGPath;
 	use objc2_foundation::NSPoint;
 	use std::ptr;
+	#[test]
+	fn a_small_selection_invalidates_its_badge_and_external_glass() {
+		let display = rect(0., 0., 2560., 1080.);
+		let glass = rect(238., 176., 140., 35.);
+		let loupe = rect(152., 87., 80., 80.);
+		let dimensions = (44, 32);
+		let selected = Selection {
+			rect: rect(211., 203., 22., 16.),
+			glass: Some(glass),
+			loupe: Some(loupe),
+			handles: true,
+			inward: false,
+			dimensions: Some(dimensions),
+			scale: 2.,
+		};
+		let bounds = selected.bitmap_bounds(display, dimensions);
+		let badge = selected.badge(display, dimensions);
+		assert!(!objc2_core_graphics::CGRectContainsRect(selected.rect, badge.frame));
+		for region in [badge.frame, glass, loupe, selected.rect] {
+			assert!(objc2_core_graphics::CGRectContainsRect(bounds, region));
+		}
+		assert!(
+			bounds.size.width < display.size.width / 4.
+				&& bounds.size.height < display.size.height / 4.
+		);
+	}
+
 	#[test]
 	fn live_shade_excludes_selection_and_overlapping_rounded_panels() {
 		let screen = rect(0., 0., 200., 160.);

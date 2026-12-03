@@ -4,7 +4,7 @@ use std::{fmt::Write as _, fs, path::Path};
 use color_eyre::eyre::{self, Result};
 use image::RgbaImage;
 
-use crate::macos::material::window_test::{Frame, LOUPE, Scene, WIDTH};
+use crate::macos::material::window_test::{Frame, Scene, WIDTH};
 
 pub(super) struct Report<'a> {
 	dir: &'a Path,
@@ -40,12 +40,14 @@ impl<'a> Report<'a> {
 	) -> Result<()> {
 		let scene = Scene::at(native);
 		let primary = Pattern::measure(img, scene.primary_frame());
-		let loupe = Pattern::measure(img, LOUPE);
+		let size = crate::macos::overlay::chrome::Loupe::SIDE;
+		let pane = (32., 90., size, size);
+		let loupe = Pattern::measure(img, pane);
 		let grid_matches = Scene::at(metal) != Scene::Loupe
 			|| grid.is_some_and(|grid| {
 				grid.enumerate_pixels().all(|(x, y, expected)| {
 					let shown =
-						img.get_pixel(LOUPE.0 as u32 + 14 + 10 * x, LOUPE.1 as u32 + 14 + 10 * y);
+						img.get_pixel(pane.0 as u32 + 14 + 10 * x, pane.1 as u32 + 14 + 10 * y);
 
 					(0..3).all(|channel| expected[channel].abs_diff(shown[channel]) <= 4)
 				})

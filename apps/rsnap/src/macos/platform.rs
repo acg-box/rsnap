@@ -1,4 +1,4 @@
-mod hover;
+pub(in crate::macos) mod hover;
 
 use std::env;
 use std::io::{self, ErrorKind};
@@ -57,42 +57,51 @@ objc2::define_class!(
 /// lie exactly on an NSView's excluded upper bound.
 pub(super) struct DragInput {
 	monitors: Vec<Retained<AnyObject>>,
-	restore_coalescing: bool,
+	_mouse_delivery: UncoalescedMouse,
 	view: Retained<NSView>,
 	area: Retained<NSTrackingArea>,
 	_cursor: Retained<LiveCursor>,
 }
+
+/// Capture combines consecutive moves itself and keeps button transitions in order.
+pub(super) struct UncoalescedMouse(bool);
+impl UncoalescedMouse {
+	pub fn new() -> Self {
+		let was_enabled = NSEvent::isMouseCoalescingEnabled();
+
+		if was_enabled {
+			NSEvent::setMouseCoalescingEnabled(false);
+		}
+
+		Self(was_enabled)
+	}
+}
+impl Drop for UncoalescedMouse {
+	fn drop(&mut self) {
+		if self.0 {
+			NSEvent::setMouseCoalescingEnabled(true);
+		}
+	}
+}
+
 impl DragInput {
 	pub fn install(
 		window: &Window,
 		monitor: MonitorRect,
-		track_hover: bool,
+		initial_hover: Option<Point<Pixels>>,
 		submit: impl Fn(Point<Pixels>, Phase) + Clone + 'static,
 	) -> Option<Self> {
 		let view = native_view(window)?;
 		let native = view.window()?;
-		let sampler = if track_hover {
-			Sampler::new(native, monitor, submit.clone()).map(Rc::new)
-		} else {
-			None
-		};
-		let route = move |event: &NSEvent| {
-			let Some((point, phase)) = display_pointer(event, monitor) else { return false };
-
-			if sampler.as_ref().is_some_and(|s| s.superseded(event, point, phase)) {
-				return true;
-			}
-
-			#[cfg(feature = "hud-bench")]
-			crate::macos::overlay::display_clock::record_delivery(f32::from(point.x));
-
-			submit(point, phase);
-
-			true
+		let sampler = initial_hover
+			.and_then(|initial| Sampler::new(native, monitor, initial, submit.clone()))
+			.map(Rc::new);
+		let route = move |event: &NSEvent, source: &'static str| {
+			forward_pointer(event, monitor, sampler.as_deref(), source, &submit)
 		};
 		let local_route = route.clone();
 		let block = RcBlock::new(move |pointer: NonNull<NSEvent>| {
-			if local_route(unsafe { pointer.as_ref() }) {
+			if local_route(unsafe { pointer.as_ref() }, "local") {
 				ptr::null_mut()
 			} else {
 				pointer.as_ptr()
@@ -104,7 +113,7 @@ impl DragInput {
 			| NSEventMask::LeftMouseUp;
 		let token = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &block) }?;
 		let external = RcBlock::new(move |pointer: NonNull<NSEvent>| {
-			route(unsafe { pointer.as_ref() });
+			route(unsafe { pointer.as_ref() }, "global");
 		});
 		let mut tokens = vec![token];
 
@@ -132,29 +141,18 @@ impl DragInput {
 
 		view.addTrackingArea(&area);
 
-		// The pointer queue already coalesces adjacent moves and preserves button boundaries.
-		let restore_coalescing = NSEvent::isMouseCoalescingEnabled();
-
-		if restore_coalescing {
-			NSEvent::setMouseCoalescingEnabled(false);
-		}
-
 		Some(Self {
 			monitors: tokens,
 			view: view.retain(),
 			area,
 			_cursor: cursor,
-			restore_coalescing,
+			_mouse_delivery: UncoalescedMouse::new(),
 		})
 	}
 }
 
 impl Drop for DragInput {
 	fn drop(&mut self) {
-		if self.restore_coalescing {
-			NSEvent::setMouseCoalescingEnabled(true);
-		}
-
 		self.view.removeTrackingArea(&self.area);
 
 		for token in &self.monitors {
@@ -164,10 +162,7 @@ impl Drop for DragInput {
 }
 
 /// Windowless menu bar events and window events both use Quartz display coordinates.
-pub(super) fn display_pointer(
-	event: &NSEvent,
-	monitor: MonitorRect,
-) -> Option<(Point<Pixels>, Phase)> {
+fn display_pointer(event: &NSEvent, monitor: MonitorRect) -> Option<(Point<Pixels>, Phase)> {
 	let cg = event.CGEvent()?;
 	let p = CGEvent::location(Some(&cg));
 	let x = (p.x - f64::from(monitor.origin.x)) as f32;
@@ -186,6 +181,30 @@ pub(super) fn display_pointer(
 	};
 
 	Some((gpui::point(gpui::px(x), gpui::px(y)), phase))
+}
+
+pub(super) fn forward_pointer(
+	event: &NSEvent,
+	monitor: MonitorRect,
+	sampler: Option<&Sampler>,
+	_source: &'static str,
+	submit: &impl Fn(Point<Pixels>, Phase),
+) -> bool {
+	let Some((point, phase)) = display_pointer(event, monitor) else { return false };
+	let latest = match sampler {
+		Some(sampler) => sampler.event_point(point, phase, event.timestamp()),
+		None => Some(point),
+	};
+	if let Some(latest) = latest {
+		#[cfg(feature = "hud-bench")]
+		crate::macos::overlay::display_clock::record_delivery(
+			f32::from(latest.x),
+			if latest == point { _source } else { "device" },
+			(latest == point).then(|| event.timestamp()),
+		);
+		submit(latest, phase);
+	}
+	true
 }
 
 pub(super) fn native_view(window: &Window) -> Option<&NSView> {
@@ -211,16 +230,7 @@ pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView, quick: bool
 			| NSWindowCollectionBehavior::FullScreenAuxiliary,
 	);
 
-	if let Some(screen) = native.screen() {
-		let screen_frame = screen.frame();
-		let mut frame = screen_frame;
-
-		// AppKit excludes the maximum Y coordinate from a borderless window's hit region.
-		frame.size.height += 1. / screen.backingScaleFactor();
-
-		native.setFrame_display(frame, false);
-		surface.setFrameSize(screen_frame.size);
-	}
+	size_overlay(native, surface);
 
 	if quick {
 		native.orderFrontRegardless();
@@ -229,6 +239,17 @@ pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView, quick: bool
 
 		native.makeKeyAndOrderFront(None);
 	}
+}
+
+pub(super) fn size_overlay(native: &NSWindow, surface: &NSView) {
+	let Some(screen) = native.screen() else { return };
+	let screen_frame = screen.frame();
+	let mut input_frame = screen_frame;
+	// AppKit excludes maximum Y from a borderless window's hit region.
+	input_frame.size.height += 1. / screen.backingScaleFactor();
+
+	native.setFrame_display(input_frame, false);
+	surface.setFrameSize(screen_frame.size);
 }
 
 pub(super) fn focus_overlay(native: &NSWindow, view: &NSView) -> bool {

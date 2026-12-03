@@ -456,13 +456,6 @@ impl Settings {
 					"outward",
 					true,
 				),
-				self.choices(
-					"Magnifier sample size",
-					"loupeSampleSize",
-					&[("small", "15 × 15 px"), ("medium", "21 × 21 px"), ("large", "31 × 31 px")],
-					"small",
-					true,
-				),
 				self.switch(
 					"showAltHintKeycap",
 					"Show Tab hint in magnifier",
@@ -658,7 +651,6 @@ impl Settings {
 				"toolbarPlacement",
 				"frozenResizeHandleOrientation",
 				"showAltHintKeycap",
-				"loupeSampleSize",
 			],
 			Pane::Output => &[
 				"outputDirectory",

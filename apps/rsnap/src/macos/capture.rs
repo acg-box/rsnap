@@ -36,6 +36,7 @@ use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
 
 type CaptureResult = Result<DesktopFrame, String>;
+pub(super) type WindowTargets = smol::Task<Result<Vec<WindowRect>, String>>;
 
 type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, MonitorRect);
 
@@ -126,7 +127,8 @@ impl HdrRegion {
 
 #[derive(Clone, Copy)]
 pub(super) enum StreamPurpose {
-	Pointer,
+	/// A display-local seed, or the current system pointer when the stream opens.
+	Pointer(Option<CGPoint>),
 	Scroll(Option<RectPoints>),
 }
 
@@ -265,8 +267,12 @@ pub(super) fn stream_configuration(format: ScreenshotFormat) -> Retained<SCStrea
 	}
 }
 
-/// Start the display snapshot and Dock measurement before the overlay exists.
-pub(super) async fn selection_frame(quick: bool, mtm: MainThreadMarker) -> CaptureResult {
+/// A hidden window can open while Quartz reads the on-screen selection targets.
+/// Quick capture takes its immutable pixels and window map before opening.
+pub(super) async fn begin_selection(
+	quick: bool,
+	mtm: MainThreadMarker,
+) -> Result<(DesktopFrame, Option<WindowTargets>), String> {
 	let format = settings::screenshot_format();
 	let pointer = CGEvent::location(CGEvent::new(None).as_deref());
 	let monitor = NSScreen::screens(mtm)
@@ -284,9 +290,8 @@ pub(super) async fn selection_frame(quick: bool, mtm: MainThreadMarker) -> Captu
 				.then(|| monitor_rect(id, bounds, screen.backingScaleFactor()))
 		})
 		.ok_or("The selected display is no longer available.")?;
-	let candidates = windows::candidates()?;
-
 	if quick {
+		let candidates = windows::candidates()?;
 		let content = shareable_content(true).await?;
 		let (filter, config, monitor) = capture_target(&content, monitor.id, None, format)?;
 		let snapshot = capture_snapshot(&filter, &config, monitor, format);
@@ -295,24 +300,33 @@ pub(super) async fn selection_frame(quick: bool, mtm: MainThreadMarker) -> Captu
 
 		frame.windows = windows;
 
-		return Ok(frame);
+		return Ok((frame, None));
 	}
 
+	// The blocking pool owns the synchronous WindowServer request and the
+	// optional Dock measurement. Only the final rectangles leave this worker.
+	let targets = smol::unblock(|| objc2::rc::autoreleasepool(|_| smol::block_on(live_windows())));
+	let frame = DesktopFrame {
+		format,
+		monitor,
+		windows: Vec::new(),
+		native_image: None,
+		pixels: None,
+		fallback: Default::default(),
+	};
+
+	Ok((frame, Some(targets)))
+}
+
+async fn live_windows() -> Result<Vec<WindowRect>, String> {
+	let candidates = windows::candidates()?;
 	let content = if candidates.iter().any(|w| matches!(w, windows::Candidate::Dock(_))) {
 		shareable_content(true).await.ok()
 	} else {
 		None
 	};
-	let windows = windows::resolve(candidates, content.as_deref()).await;
 
-	Ok(DesktopFrame {
-		format,
-		monitor,
-		windows,
-		native_image: None,
-		pixels: None,
-		fallback: Default::default(),
-	})
+	Ok(windows::resolve(candidates, content.as_deref()).await)
 }
 
 pub(super) async fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> CaptureResult {
@@ -327,7 +341,8 @@ pub(super) async fn opened_feed(
 	purpose: StreamPurpose,
 	overlay: u32,
 ) -> Result<LiveFeed, String> {
-	let feed = start_live(display, purpose, overlay).recv().await.map_err(|e| e.to_string())??;
+	let mut feed =
+		start_live(display, purpose, overlay).recv().await.map_err(|e| e.to_string())??;
 
 	feed.first_frame().await?;
 
@@ -377,18 +392,24 @@ fn start_live(
 				let (filter, config, monitor) =
 					capture_target(content, display, Some(overlay), ScreenshotFormat::Sdr)?;
 
-				unsafe {
-					match purpose {
-						StreamPurpose::Pointer => {
-							config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero)
-						},
-						StreamPurpose::Scroll(_) => {
+				let mut feed = match purpose {
+					StreamPurpose::Pointer(seed) => {
+						let point = seed.unwrap_or_else(|| {
+							let location = CGEvent::location(CGEvent::new(None).as_deref());
+							CGPoint::new(
+								location.x - f64::from(monitor.origin.x),
+								location.y - f64::from(monitor.origin.y),
+							)
+						});
+						LiveFeed::start_pointer(&filter, &config, monitor, point)?
+					},
+					StreamPurpose::Scroll(_) => {
+						unsafe {
 							config.setMinimumFrameInterval(CMTime::new(1, 120));
-						},
-					}
-				}
-
-				let mut feed = LiveFeed::start(&filter, &config)?;
+						}
+						LiveFeed::start(&filter, &config)?
+					},
+				};
 
 				if let StreamPurpose::Scroll(Some(rect)) = purpose {
 					feed.hdr_region = Some(HdrRegion::new(filter, rect, monitor.scale_factor()));
@@ -400,8 +421,12 @@ fn start_live(
 	});
 
 	unsafe {
-		// The overlay can still be offscreen in the first WindowServer inventory.
-		SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, false, &callback)
+		// The exclusion filter needs only the selected display and our overlay.
+		if objc2::available!(macos = 14.4) {
+			SCShareableContent::getCurrentProcessShareableContentWithCompletionHandler(&callback);
+		} else {
+			SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, false, &callback);
+		}
 	};
 
 	rx

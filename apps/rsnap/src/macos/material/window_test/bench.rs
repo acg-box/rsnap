@@ -1,8 +1,11 @@
 //! Measure production pointer handling and the pixels presented in a background window.
 mod compare;
+mod host_cpu;
 mod input;
 mod reference;
+mod regions;
 mod source;
+mod startup;
 
 use std::fs;
 use std::path::Path;
@@ -19,7 +22,6 @@ use gpui::{
 	WindowHandle, WindowOptions,
 };
 use objc2::{MainThreadMarker, rc::Retained};
-use objc2_app_kit::NSNormalWindowLevel;
 use objc2_app_kit::NSWindow;
 use objc2_app_kit::{
 	NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSWindowStyleMask,
@@ -28,7 +30,7 @@ use objc2_foundation::NSPoint;
 
 use crate::macos::material::window_test::bench::source::Source;
 use crate::macos::material::window_test::{self, HEIGHT, MONITOR, WIDTH, record::Recorder};
-use crate::macos::stream::ScreenPixels;
+use crate::macos::stream::{Latest, ScreenPixels};
 use crate::macos::{
 	capture::DesktopFrame,
 	overlay::{Overlay, Phase},
@@ -48,8 +50,11 @@ pub(in crate::macos) fn run() -> Result<()> {
 	let mode = env::args().nth(2).unwrap_or_else(|| "quick".to_owned());
 
 	eyre::ensure!(
-		matches!(mode.as_str(), "quick" | "live" | "compare" | "producer"),
-		"Expected quick, live, compare, or producer"
+		matches!(
+			mode.as_str(),
+			"quick" | "live" | "compare" | "producer" | "startup" | "regions" | "composition"
+		),
+		"Expected quick, live, compare, producer, startup, regions, or composition"
 	);
 
 	Application::new().run(move |cx| {
@@ -81,12 +86,27 @@ fn open_overlay(
 	}
 
 	cx.update(|cx| {
+		let display_sized = env::args().nth(2).as_deref() == Some("startup")
+			&& env::args().any(|arg| arg == "--display-sized")
+			&& env::args().any(|arg| arg == "--behind-desktop");
+		let (origin, width, height) = if display_sized {
+			(Default::default(), frame.monitor.width, frame.monitor.height)
+		} else {
+			(gpui::point(gpui::px(40.), gpui::px(80.)), WIDTH, HEIGHT)
+		};
+		let display_id = cx
+			.displays()
+			.into_iter()
+			.find(|d| u32::from(d.id()) == frame.monitor.id)
+			.ok_or_else(|| std::io::Error::other("The test display disconnected"))?
+			.id();
 		cx.open_window(
 			WindowOptions {
 				kind: WindowKind::PopUp,
+				display_id: Some(display_id),
 				window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-					gpui::point(gpui::px(40.), gpui::px(80.)),
-					gpui::size(gpui::px(WIDTH as f32), gpui::px(HEIGHT as f32)),
+					origin,
+					gpui::size(gpui::px(width as f32), gpui::px(height as f32)),
 				))),
 				focus: false,
 				show: false,
@@ -151,27 +171,42 @@ fn set_fixture_windows(frame: &mut DesktopFrame, id: u32, mode: &str) {
 fn present_overlay(
 	cx: &mut AsyncApp,
 	overlay: WindowHandle<Overlay>,
-) -> Result<Retained<NSWindow>> {
-	let (native, layer) = overlay
-		.update(cx, |_, w, _| {
+	start_samples: bool,
+) -> Result<(Retained<NSWindow>, gpui::Point<gpui::Pixels>)> {
+	let (native, surface, layer) = overlay
+		.update(cx, |v, w, cx| {
+			if start_samples {
+				v.start_live_samples(None, w, cx);
+			}
 			let view = platform::native_view(w)?;
 
-			Some((view.window()?, view.layer()?))
+			Some((view.window()?, objc2::Message::retain(view), view.layer()?))
 		})
 		.map_err(Error::msg)?
 		.ok_or_eyre("Missing overlay surface")?;
 
 	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
-	native.setLevel(NSNormalWindowLevel);
+	window_test::set_test_level(&native);
+	if env::args().any(|arg| arg == "--behind-desktop")
+		&& env::args().any(|arg| arg == "--display-sized")
+	{
+		platform::size_overlay(&native, &surface);
+	}
 	native.setIgnoresMouseEvents(true);
 	native.setHidesOnDeactivate(false);
 	native.setHasShadow(false);
 	native.orderBack(None);
-	overlay.update(cx, |v, w, cx| v.present(w, cx)).map_err(Error::msg)?;
+	let first = overlay
+		.update(cx, |v, w, cx| {
+			v.present(w, cx);
+			v.benchmark_initial_pointer()
+		})
+		.map_err(Error::msg)?
+		.ok_or_eyre("Initial HUD and window highlight do not match the pointer")?;
 	layer.setNeedsDisplay();
 	layer.displayIfNeeded();
 
-	Ok(native)
+	Ok((native, first))
 }
 
 fn verify_sampler(
@@ -205,15 +240,36 @@ fn verify_sampler(
 			"HUD {color:?} differs from source {expected:?}"
 		);
 
+		let drawn =
+			overlay.read_with(cx, |v, _| v.benchmark_rendered_color()).map_err(Error::msg)?;
+		eyre::ensure!(
+			drawn == Some(expected),
+			"Drawn HUD sample {drawn:?} differs from {expected:?}"
+		);
 		println!("verified_displayed_color={} loupe={loupe}", expected.hex_upper());
 	}
 
 	Ok(())
 }
 
+// Read a fixed crop of the private window, including when it spans the entire display.
+async fn motion_recorder(id: u32, native_resolution: bool) -> Result<Recorder> {
+	if env::args().any(|arg| arg == "--behind-desktop") {
+		Source::new(id).await?.observe_window(Some((WIDTH, HEIGHT))).await.map_err(Error::msg)
+	} else {
+		Recorder::start(id, native_resolution).await.map_err(Error::msg)
+	}
+}
+
 async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
+	if mode == "startup" {
+		return startup::run(cx).await;
+	}
 	let (_fixture, source) = window_test::open_fixture(cx)?;
 	let ex = cx.background_executor().clone();
+	if mode == "regions" {
+		return check_regions(cx, &source).await;
+	}
 	let screen =
 		source.screen().ok_or_eyre("No active display for the background test window")?.frame();
 
@@ -228,54 +284,45 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	set_fixture_windows(&mut frame, source.windowNumber() as u32, mode);
 
 	let initial_pixels = frame.pixels.take().ok_or_eyre("Missing fixture pixels")?;
-	let moving_source = mode == "producer"
+	let quick = mode == "quick"
+		|| matches!(mode, "compare" | "producer") && env::args().skip(4).any(|s| s == "--quick");
+	let moving_source = mode == "producer" && !quick
 		|| (mode == "compare" && env::args().skip(4).any(|arg| arg == "--live-source"));
 	let _source_marker = moving_source.then(|| reference::install(&source)).transpose()?;
-	let feed =
-		if mode == "live" || moving_source { Some(source_capture.stream().await?) } else { None };
-	let source_output = feed.as_ref().filter(|_| moving_source).map(LiveFeed::latest);
+	let still_source = mode == "compare" && env::args().any(|s| s == "--still-source");
+	let feed = if mode == "live" || moving_source || still_source {
+		if mode != "compare" || env::args().any(|v| v == "--rust-only") {
+			let start = objc2_core_foundation::CGPoint::new(START_X as f64 + 0.5, Y as f64 + 0.5);
+			Some(source_capture.pointer_stream(start).await?)
+		} else {
+			Some(source_capture.stream().await?)
+		}
+	} else {
+		None
+	};
+	let source_output = feed.as_ref().map(LiveFeed::latest);
 
 	source_capture.verify_trace(&initial_pixels, feed.as_ref())?;
 
-	let quick = mode == "quick";
+	eyre::ensure!(
+		!quick || !(moving_source || still_source),
+		"Quick Screenshot uses a static source"
+	);
 	let overlay = open_overlay(cx, frame, quick)?;
-	let native = present_overlay(cx, overlay)?;
+	let (native, _) = present_overlay(cx, overlay, false)?;
 
-	ex.timer(Duration::from_millis(80)).await;
-	// A move can arrive before ScreenCaptureKit delivers the first sample.
-	overlay
-		.update(cx, |v, w, cx| {
-			v.pointer_event(gpui::point(gpui::px(12.), gpui::px(50.)), Phase::Move, w, cx)
-		})
-		.map_err(Error::msg)?;
-	ex.timer(Duration::from_millis(25)).await;
-	overlay
-		.update(cx, |v, _, cx| {
-			v.set_benchmark_source(quick, feed);
-			v.benchmark_first_sample(initial_pixels.clone(), cx);
-		})
-		.map_err(Error::msg)?;
-	ex.timer(Duration::from_millis(600)).await;
+	prepare_sampler(cx, overlay, quick, feed, &initial_pixels).await?;
 
+	if mode == "composition" {
+		let _source_clock = reference::install(&source)?;
+		let input = Replay::new(cx, overlay, monitor)?;
+		return compare::composition::run(cx, overlay, &native, &source_capture, &input).await;
+	}
 	if mode == "producer" {
-		let hz: u32 = env::args().nth(3).ok_or_eyre("Missing producer Hz")?.parse()?;
-		eyre::ensure!(hz > 0, "Producer Hz must be positive");
-		let source = source_output.as_ref().expect("producer live source");
-		let before = source.received();
-		measure_producer(cx, overlay, hz).await?;
-		let frames = source.received() - before;
-		eyre::ensure!(frames > 1, "Live source stopped updating");
-		eyre::ensure!(
-			!NSRunningApplication::currentApplication().isActive() && !native.isKeyWindow(),
-			"Benchmark took focus"
-		);
-		println!("live_source_frames={frames} display_hz={}", refresh_rate(&native)?);
-		return Ok(());
+		return check_producer(cx, overlay, &native, quick, source_output.as_deref()).await;
 	}
 
-	let recorder = Recorder::start(native.windowNumber() as u32, mode == "compare")
-		.await
-		.map_err(Error::msg)?;
+	let recorder = motion_recorder(native.windowNumber() as u32, mode == "compare").await?;
 
 	if mode == "compare" {
 		let started = Instant::now();
@@ -300,7 +347,7 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 		if let Some(source) = source_output {
 			let count = source.received() - first;
 
-			eyre::ensure!(count > 1, "Live source stopped updating");
+			eyre::ensure!(!moving_source || count > 1, "Live source stopped updating");
 
 			println!("live_source_frames={count} elapsed_s={:.3}", started.elapsed().as_secs_f64());
 		}
@@ -321,9 +368,20 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 
 		measure(cx, overlay, period, &recorder, mode, loupe).await?;
 		verify_sampler(cx, overlay, quick, loupe, &initial_pixels, monitor.scale_factor())?;
+		if mode == "live" {
+			verify_stationary_sample(cx, overlay, &source, period).await?;
+		}
 
 		if let Some(dir) = env::args_os().nth(3) {
 			fs::create_dir_all(&dir)?;
+			if !quick && loupe {
+				// Show a stripe boundary so the preview reveals the grid size and center cell.
+				let point = gpui::point(gpui::px(60.5), gpui::px(compare::TRACE_Y));
+				overlay
+					.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx))
+					.map_err(Error::msg)?;
+				ex.timer(period * 3).await;
+			}
 
 			let image = recorder
 				.snapshot(MONITOR)
@@ -347,41 +405,178 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	Ok(())
 }
 
+async fn check_regions(cx: &AsyncApp, source: &NSWindow) -> Result<()> {
+	let screen = source.screen().ok_or_eyre("Missing fixture display")?.visibleFrame();
+	source.setFrameOrigin(NSPoint::new(
+		screen.origin.x + (screen.size.width - source.frame().size.width) / 2.,
+		screen.origin.y + (screen.size.height - source.frame().size.height) / 2.,
+	));
+	cx.background_executor().timer(Duration::from_millis(100)).await;
+	let capture = Source::new(source.windowNumber() as u32).await?;
+	regions::check(cx, &capture, source).await?;
+	eyre::ensure!(
+		!NSRunningApplication::currentApplication().isActive() && !source.isKeyWindow(),
+		"Region fixture took focus"
+	);
+	Ok(())
+}
+
+async fn prepare_sampler(
+	cx: &mut AsyncApp,
+	overlay: WindowHandle<Overlay>,
+	quick: bool,
+	feed: Option<LiveFeed>,
+	initial_pixels: &ScreenPixels,
+) -> Result<()> {
+	let ex = cx.background_executor().clone();
+	ex.timer(Duration::from_millis(80)).await;
+	// A move can arrive before ScreenCaptureKit delivers the first sample.
+	overlay
+		.update(cx, |v, w, cx| {
+			v.pointer_event(gpui::point(gpui::px(12.), gpui::px(50.)), Phase::Move, w, cx)
+		})
+		.map_err(Error::msg)?;
+	ex.timer(Duration::from_millis(25)).await;
+	overlay
+		.update(cx, |v, _, cx| {
+			v.set_benchmark_source(quick, feed);
+			v.benchmark_first_sample(initial_pixels.clone(), cx);
+		})
+		.map_err(Error::msg)?;
+	ex.timer(Duration::from_millis(600)).await;
+	Ok(())
+}
+
+async fn check_producer(
+	cx: &mut AsyncApp,
+	overlay: WindowHandle<Overlay>,
+	native: &NSWindow,
+	quick: bool,
+	source_output: Option<&Latest>,
+) -> Result<()> {
+	let hz: u32 = env::args().nth(3).ok_or_eyre("Missing producer Hz")?.parse()?;
+	eyre::ensure!(hz > 0, "Producer Hz must be positive");
+	let collapsed = env::args().skip(4).any(|s| s == "--collapsed");
+	eyre::ensure!(!quick || !collapsed, "Quick Screenshot has no HUD");
+	let before = source_output.map_or(0, |s| s.received());
+	let _watch =
+		overlay.update(cx, |v, w, cx| v.benchmark_live_watcher(w, cx)).map_err(Error::msg)?;
+	measure_producer(cx, overlay, hz, quick, !quick && !collapsed).await?;
+	let frames = source_output.map_or(0, |s| s.received() - before);
+	eyre::ensure!(quick || frames > 1, "Live source stopped updating");
+	eyre::ensure!(
+		!NSRunningApplication::currentApplication().isActive() && !native.isKeyWindow(),
+		"Benchmark took focus"
+	);
+	println!("live_source_frames={frames} display_hz={}", refresh_rate(native)?);
+	Ok(())
+}
+
+// Change the fixture under a stationary pointer, then restore the original stripe.
+async fn verify_stationary_sample(
+	cx: &AsyncApp,
+	overlay: WindowHandle<Overlay>,
+	source: &NSWindow,
+	period: Duration,
+) -> Result<()> {
+	let color = || overlay.read_with(cx, |v, _| v.benchmark_hud().1).map_err(Error::msg);
+	let original = color()?.ok_or_eyre("Missing initial color")?;
+	let root = source.contentView().and_then(|v| v.layer()).ok_or_eyre("Missing source layer")?;
+	let stripe = objc2_quartz_core::CALayer::layer();
+	let x = (START_X + 2 * (TICKS - 1)) as f64;
+	stripe.setFrame(crate::macos::selection::rect(x - 5., 0., 11., root.bounds().size.height));
+	stripe.setBackgroundColor(Some(&objc2_app_kit::NSColor::blackColor().CGColor()));
+	stripe.setZPosition(1000.);
+	let wait_for = async |expected: Rgb| -> Result<()> {
+		let start = Instant::now();
+		while color()? != Some(expected) {
+			eyre::ensure!(
+				start.elapsed() < Duration::from_secs(1),
+				"Stationary sample did not update to {expected:?}"
+			);
+			cx.background_executor().timer(period).await;
+		}
+		Ok(())
+	};
+	root.addSublayer(&stripe);
+	wait_for(Rgb::new(0, 0, 0)).await?;
+	stripe.removeFromSuperlayer();
+	wait_for(original).await
+}
+
 // Drive the production update and CA flush on a fixed schedule, independently of
 // the panel's display link. These timings describe submission, not presentation.
 async fn measure_producer(
 	cx: &mut AsyncApp,
 	overlay: WindowHandle<Overlay>,
 	hz: u32,
+	quick: bool,
+	expanded: bool,
 ) -> Result<()> {
-	overlay.update(cx, |v, w, cx| v.dispatch(HostEvent::ToggleLoupe, w, cx)).map_err(Error::msg)?;
+	if expanded {
+		overlay
+			.update(cx, |v, w, cx| v.dispatch(HostEvent::ToggleLoupe, w, cx))
+			.map_err(Error::msg)?;
+	}
 	let clock = cx.background_executor().clone();
 	let period = Duration::from_secs_f64(1. / f64::from(hz));
 	let start = Instant::now() + Duration::from_millis(50);
 	let mut work = Vec::new();
+	let mut preparation = Vec::new();
+	let mut flush = Vec::new();
+	let mut wake = Vec::new();
+	let mut late = Vec::new();
 	let mut missed = 0;
 	let mut over_budget = 0;
+	let cpu = host_cpu::ticks();
 	for step in 0..(4 * compare::POSITIONS) {
 		let due = start + period * step as u32;
 		clock.timer(due.saturating_duration_since(Instant::now())).await;
 		let x = compare::FIRST + (step % compare::POSITIONS) as i32;
 		let point = gpui::point(gpui::px(x as f32 + 0.5), gpui::px(compare::TRACE_Y));
 		let began = Instant::now();
-		overlay.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx)).map_err(Error::msg)?;
+		let ready =
+			overlay.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx)).map_err(Error::msg)?;
 		let end = Instant::now();
+		let prepare_ms = (ready - began).as_secs_f64() * 1000.;
+		let wake_ms = began.saturating_duration_since(due).as_secs_f64() * 1000.;
+		let flush_ms = (end - ready).as_secs_f64() * 1000.;
+		preparation.push(prepare_ms);
+		wake.push(wake_ms);
+		flush.push(flush_ms);
 		let cost = end - began;
 		work.push(cost.as_secs_f64() * 1_000.);
 		over_budget += usize::from(cost > period);
-		missed += usize::from(end > due + period);
+		if end > due + period {
+			missed += 1;
+			late.push((step, wake_ms, prepare_ms, flush_ms));
+		}
+	}
+	let idle = host_cpu::idle_percent_since(cpu);
+	for (step, wake, prepare, flush) in late {
+		println!("late_step={step} wake_ms={wake:.3} prepare_ms={prepare:.3} flush_ms={flush:.3}");
 	}
 	let (hud, color, loupe) =
 		overlay.read_with(cx, |v, _| v.benchmark_hud()).map_err(Error::msg)?;
-	eyre::ensure!(hud && color.is_some() && loupe, "Missing expanded sampler");
+	eyre::ensure!(
+		hud != quick && color.is_some() != quick && loupe == expanded,
+		"Unexpected sampler state"
+	);
+	let mode = if quick {
+		"quick"
+	} else if expanded {
+		"expanded"
+	} else {
+		"collapsed"
+	};
 	println!(
-		"producer_hz={hz} frames={} submit_p95_ms={:.3} max_ms={:.3} work_over_budget={over_budget} missed_deadlines={missed}",
+		"mode={mode} producer_hz={hz} frames={} prepare_p95_ms={:.3} flush_return_p95_ms={:.3} wake_p95_ms={:.3} submit_p95_ms={:.3} max_ms={:.3} work_over_budget={over_budget} missed_deadlines={missed} host_idle_pct={idle}",
 		work.len(),
+		p95(&mut preparation),
+		p95(&mut flush),
+		p95(&mut wake),
 		p95(&mut work),
-		work.last().unwrap()
+		work.last().expect("producer replay contains pointer positions")
 	);
 	Ok(())
 }

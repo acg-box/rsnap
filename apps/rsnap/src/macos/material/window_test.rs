@@ -60,7 +60,6 @@ const WIDTH: u32 = 480;
 const HEIGHT: u32 = 292;
 const ROW: Frame = (16., 32., 192., 30.);
 const MOVED: Frame = (32., 52., 192., 30.);
-const LOUPE: Frame = (32., 90., 170., 170.);
 const EXPANDED: Frame = (16., 4., 192., 58.);
 const MONITOR: MonitorRect = MonitorRect {
 	id: 0,
@@ -235,13 +234,9 @@ impl Fixture {
 			_ => Backdrop::Live,
 		};
 		let loupe = if scene.loupe() {
-			let sample = self.quick.as_ref().filter(|_| scene == Scene::Loupe).and_then(|quick| {
-				let (x, y) = loupe_point(tick);
+			let sample = self.quick.as_ref().and_then(|quick| reference_grid(quick, tick));
 
-				quick.pixels.as_ref()?.pointer_sample(quick.monitor, x, y, Some(15)).1
-			});
-
-			Some(chrome::Loupe::new(MOVED, (10., 10.), (WIDTH as f32, HEIGHT as f32), 15, sample))
+			Some(chrome::Loupe::new(MOVED, (10., 10.), (WIDTH as f32, HEIGHT as f32), sample))
 		} else {
 			None
 		};
@@ -277,10 +272,9 @@ impl Fixture {
 				Content::Hud { position: (32, 40), rgb: Some(Rgb::new(114, 156, 202)), hint: false }
 			};
 
-			mat.foreground
-				.update(mat.foreground_frame(frame), Some(Chrome { content, dark: false }));
+			mat.foreground.update(mat.foreground_frame(frame), Chrome { content, dark: false });
 		} else {
-			mat.foreground.update(mat.foreground_frame(ROW), None);
+			mat.foreground.hide();
 		}
 
 		for (bit, mark) in self.marks.iter().enumerate() {
@@ -425,7 +419,16 @@ fn reference_grid(snapshot: &DesktopFrame, tick: usize) -> Option<RgbaImage> {
 
 	let (x, y) = loupe_point(tick);
 
-	snapshot.pixels.as_ref()?.pointer_sample(snapshot.monitor, x, y, Some(15)).1
+	snapshot.pixels.as_ref()?.pointer_sample(snapshot.monitor, x, y, Some(chrome::Loupe::CELLS)).1
+}
+
+fn set_test_level(native: &NSWindow) {
+	if std::env::args().any(|arg| arg == "--behind-desktop") {
+		use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
+		native.setLevel((CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey) - 1) as _);
+	} else {
+		native.setLevel(NSNormalWindowLevel);
+	}
 }
 
 fn open_fixture(cx: &mut AsyncApp) -> Result<(WindowHandle<Fixture>, Retained<NSWindow>)> {
@@ -472,7 +475,7 @@ fn open_fixture(cx: &mut AsyncApp) -> Result<(WindowHandle<Fixture>, Retained<NS
 		.ok_or_eyre("Missing window")?;
 
 	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
-	native.setLevel(NSNormalWindowLevel);
+	set_test_level(&native);
 	native.setHasShadow(false);
 	native.setHidesOnDeactivate(false);
 	native.setIgnoresMouseEvents(true);

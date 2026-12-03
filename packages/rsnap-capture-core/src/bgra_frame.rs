@@ -136,14 +136,12 @@ fn display_point_to_pixel(
 		return None;
 	}
 
-	let x_ratio = (point_x - display_frame.x) / display_frame.width;
-	let y_ratio = (display_max_y - point_y) / display_frame.height;
-	let x = ((x_ratio * f64::from(frame.width)).floor() as i64).clamp(0, i64::from(frame.width) - 1)
-		as usize;
-	let y = ((y_ratio * f64::from(frame.height)).floor() as i64)
-		.clamp(0, i64::from(frame.height) - 1) as usize;
+	let scale_x = f64::from(frame.width) / display_frame.width;
+	let scale_y = f64::from(frame.height) / display_frame.height;
+	let x = ((point_x - display_frame.x) * scale_x).floor() as usize;
+	let y = ((display_max_y - point_y) * scale_y).floor() as usize;
 
-	Some((x, y))
+	Some((x.min(frame.width as usize - 1), y.min(frame.height as usize - 1)))
 }
 
 fn frame_is_valid(frame: BgraFrameView<'_>) -> bool {
@@ -220,6 +218,27 @@ mod tests {
 		);
 
 		assert_eq!(rgb, Some(Rgb::new(11, 21, 31)));
+	}
+
+	#[test]
+	fn samples_exact_pixel_boundaries_on_a_retina_display() {
+		let bytes = vec![0; 960 * 880 * 4];
+		let frame =
+			BgraFrameView { width: 960, height: 880, bytes_per_row: 960 * 4, bytes: &bytes };
+		let display = DisplayPointRect::new(-480., 0., 480., 440.);
+
+		for x in 0..960 {
+			let point_x = display.x + f64::from(x) * 0.5;
+			let (column, _, _) = frame.sample_at(display, point_x, 220.).expect("in bounds");
+
+			assert_eq!(column, x as usize);
+		}
+		for y in 1..880 {
+			let point_y = display.height - f64::from(y) * 0.5;
+			let (_, row, _) = frame.sample_at(display, -240., point_y).expect("in bounds");
+
+			assert_eq!(row, y as usize);
+		}
 	}
 
 	#[test]
