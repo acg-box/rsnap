@@ -30,8 +30,8 @@ tracing-subscriber = { workspace = true }
 async-channel                = "2"
 block2                       = "0.6"
 global-hotkey                = "0.10"
-gpui                         = { git = "https://github.com/zed-industries/zed", rev = "0df3247a974614936f54feb8eab682ba61ced894", default-features = false }
-gpui_platform                = { git = "https://github.com/zed-industries/zed", rev = "0df3247a974614936f54feb8eab682ba61ced894", default-features = false, features = ["font-kit"] }
+gpui                         = { git = "https://github.com/zed-industries/zed", rev = "f685a8b36469fd45ae958387024e42961b1c3573", default-features = false }
+gpui_platform                = { git = "https://github.com/zed-industries/zed", rev = "f685a8b36469fd45ae958387024e42961b1c3573", default-features = false, features = ["font-kit"] }
 image.workspace              = true
 libc                         = "0.2"
 objc2                        = "0.6"
