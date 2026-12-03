@@ -304,14 +304,16 @@ pub(in crate::macos) struct Loupe {
 	pub(in crate::macos) patch: Option<RgbaImage>,
 }
 impl Loupe {
+	pub(in crate::macos) const CELLS: u32 = 9;
+	pub(in crate::macos) const SIDE: f32 = Self::CELLS as f32 * 10. + 20.;
+
 	pub fn new(
 		(x, y, width, height): Frame,
 		pointer: (f32, f32),
 		bounds: (f32, f32),
-		cells: u32,
 		patch: Option<RgbaImage>,
 	) -> Self {
-		let side = cells as f32 * 10. + 20.;
+		let side = Self::SIDE;
 		let lx = if x < pointer.0 { x + width - side } else { x };
 		let ly =
 			if y + height + 8. + side <= bounds.1 - 6. { y + height + 8. } else { y - side - 8. };
@@ -456,14 +458,9 @@ pub(super) fn glyph(tool: ToolbarItemKind) -> &'static str {
 	}
 }
 
-pub(super) fn preferences() -> (bool, u32, bool) {
+pub(super) fn preferences() -> (bool, bool) {
 	(
 		material::flag("showAltHintKeycap", true),
-		match platform::preference("loupeSampleSize").as_deref() {
-			Some("medium") => 21,
-			Some("large") => 31,
-			_ => 15,
-		},
 		platform::preference("frozenResizeHandleOrientation").as_deref() == Some("inward"),
 	)
 }

@@ -241,16 +241,17 @@ async fn acquire_overlay(
 		"Could not open the screenshot window. Try again.".to_owned()
 	};
 	let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
-	let frame = capture::selection_frame(
+	let capture_error = |e: String| {
+		tracing::warn!(%e, "Screen capture failed");
+
+		"Could not read the screen. Try taking another screenshot.".to_owned()
+	};
+	let (frame, targets) = capture::begin_selection(
 		quick,
 		MainThreadMarker::new().expect("capture starts on the main thread"),
 	)
 	.await
-	.map_err(|e| {
-		tracing::warn!(%e, "Screen capture failed");
-
-		"Could not read the screen. Try taking another screenshot.".to_owned()
-	})?;
+	.map_err(capture_error)?;
 	let escape = quick.then(|| QuickEscape::register(shortcuts)).transpose().map_err(|e| {
 		tracing::warn!(%e, "Quick selection Escape shortcut unavailable");
 
@@ -296,13 +297,28 @@ async fn acquire_overlay(
 		})
 		.map_err(window_error)??;
 	let (native, surface) = handle
-		.update(cx, |_, w, _| {
+		.update(cx, |overlay, w, cx| {
+			if !quick {
+				overlay.start_live_samples(None, w, cx);
+			}
 			let view = platform::native_view(w)?;
 
 			Some((view.window()?, Message::retain(view)))
 		})
 		.map_err(window_error)?
 		.ok_or("The capture window was closed.")?;
+
+	if let Some(targets) = targets {
+		let targets = targets
+			.await
+			.inspect_err(|_| {
+				let _ = handle.update(cx, |_, window, _| window.remove_window());
+			})
+			.map_err(capture_error)?;
+		handle
+			.update(cx, |overlay, _, _| overlay.set_window_targets(targets))
+			.map_err(window_error)?;
+	}
 
 	// AppKit reports a resize and move synchronously. GPUI must be able to receive both.
 	platform::configure_overlay(&native, &surface, quick);

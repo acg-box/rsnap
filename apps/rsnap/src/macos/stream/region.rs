@@ -1,0 +1,351 @@
+//! Track a native-resolution patch around the pointer. A configuration acknowledgment
+//! can precede its pixels, so each buffer carries its own ScreenCaptureKit rectangle.
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use async_channel::Sender;
+use block2::RcBlock;
+use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize};
+use objc2_core_graphics::{CGRectMakeWithDictionaryRepresentation, CGRectUnion};
+use objc2_core_media::CMSampleBuffer;
+use objc2_core_video::{CVPixelBuffer, CVPixelBufferGetHeight, CVPixelBufferGetWidth};
+use objc2_foundation::NSError;
+use objc2_screen_capture_kit::{
+	SCFrameStatus, SCStream, SCStreamConfiguration, SCStreamFrameInfoScreenRect,
+	SCStreamFrameInfoStatus,
+};
+
+use crate::macos::{capture, export::ScreenshotFormat};
+use rsnap_capture_core::MonitorRect;
+
+const TILE_POINTS: f64 = 256.;
+const CROP_INSET: f64 = TILE_POINTS / 4.;
+const MAX_CROP_AREA: f64 = 3. * TILE_POINTS * TILE_POINTS;
+// A new native crop normally delivers its first complete frame in 30–40 ms.
+const CROP_LEAD: Duration = Duration::from_millis(40);
+
+pub(super) struct FrameRegion {
+	initial: CGRect,
+	scale: f64,
+	offset: OnceLock<CGPoint>,
+}
+impl FrameRegion {
+	pub(super) fn new(initial: CGRect, scale: f32) -> Self {
+		Self { initial, scale: scale.into(), offset: OnceLock::new() }
+	}
+	pub(super) fn read(&self, sample: &CMSampleBuffer, pixels: &CVPixelBuffer) -> Option<CGRect> {
+		unsafe {
+			let attachments = sample.sample_attachments_array(false)?;
+			if attachments.count() == 0 {
+				return None;
+			}
+			let dict =
+				attachments.value_at_index(0).cast::<CFDictionary<CFString, CFType>>().as_ref()?;
+			let status = dict.get(SCStreamFrameInfoStatus.as_ref())?.downcast::<CFNumber>().ok()?;
+			if status.as_i64()? != SCFrameStatus::Complete.0 as i64 {
+				return None;
+			}
+			let value =
+				dict.get(SCStreamFrameInfoScreenRect.as_ref())?.downcast::<CFDictionary>().ok()?;
+			let mut rect = CGRect::ZERO;
+			if !CGRectMakeWithDictionaryRepresentation(Some(&value), &mut rect)
+				|| (rect.size.width * self.scale).round() as usize != CVPixelBufferGetWidth(pixels)
+				|| (rect.size.height * self.scale).round() as usize
+					!= CVPixelBufferGetHeight(pixels)
+			{
+				return None;
+			}
+			// The first frame arrives before tracking starts. Translate the metadata
+			// from screen coordinates to the same display-local space as sourceRect.
+			let offset = self.offset.get_or_init(|| {
+				CGPoint::new(
+					rect.origin.x - self.initial.origin.x,
+					rect.origin.y - self.initial.origin.y,
+				)
+			});
+			rect.origin.x -= offset.x;
+			rect.origin.y -= offset.y;
+			Some(rect)
+		}
+	}
+}
+
+enum PendingCrop {
+	Unchanged,
+	PointerMoved,
+}
+
+struct Request {
+	applied: CGRect,
+	preceding: CGRect,
+	pending: Option<PendingCrop>,
+	last_move: (CGPoint, Instant),
+	anchor: (CGPoint, Instant),
+}
+impl Request {
+	fn ahead(&mut self, point: CGPoint) -> CGPoint {
+		let (previous, at) = self.last_move;
+		if previous == point {
+			return point;
+		}
+		let now = Instant::now();
+		self.last_move = (point, now);
+		if let Some(pending) = &mut self.pending {
+			*pending = PendingCrop::PointerMoved;
+		}
+		let elapsed = now.duration_since(at);
+		let step = (point.x - previous.x).hypot(point.y - previous.y);
+		if elapsed >= CROP_LEAD || step > CROP_INSET {
+			self.anchor = (point, now);
+			return point;
+		}
+		// Estimate motion over elapsed time. The event loop can receive successive
+		// positions in a burst after an expensive native configuration call.
+		let window = CROP_LEAD / 4;
+		let (origin, from) = self.anchor;
+		let observed = now.duration_since(from).max(window);
+		let vx = (point.x - origin.x) / observed.as_secs_f64();
+		let vy = (point.y - origin.y) / observed.as_secs_f64();
+		if now.duration_since(from) > window {
+			self.anchor = (
+				CGPoint::new(
+					point.x - vx * window.as_secs_f64(),
+					point.y - vy * window.as_secs_f64(),
+				),
+				now - window,
+			);
+		}
+		let travel = vx.hypot(vy) * CROP_LEAD.as_secs_f64();
+		if travel <= CROP_INSET {
+			return point;
+		}
+		let lead = CROP_LEAD.as_secs_f64() * (TILE_POINTS / travel).min(1.);
+		CGPoint::new(point.x + vx * lead, point.y + vy * lead)
+	}
+}
+
+pub(super) struct PointerRegion {
+	pub(super) monitor: MonitorRect,
+	request: Arc<Mutex<Request>>,
+}
+impl PointerRegion {
+	pub(super) fn new(monitor: MonitorRect, point: CGPoint) -> (Self, CGRect) {
+		let rect = centered(monitor, point);
+		let now = Instant::now();
+		(
+			Self {
+				monitor,
+				request: Arc::new(Mutex::new(Request {
+					applied: rect,
+					preceding: rect,
+					pending: None,
+					last_move: (point, now),
+					anchor: (point, now),
+				})),
+			},
+			rect,
+		)
+	}
+	pub(super) fn configure(&self, config: &SCStreamConfiguration, rect: CGRect) {
+		let scale = f64::from(self.monitor.scale_factor());
+		unsafe {
+			config.setSourceRect(rect);
+			config.setWidth((rect.size.width * scale).round() as usize);
+			config.setHeight((rect.size.height * scale).round() as usize);
+			config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero);
+			config.setQueueDepth(3);
+			config.setShowsCursor(false);
+		}
+	}
+	fn next_crop(&self, point: CGPoint) -> Option<CGRect> {
+		let mut request = self.request.lock().expect("pointer region");
+		let previous = request.last_move.0;
+		let ahead = request.ahead(point);
+		if request.pending.is_some() {
+			return None;
+		}
+		let rect = request.applied;
+		let outside = |p, origin, size: f64, extent| {
+			let margin = (size * 0.25_f64).min(CROP_INSET);
+			(origin > 0. && p < origin + margin)
+				|| (origin + size < extent && p >= origin + size - margin)
+		};
+		let needs_crop = |p: CGPoint| {
+			outside(p.x, rect.origin.x, rect.size.width, f64::from(self.monitor.width))
+				|| outside(p.y, rect.origin.y, rect.size.height, f64::from(self.monitor.height))
+		};
+		if !needs_crop(point) && !needs_crop(ahead) {
+			return None;
+		}
+		let target = CGRectUnion(centered(self.monitor, point), centered(self.monitor, ahead));
+		let span = CGRectUnion(rect, target);
+		let next = if span.size.width * span.size.height <= MAX_CROP_AREA {
+			span
+		} else if objc2_core_graphics::CGRectContainsPoint(request.preceding, point)
+			&& objc2_core_graphics::CGRectContainsPoint(rect, previous)
+			&& !objc2_core_graphics::CGRectIntersectsRect(rect, target)
+		{
+			// A return to the preceding crop can keep both visited endpoints live.
+			jump_span(self.monitor, previous, point).unwrap_or(target)
+		} else {
+			target
+		};
+		if next == rect {
+			return None;
+		}
+		request.pending = Some(PendingCrop::Unchanged);
+		Some(next)
+	}
+	pub(super) fn track(&self, point: CGPoint, stream: &SCStream, wake: &Sender<()>) {
+		let Some(next) = self.next_crop(point) else { return };
+		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
+		self.configure(&config, next);
+		let state = self.request.clone();
+		let wake = wake.clone();
+		let completion = RcBlock::new(move |error: *mut NSError| {
+			if let Some(error) = unsafe { error.as_ref() } {
+				tracing::warn!(message = %error.localizedDescription(), "Cannot move live sampling region");
+			}
+			finish_crop(&state, error.is_null().then_some(next), &wake);
+		});
+		unsafe { stream.updateConfiguration_completionHandler(&config, Some(&completion)) };
+	}
+}
+
+fn finish_crop(state: &Mutex<Request>, applied: Option<CGRect>, wake: &Sender<()>) {
+	let mut request = state.lock().expect("pointer region");
+	let moved = matches!(request.pending.take(), Some(PendingCrop::PointerMoved));
+	if let Some(rect) = applied {
+		request.preceding = request.applied;
+		request.applied = rect;
+	}
+	drop(request);
+	// A failed request can still have deferred a pointer move on a static display.
+	if applied.is_some() || moved {
+		let _ = wake.try_send(());
+	}
+}
+
+// Leave room for motion at both endpoints within the planner's tracking inset.
+fn jump_span(monitor: MonitorRect, a: CGPoint, b: CGPoint) -> Option<CGRect> {
+	let axis = |a: f64, b: f64, bound: u32| {
+		let distance = (a - b).abs();
+		let jitter = CROP_INSET / 4.;
+		let pad = (distance / 2. + 2. * jitter).min(CROP_INSET + jitter);
+		let low = (a.min(b) - pad).floor().max(0.);
+		let high = ((a.max(b) + pad).ceil() + 1.).min(f64::from(bound));
+		(low, high - low)
+	};
+	let (x, width) = axis(a.x, b.x, monitor.width);
+	let (y, height) = axis(a.y, b.y, monitor.height);
+	(width * height <= MAX_CROP_AREA)
+		.then(|| CGRect::new(CGPoint::new(x, y), CGSize::new(width, height)))
+}
+
+fn centered(monitor: MonitorRect, point: CGPoint) -> CGRect {
+	let size = CGSize::new(
+		f64::from(monitor.width).min(TILE_POINTS),
+		f64::from(monitor.height).min(TILE_POINTS),
+	);
+	let origin = |p: f64, size: f64, extent: u32| {
+		(p - size / 2.).round().clamp(0., f64::from(extent) - size)
+	};
+	CGRect::new(
+		CGPoint::new(
+			origin(point.x, size.width, monitor.width),
+			origin(point.y, size.height, monitor.height),
+		),
+		size,
+	)
+}
+
+/// The core repeats pixels at real display edges. Never extend an interior tile edge.
+pub(super) fn covers(rect: CGRect, monitor: MonitorRect, point: CGPoint, side: u32) -> bool {
+	let scale = f64::from(monitor.scale_factor());
+	let half = f64::from(side / 2);
+	let covers_axis = |p: f64, origin: f64, length: f64, extent: u32| {
+		let last = (f64::from(extent) * scale).round() - 1.;
+		let pixel = (p * scale).floor().min(last);
+		(pixel - half).max(0.) >= (origin * scale).round()
+			&& (pixel + half).min(last) < ((origin + length) * scale).round()
+	};
+	covers_axis(point.x, rect.origin.x, rect.size.width, monitor.width)
+		&& covers_axis(point.y, rect.origin.y, rect.size.height, monitor.height)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use rsnap_capture_core::GlobalPoint;
+
+	#[test]
+	fn a_far_return_keeps_both_endpoints_live_within_the_crop_budget() {
+		let monitor = MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(0, 0),
+			width: 2560,
+			height: 1080,
+			scale_factor_x1000: 2000,
+		};
+		let a = CGPoint::new(80.5, 230.5);
+		let b = CGPoint::new(1480.5, 230.5);
+		let (region, _) = PointerRegion::new(monitor, a);
+		let (wake, _receiver) = async_channel::bounded(1);
+
+		let first = region.next_crop(b).unwrap();
+		assert_eq!(first, centered(monitor, b));
+		finish_crop(&region.request, Some(first), &wake);
+
+		let returning = region.next_crop(a).unwrap();
+		assert!(returning.size.width * returning.size.height <= MAX_CROP_AREA);
+		for p in [a, b] {
+			assert!(covers(returning, monitor, p, 9));
+		}
+		finish_crop(&region.request, Some(returning), &wake);
+		assert!(region.next_crop(CGPoint::new(b.x + 8., b.y - 8.)).is_none());
+
+		let far = CGPoint::new(2440.5, 1000.5);
+		assert_eq!(region.next_crop(far), Some(centered(monitor, far)));
+	}
+
+	#[test]
+	fn failed_crop_reconsiders_deferred_moves_without_retrying_a_parked_pointer() {
+		let monitor = MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(0, 0),
+			width: 2560,
+			height: 1080,
+			scale_factor_x1000: 2000,
+		};
+		let start = CGPoint::new(12.5, 12.5);
+		let via = CGPoint::new(2547.5, 1067.5);
+		let end = CGPoint::new(2547.5, 12.5);
+		// Include a redirect back to the originally requested location.
+		for moves in [vec![end], vec![end, via], vec![via]] {
+			let (region, initial) = PointerRegion::new(monitor, start);
+			let (wake, receiver) = async_channel::bounded(1);
+			assert!(region.next_crop(via).is_some());
+			for &point in &moves {
+				assert!(region.next_crop(point).is_none());
+			}
+			finish_crop(&region.request, None, &wake);
+			assert_eq!(region.request.lock().unwrap().applied, initial);
+			if moves == [via] {
+				assert!(receiver.try_recv().is_err());
+				continue;
+			}
+			receiver.try_recv().expect("The deferred move must wake its reader on a static screen");
+			let latest = *moves.last().unwrap();
+			let retry = region.next_crop(latest).expect("The reader must request the latest point");
+			assert!(covers(retry, monitor, latest, 9));
+			assert!(region.next_crop(latest).is_none());
+			finish_crop(&region.request, None, &wake);
+			assert!(receiver.try_recv().is_err());
+
+			let retry = region.next_crop(latest).unwrap();
+			finish_crop(&region.request, Some(retry), &wake);
+			receiver.try_recv().expect("Successful configuration must continue to wake the reader");
+			assert_eq!(region.request.lock().unwrap().applied, retry);
+		}
+	}
+}

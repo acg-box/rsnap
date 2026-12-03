@@ -22,7 +22,7 @@ pub(super) struct Source {
 	filter: Retained<SCContentFilter>,
 	config: Retained<SCStreamConfiguration>,
 	monitor: MonitorRect,
-	window_rect: NSRect,
+	pub(super) window_rect: NSRect,
 }
 impl Source {
 	pub async fn new(id: u32) -> Result<Self> {
@@ -76,10 +76,13 @@ impl Source {
 			Ok(Self { filter, config, monitor, window_rect })
 		}
 	}
-	pub async fn observe_window(self) -> Result<Recorder, String> {
+	pub async fn observe_window(mut self, crop: Option<(u32, u32)>) -> Result<Recorder, String> {
+		if let Some((width, height)) = crop {
+			self.window_rect.size.width = width.into();
+			self.window_rect.size.height = height.into();
+		}
 		unsafe {
 			let scale = f64::from(self.filter.pointPixelScale());
-
 			self.config.setSourceRect(self.window_rect);
 			self.config.setWidth((self.window_rect.size.width * scale).round() as usize);
 			self.config.setHeight((self.window_rect.size.height * scale).round() as usize);
@@ -96,16 +99,20 @@ impl Source {
 	pub async fn stream(&self) -> Result<LiveFeed> {
 		unsafe { self.config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero) };
 
-		let feed = LiveFeed::start(&self.filter, &self.config).map_err(Error::msg)?;
+		let mut feed = LiveFeed::start(&self.filter, &self.config).map_err(Error::msg)?;
 
 		feed.first_frame().await.map_err(Error::msg)?;
 
 		Ok(feed)
 	}
+	pub async fn pointer_stream(&self, point: CGPoint) -> Result<LiveFeed> {
+		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
+		let mut feed = LiveFeed::start_pointer(&self.filter, &config, self.monitor, point)
+			.map_err(Error::msg)?;
+		feed.first_frame().await.map_err(Error::msg)?;
+		Ok(feed)
+	}
 	pub fn verify_trace(&self, seed: &ScreenPixels, feed: Option<&LiveFeed>) -> Result<()> {
-		let live = feed
-			.map(|feed| feed.snapshot().ok_or_eyre("Missing live fixture frame"))
-			.transpose()?;
 		let mut colors = HashSet::new();
 
 		for x in FIRST..FIRST + POSITIONS as i32 {
@@ -116,9 +123,9 @@ impl Source {
 
 			colors.insert((rgb.r, rgb.g, rgb.b));
 
-			if let Some(live) = &live {
+			if let Some(live) = feed {
 				eyre::ensure!(
-					sample(live) == Some(rgb),
+					live.pointer_sample(self.monitor, x as f32 + 0.5, TRACE_Y, None).0 == Some(rgb),
 					"Live and frozen sources differ at trace x={x}"
 				);
 			}

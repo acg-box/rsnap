@@ -5,6 +5,7 @@ pub(super) mod verify;
 pub(super) mod window_test;
 
 mod live;
+mod viewport;
 use std::cell::RefCell;
 use std::ptr;
 
@@ -41,6 +42,7 @@ pub(super) enum Backdrop<'a> {
 }
 
 pub(super) struct Material {
+	viewport: Option<viewport::Viewport>,
 	backing: Retained<NSImageView>,
 	pub(super) live_chrome: live::LiveChrome,
 	pub selection: Retained<SelectionView>,
@@ -121,6 +123,7 @@ impl Material {
 		metal.addSubview(&foreground);
 
 		Some(Self {
+			viewport: None,
 			live_chrome,
 			backing,
 			selection,
@@ -136,6 +139,34 @@ impl Material {
 			clear,
 			liquid: enabled && class.is_some(),
 		})
+	}
+	pub fn begin_live(&mut self, window: &Window) {
+		let Some(glass) = &self.glass else { return };
+		let Some(view) = platform::native_view(window)
+			.and_then(|metal| viewport::Viewport::new(metal, self.backing.bounds()))
+		else {
+			return;
+		};
+		view.view.addSubview(&glass.host);
+		view.view.addSubview(&self.live_chrome.view);
+		view.view.addSubview(&self.foreground);
+		self.viewport = Some(view);
+	}
+	pub fn follow(&self, pointer: (f32, f32), primary: Option<Frame>, loupe: Option<Frame>) {
+		if let Some(v) = &self.viewport {
+			v.follow(
+				self.backing.bounds(),
+				self.local((pointer.0, pointer.1, 1., 1.)),
+				[primary, loupe].map(|f| f.map(|f| self.local(f))),
+			);
+		}
+	}
+	pub fn end_live(&mut self) {
+		if let Some(v) = self.viewport.take() {
+			v.metal.addSubview(&self.foreground);
+			// Neither of the other live views is used after the editor freezes.
+			v.view.removeFromSuperview();
+		}
 	}
 	pub fn freeze(&self, image: &CGImage) {
 		if CGImage::bits_per_component(Some(image)) > 8 {
@@ -342,7 +373,9 @@ impl LiquidGlass {
 	}
 	fn place_live(&self, hud: Option<NSRect>, loupe: Option<NSRect>) {
 		let Some(bounds) = hud.or(loupe) else {
-			self.live.setHidden(true);
+			if !self.live.isHidden() {
+				self.live.setHidden(true);
+			}
 
 			return;
 		};

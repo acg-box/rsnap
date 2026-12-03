@@ -8,15 +8,8 @@ use objc2::{
 	rc::Retained,
 	runtime::{NSObject, NSObjectProtocol, ProtocolObject},
 };
-use objc2_core_media::CMClock;
 use objc2_core_media::CMSampleBuffer;
-use objc2_foundation::NSDictionary;
 use objc2_foundation::NSError;
-use objc2_foundation::NSNumber;
-use objc2_foundation::NSString;
-use objc2_screen_capture_kit::SCFrameStatus;
-use objc2_screen_capture_kit::SCStreamFrameInfoDisplayTime;
-use objc2_screen_capture_kit::SCStreamFrameInfoStatus;
 use objc2_screen_capture_kit::{
 	SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamOutput,
 	SCStreamOutputType,
@@ -26,7 +19,7 @@ use crate::macos::capture;
 use crate::macos::capture::DesktopFrame;
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::material::window_test::{HEIGHT, WIDTH};
-use crate::macos::stream::ScreenPixels;
+use crate::macos::stream::{ScreenPixels, display_time};
 use rsnap_capture_core::MonitorRect;
 
 objc2::define_class!(
@@ -165,28 +158,5 @@ impl Drop for Recorder {
 		unsafe {
 			self.stream.stopCaptureWithCompletionHandler(None);
 		}
-	}
-}
-
-// ScreenCaptureKit reports WindowServer display time in Mach absolute units.
-fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
-	unsafe {
-		let attachments = sample.sample_attachments_array(false)?;
-
-		if attachments.count() == 0 {
-			return None;
-		}
-
-		let dict =
-			attachments.value_at_index(0).cast::<NSDictionary<NSString, NSNumber>>().as_ref()?;
-		let status = dict.objectForKey(SCStreamFrameInfoStatus)?;
-
-		if status.integerValue() != SCFrameStatus::Complete.0 {
-			return None;
-		}
-
-		let time = dict.objectForKey(SCStreamFrameInfoDisplayTime)?;
-
-		Some(CMClock::make_host_time_from_system_units(time.unsignedLongLongValue()).seconds())
 	}
 }

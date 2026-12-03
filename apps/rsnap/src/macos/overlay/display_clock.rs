@@ -66,8 +66,17 @@ thread_local! { static TRACE: RefCell<Option<Vec<TickTimes>>> = const { RefCell:
 
 #[cfg(feature = "hud-bench")]
 thread_local! {
-	static LAST_DELIVERY: Cell<Option<(f32, f64)>> = const { Cell::new(None) };
-	static LAST_INPUT: Cell<(f64, f64)> = const { Cell::new((0., 0.)) };
+	static LAST_DELIVERY: Cell<Option<(f32, Delivery)>> = const { Cell::new(None) };
+	static LAST_INPUT: Cell<(Option<Delivery>, f64)> = const { Cell::new((None, 0.)) };
+}
+
+#[cfg(feature = "hud-bench")]
+#[derive(Clone, Copy)]
+struct Delivery {
+	received: f64,
+	source: &'static str,
+	// Device reads at run-loop boundaries have no corresponding NSEvent.
+	event_at: Option<f64>,
 }
 
 #[cfg(feature = "hud-bench")]
@@ -79,6 +88,8 @@ pub(in crate::macos) struct TickTimes {
 	flush: Option<(f64, f64)>,
 	pub pointer_x: i32,
 	pub received: f64,
+	pub input_source: &'static str,
+	pub event_at: Option<f64>,
 	pub applied: f64,
 	pub moved: bool,
 }
@@ -149,7 +160,7 @@ pub(super) fn record_frame(
 	pointer_x: i32,
 	moved: bool,
 ) {
-	let (received, applied) = LAST_INPUT.get();
+	let (delivery, applied) = LAST_INPUT.get();
 	let completed = objc2_quartz_core::CACurrentMediaTime();
 
 	TRACE.with_borrow_mut(|trace| {
@@ -161,7 +172,9 @@ pub(super) fn record_frame(
 				completed,
 				flush: None,
 				pointer_x,
-				received,
+				received: delivery.map_or(0., |v| v.received),
+				input_source: delivery.map_or("", |v| v.source),
+				event_at: delivery.and_then(|v| v.event_at),
 				applied,
 				moved,
 			});
@@ -171,29 +184,34 @@ pub(super) fn record_frame(
 
 #[cfg(feature = "hud-bench")]
 pub(super) fn record_input(x: f32) {
-	let received = LAST_DELIVERY.take().filter(|(point, _)| *point == x).map_or(0., |(_, at)| at);
+	let delivery = LAST_DELIVERY.take().filter(|(point, _)| *point == x).map(|(_, v)| v);
 
-	LAST_INPUT.set((received, objc2_quartz_core::CACurrentMediaTime()));
+	LAST_INPUT.set((delivery, objc2_quartz_core::CACurrentMediaTime()));
 }
 
 #[cfg(feature = "hud-bench")]
-pub(super) fn write_trace(path: &std::ffi::OsStr) -> std::io::Result<()> {
+pub(in crate::macos) fn write_trace(path: &std::ffi::OsStr) -> std::io::Result<()> {
 	let mut out = BufWriter::new(std::fs::File::create(path)?);
 
-	writeln!(out, "x,received,began,ready,completed,flush_began,flush_ended,target")?;
+	writeln!(
+		out,
+		"x,received,began,ready,completed,flush_began,flush_ended,target,input_source,event_timestamp"
+	)?;
 
 	for t in finish_trace().into_iter().filter(|t| t.moved && t.received > 0.) {
 		let (begin, end) = t.flush.unwrap_or_default();
 
 		writeln!(
 			out,
-			"{},{:.9},{:.9},{:.9},{:.9},{begin:.9},{end:.9},{:.9}",
+			"{},{:.9},{:.9},{:.9},{:.9},{begin:.9},{end:.9},{:.9},{},{}",
 			t.pointer_x,
 			t.received,
 			t.began,
 			t.ready,
 			t.completed,
-			t.target.unwrap_or_default()
+			t.target.unwrap_or_default(),
+			t.input_source,
+			t.event_at.map(|t| format!("{t:.9}")).unwrap_or_default()
 		)?;
 	}
 
@@ -215,8 +233,10 @@ pub(in crate::macos) fn record_hover_flush(x: i32, began: f64) {
 }
 
 #[cfg(feature = "hud-bench")]
-pub(in crate::macos) fn record_delivery(x: f32) {
-	LAST_DELIVERY.set(Some((x, objc2_quartz_core::CACurrentMediaTime())));
+pub(in crate::macos) fn record_delivery(x: f32, source: &'static str, event_at: Option<f64>) {
+	let received = objc2_quartz_core::CACurrentMediaTime();
+	LAST_DELIVERY
+		.set(Some((x, Delivery { received, source, event_at: event_at.filter(|t| *t > 0.) })));
 }
 
 #[cfg(feature = "hud-bench")]

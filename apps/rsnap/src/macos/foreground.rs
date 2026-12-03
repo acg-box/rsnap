@@ -45,10 +45,14 @@ objc2::define_class!(
 	impl Foreground{
 		#[unsafe(method(hitTest:))]
 		fn hit(&self,_:NSPoint)->*mut NSView{ptr::null_mut()}
+		#[unsafe(method(wantsUpdateLayer))]
+		fn wants_updates(&self) -> bool { true }
+		#[unsafe(method(updateLayer))]
+		fn draw_current(&self) { self.redraw(); }
 		#[unsafe(method(viewDidChangeBackingProperties))]
 		fn backing_changed(&self){
 			let _: () = unsafe { objc2::msg_send![super(self), viewDidChangeBackingProperties] };
-			self.redraw();
+			self.setNeedsDisplay(true);
 		}
 	}
 );
@@ -239,8 +243,10 @@ impl Foreground {
 		let view: Retained<Self> =
 			unsafe { objc2::msg_send![super(alloc),initWithFrame:NSRect::ZERO] };
 
-		view.setLayer(Some(&CALayer::layer()));
 		view.setWantsLayer(true);
+		view.setLayerContentsRedrawPolicy(
+			objc2_app_kit::NSViewLayerContentsRedrawPolicy::OnSetNeedsDisplay,
+		);
 
 		view
 	}
@@ -256,9 +262,7 @@ impl Foreground {
 		let chrome = state.as_ref();
 		let mut hud = self.ivars().hud.borrow_mut();
 
-		if let Some(
-			chrome @ Chrome { content: Content::Hud { position, rgb: Some(rgb), hint }, .. },
-		) = chrome
+		if let Some(chrome @ Chrome { content: Content::Hud { position, rgb, hint }, .. }) = chrome
 		{
 			let fields = hud.get_or_insert_with(|| {
 				unsafe { layer.setContents(None) };
@@ -280,9 +284,18 @@ impl Foreground {
 
 		CATransaction::commit();
 	}
-	pub fn update(&self, frame: NSRect, content: Option<Chrome>) {
-		if self.isHidden() != content.is_none() {
-			self.setHidden(content.is_none());
+	pub fn hide(&self) {
+		if !self.isHidden() {
+			self.setHidden(true);
+		}
+		if self.ivars().chrome.take().is_some() {
+			self.redraw();
+		}
+	}
+
+	pub fn update(&self, frame: NSRect, content: Chrome) {
+		if self.isHidden() {
+			self.setHidden(false);
 		}
 
 		let old = self.frame();
@@ -292,9 +305,7 @@ impl Foreground {
 
 		// Keep the backing view wide during pointer motion. The two HUD layers
 		// still use the exact content width when the coordinate gains or loses a digit.
-		if self.ivars().hud.borrow().is_some()
-			&& matches!(content, Some(Chrome { content: Content::Hud { rgb: Some(_), .. }, .. }))
-		{
+		if self.ivars().hud.borrow().is_some() && matches!(content.content, Content::Hud { .. }) {
 			host.size.width = old.size.width.max(frame.size.width);
 		}
 		if old.size != host.size {
@@ -303,13 +314,13 @@ impl Foreground {
 			self.setFrameOrigin(host.origin);
 		}
 
-		let changed = *self.ivars().chrome.borrow() != content;
+		let changed = self.ivars().chrome.borrow().as_ref() != Some(&content);
 
 		if changed {
-			self.ivars().chrome.replace(content);
+			self.ivars().chrome.replace(Some(content));
 		}
 		if changed || width_changed || old.size != host.size {
-			self.redraw();
+			self.setNeedsDisplay(true);
 		}
 	}
 
@@ -323,8 +334,12 @@ impl Foreground {
 
 			drop(chrome);
 
-			self.redraw();
+			self.setNeedsDisplay(true);
 		}
+	}
+	#[cfg(feature = "hud-bench")]
+	pub fn rendered_sample(&self) -> Option<Rgb> {
+		self.ivars().hud.borrow().as_ref()?.rendered_sample()
 	}
 	#[cfg(feature = "hud-bench")]
 	pub fn displayed_sample(&self) -> Option<Rgb> {

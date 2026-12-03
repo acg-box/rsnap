@@ -18,6 +18,11 @@ pub(super) struct Hud {
 	swatch_x: f64,
 }
 impl Hud {
+	#[cfg(feature = "hud-bench")]
+	pub(super) fn rendered_sample(&self) -> Option<Rgb> {
+		self.last_color
+	}
+
 	pub fn new(parent: &CALayer) -> Self {
 		let position = CALayer::layer();
 		let sample = CALayer::layer();
@@ -41,7 +46,7 @@ impl Hud {
 		bounds: NSRect,
 		scale: f64,
 		point: (i32, i32),
-		rgb: Rgb,
+		rgb: Option<Rgb>,
 		hint: bool,
 	) {
 		let text = format!("x={},y={}", point.0, point.1);
@@ -69,13 +74,12 @@ impl Hud {
 		}
 
 		let moved = self.last_point.replace(point) != Some(point);
-		let sampled = self.last_color.replace(rgb) != Some(rgb);
+		let sampled = std::mem::replace(&mut self.last_color, rgb) != rgb;
 
 		if layout || (moved && sampled) {
 			// Both fields need new pixels. Draw once and share the texture.
-			let image = foreground::bitmap(bounds, scale, || {
-				chrome.draw_hud(bounds, &text, Some(rgb), hint)
-			});
+			let image =
+				foreground::bitmap(bounds, scale, || chrome.draw_hud(bounds, &text, rgb, hint));
 			let fraction = self.split * scale / (w * scale).ceil();
 
 			self.position.setContentsRect(selection::rect(0., 0., fraction, 1.));
@@ -95,7 +99,7 @@ impl Hud {
 		} else if sampled {
 			let image =
 				foreground::bitmap(selection::rect(0., 0., w - self.split, h), scale, || {
-					chrome.draw_sample(self.swatch_x, h, Some(rgb), hint);
+					chrome.draw_sample(self.swatch_x, h, rgb, hint);
 				});
 
 			self.sample.setContentsRect(selection::rect(0., 0., 1., 1.));
@@ -175,24 +179,23 @@ mod tests {
 			let mut previous: Option<CFRetained<CGImage>> = None;
 
 			for (point, rgb) in [
-				((21, -842), rgb),
-				((22, -842), rgb),
-				((22, -842), Rgb::new(91, 20, 99)),
-				((100, -842), rgb),
+				((19, -842), None),
+				((20, -842), None),
+				((21, -842), Some(rgb)),
+				((22, -842), Some(rgb)),
+				((22, -842), Some(Rgb::new(91, 20, 99))),
+				((100, -842), Some(rgb)),
 			] {
 				let text = format!("x={},y={}", point.0, point.1);
 				let (w, h) = foreground::hud_size(text.len(), hint);
 				let bounds = selection::rect(0., 0., w.into(), h.into());
-				let chrome = Chrome {
-					dark,
-					content: Content::Hud { position: point, rgb: Some(rgb), hint },
-				};
+				let chrome = Chrome { dark, content: Content::Hud { position: point, rgb, hint } };
 
 				hud.update(&chrome, bounds, scale, point, rgb, hint);
 
 				let detail = image(&hud.sample);
 
-				if point.0 == 22 && rgb.r == 41 {
+				if point.0 == 20 || (point.0 == 22 && rgb.is_some_and(|c| c.r == 41)) {
 					assert!(ptr::eq(&*detail, previous.as_deref().unwrap()));
 				}
 
