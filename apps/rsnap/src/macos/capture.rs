@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 use async_channel::Receiver;
-use block2::RcBlock;
+use block2::{DynBlock, RcBlock};
 use gpui::RenderImage;
 use image::{Frame, RgbaImage};
 use objc2::rc::Retained;
@@ -292,7 +292,7 @@ pub(super) async fn begin_selection(
 		.ok_or("The selected display is no longer available.")?;
 	if quick {
 		let candidates = windows::candidates()?;
-		let content = shareable_content(true).await?;
+		let content = shareable_content(request_on_screen_windows).await?;
 		let (filter, config, monitor) = capture_target(&content, monitor.id, None, format)?;
 		let snapshot = capture_snapshot(&filter, &config, monitor, format);
 		let windows = windows::resolve(candidates, Some(&content)).await;
@@ -321,7 +321,7 @@ pub(super) async fn begin_selection(
 async fn live_windows() -> Result<Vec<WindowRect>, String> {
 	let candidates = windows::candidates()?;
 	let content = if candidates.iter().any(|w| matches!(w, windows::Candidate::Dock(_))) {
-		shareable_content(true).await.ok()
+		shareable_content(request_on_screen_windows).await.ok()
 	} else {
 		None
 	};
@@ -330,7 +330,7 @@ async fn live_windows() -> Result<Vec<WindowRect>, String> {
 }
 
 pub(super) async fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> CaptureResult {
-	let content = shareable_content(false).await?;
+	let content = shareable_content(request_capture_window).await?;
 	let (filter, config, monitor) = capture_target(&content, display, Some(overlay), format)?;
 
 	capture_snapshot(&filter, &config, monitor, format).recv().await.map_err(|e| e.to_string())?
@@ -420,14 +420,7 @@ fn start_live(
 		let _ = tx.try_send(result);
 	});
 
-	unsafe {
-		// The exclusion filter needs only the selected display and our overlay.
-		if objc2::available!(macos = 14.4) {
-			SCShareableContent::getCurrentProcessShareableContentWithCompletionHandler(&callback);
-		} else {
-			SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, false, &callback);
-		}
-	};
+	request_capture_window(&callback);
 
 	rx
 }
@@ -494,7 +487,28 @@ fn monitor_rect(id: u32, bounds: CGRect, scale: f64) -> MonitorRect {
 	}
 }
 
-async fn shareable_content(on_screen_only: bool) -> Result<Retained<SCShareableContent>, String> {
+type ContentCallback = DynBlock<dyn Fn(*mut SCShareableContent, *mut NSError)>;
+
+fn request_on_screen_windows(callback: &ContentCallback) {
+	unsafe {
+		SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, callback);
+	}
+}
+
+fn request_capture_window(callback: &ContentCallback) {
+	// Live capture and freeze need the selected display and our own overlay ID.
+	unsafe {
+		if objc2::available!(macos = 14.4) {
+			SCShareableContent::getCurrentProcessShareableContentWithCompletionHandler(callback);
+		} else {
+			SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, false, callback);
+		}
+	}
+}
+
+async fn shareable_content(
+	request: fn(&ContentCallback),
+) -> Result<Retained<SCShareableContent>, String> {
 	let (tx, rx) = async_channel::bounded(1);
 	let callback = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
 		let result = unsafe { Retained::retain(content) }
@@ -502,9 +516,7 @@ async fn shareable_content(on_screen_only: bool) -> Result<Retained<SCShareableC
 		let _ = tx.try_send(result);
 	});
 
-	unsafe {
-		SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, on_screen_only, &callback)
-	};
+	request(&callback);
 
 	rx.recv().await.map_err(|e| e.to_string())?
 }
