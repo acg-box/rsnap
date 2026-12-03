@@ -31,7 +31,7 @@ pub(super) async fn run(cx: &mut AsyncApp) -> Result<()> {
 	for run in 0..runs {
 		let start = CACurrentMediaTime();
 		eyre::ensure!(CGPreflightScreenCaptureAccess(), "Screen Recording unavailable");
-		let (frame, targets) = capture::begin_selection(false, mtm).await.map_err(Error::msg)?;
+		let (frame, prepare) = capture::begin_selection(false, mtm).map_err(Error::msg)?;
 		let monitor = frame.monitor;
 		let metadata = CACurrentMediaTime();
 		let overlay = open_overlay(cx, frame, false)?;
@@ -41,10 +41,9 @@ pub(super) async fn run(cx: &mut AsyncApp) -> Result<()> {
 		overlay
 			.update(cx, |v, w, cx| v.start_live_samples(Some(seed), w, cx))
 			.map_err(Error::msg)?;
-		let targets =
-			targets.ok_or_eyre("Missing live window lookup")?.await.map_err(Error::msg)?;
+		let frame = prepare.await.map_err(Error::msg)?;
 		let ready = CACurrentMediaTime();
-		overlay.update(cx, |v, _, _| v.set_window_targets(targets)).map_err(Error::msg)?;
+		overlay.update(cx, |v, _, _| v.prepare_selection(frame, None)).map_err(Error::msg)?;
 		let before = CGEvent::location(CGEvent::new(None).as_deref());
 		let (native, first) = present_overlay(cx, overlay, false)?;
 		let attached = CACurrentMediaTime();
