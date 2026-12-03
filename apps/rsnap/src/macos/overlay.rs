@@ -1194,7 +1194,8 @@ impl Drop for Overlay {
 
 		platform::capture_event(self.capture_id, "capture.teardown", "mode=hidden");
 
-		if objc2_app_kit::NSRunningApplication::currentApplication().isActive()
+		if self.presented
+			&& objc2_app_kit::NSRunningApplication::currentApplication().isActive()
 			&& let Some(previous) = &self.previous
 		{
 			previous.activateWithOptions(NSApplicationActivationOptions::empty());
