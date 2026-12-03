@@ -111,13 +111,11 @@ pub(super) struct Overlay {
 impl Overlay {
 	pub fn new(
 		frame: DesktopFrame,
-		quick_session: Option<(QuickEscape, Recovery)>,
+		quick: bool,
 		previous: Option<Retained<objc2_app_kit::NSRunningApplication>>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> Self {
-		let quick = quick_session.is_some();
-		let (quick_escape, recovery) = quick_session.unzip();
 		let toolbar_above = platform::preference("toolbarPlacement").as_deref() == Some("top");
 		let mut core = CaptureSessionCore::with_config(SessionConfig {
 			prefers_toolbar_above_selection: toolbar_above,
@@ -164,8 +162,8 @@ impl Overlay {
 			scroll_task: None,
 			transform: None,
 			focus,
-			quick_escape,
-			_recovery: recovery,
+			quick_escape: None,
+			_recovery: None,
 			quick_backdrop: None,
 			quick,
 			toolbar_above,
@@ -176,8 +174,13 @@ impl Overlay {
 			pointer: window.mouse_position(),
 		}
 	}
-	pub(super) fn set_window_targets(&mut self, windows: Vec<rsnap_capture_core::WindowRect>) {
-		self.frame.windows = windows;
+	pub(super) fn prepare_selection(
+		&mut self,
+		frame: DesktopFrame,
+		quick_session: Option<(QuickEscape, Recovery)>,
+	) {
+		self.frame = frame;
+		(self.quick_escape, self._recovery) = quick_session.unzip();
 	}
 	#[cfg(feature = "hud-bench")]
 	pub(super) fn set_benchmark_source(&mut self, quick: bool, feed: Option<LiveFeed>) {

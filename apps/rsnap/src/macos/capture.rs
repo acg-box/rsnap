@@ -36,8 +36,6 @@ use crate::macos::stream::{LiveFeed, ScreenPixels};
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
 
-pub(super) type WindowTargets = Task<Result<Vec<WindowRect>, String>>;
-
 type CaptureResult = Result<DesktopFrame, String>;
 type ContentCallback = DynBlock<dyn Fn(*mut SCShareableContent, *mut NSError)>;
 type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, MonitorRect);
@@ -281,23 +279,27 @@ pub(super) fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> Ta
 	})
 }
 
-/// A hidden window can open while Quartz reads the on-screen selection targets.
-/// Quick capture takes its immutable pixels and window map before opening.
-pub(super) async fn begin_selection(
+pub(super) fn display_id(screen: &NSScreen) -> Option<u32> {
+	let number = screen
+		.deviceDescription()
+		.objectForKey(objc2_foundation::ns_string!("NSScreenNumber"))?
+		.downcast::<NSNumber>()
+		.ok()?;
+
+	Some(number.unsignedIntValue())
+}
+
+/// Prepare the source while GPUI creates the still-hidden capture window.
+pub(super) fn begin_selection(
 	quick: bool,
 	mtm: MainThreadMarker,
-) -> Result<(DesktopFrame, Option<WindowTargets>), String> {
+) -> Result<(DesktopFrame, Task<CaptureResult>), String> {
 	let format = settings::screenshot_format();
 	let pointer = CGEvent::location(CGEvent::new(None).as_deref());
 	let monitor = NSScreen::screens(mtm)
 		.iter()
 		.find_map(|screen| {
-			let number = screen
-				.deviceDescription()
-				.objectForKey(objc2_foundation::ns_string!("NSScreenNumber"))?
-				.downcast::<NSNumber>()
-				.ok()?;
-			let id = number.unsignedIntValue();
+			let id = display_id(&screen)?;
 			let bounds = CGDisplayBounds(id);
 
 			CGRectContainsPoint(bounds, pointer)
@@ -305,15 +307,6 @@ pub(super) async fn begin_selection(
 		})
 		.ok_or("The selected display is no longer available.")?;
 
-	if quick {
-		let frame = capture_task(move || quick_frame(monitor.id, format)).await?;
-
-		return Ok((frame, None));
-	}
-
-	// The blocking pool owns the synchronous WindowServer request and the
-	// optional Dock measurement. Only the final rectangles leave this worker.
-	let targets = capture_task(live_windows);
 	let frame = DesktopFrame {
 		format,
 		monitor,
@@ -323,7 +316,18 @@ pub(super) async fn begin_selection(
 		fallback: Default::default(),
 	};
 
-	Ok((frame, Some(targets)))
+	let mut ready = frame.clone();
+	let prepare = capture_task(move || async move {
+		if quick {
+			return quick_frame(monitor.id, format).await;
+		}
+
+		ready.windows = live_windows().await?;
+
+		Ok(ready)
+	});
+
+	Ok((frame, prepare))
 }
 
 pub(super) async fn opened_feed(

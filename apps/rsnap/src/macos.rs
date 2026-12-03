@@ -246,22 +246,11 @@ async fn acquire_overlay(
 
 		"Could not read the screen. Try taking another screenshot.".to_owned()
 	};
-	let (frame, targets) = capture::begin_selection(
+	let (frame, prepare) = capture::begin_selection(
 		quick,
 		MainThreadMarker::new().expect("capture starts on the main thread"),
 	)
-	.await
 	.map_err(capture_error)?;
-	let escape = quick.then(|| QuickEscape::register(shortcuts)).transpose().map_err(|e| {
-		tracing::warn!(%e, "Quick selection Escape shortcut unavailable");
-
-		"Quick Screenshot could not use Esc. Try New Screenshot.".to_owned()
-	})?;
-	let recovery = quick.then(Recovery::arm).transpose().map_err(|e| {
-		tracing::warn!(%e, "Quick Screenshot recovery unavailable");
-
-		"Could not start Quick Screenshot. Try again.".to_owned()
-	})?;
 	let handle = cx.update(|cx| {
 		let display = cx
 			.displays()
@@ -286,10 +275,8 @@ async fn acquire_overlay(
 			..Default::default()
 		};
 
-		cx.open_window(options, |w, cx| {
-			cx.new(|cx| Overlay::new(frame, escape.zip(recovery), previous, w, cx))
-		})
-		.map_err(window_error)
+		cx.open_window(options, |w, cx| cx.new(|cx| Overlay::new(frame, quick, previous, w, cx)))
+			.map_err(window_error)
 	})?;
 	let (native, surface) = handle
 		.update(cx, |overlay, w, cx| {
@@ -303,17 +290,31 @@ async fn acquire_overlay(
 		.map_err(window_error)?
 		.ok_or("The capture window was closed.")?;
 
-	if let Some(targets) = targets {
-		let targets = targets
-			.await
-			.inspect_err(|_| {
-				let _ = handle.update(cx, |_, window, _| window.remove_window());
-			})
-			.map_err(capture_error)?;
-		handle
-			.update(cx, |overlay, _, _| overlay.set_window_targets(targets))
-			.map_err(window_error)?;
-	}
+	// Keep the window unordered and the global Escape key free until pixels and
+	// targets are ready. This also leaves transient menus in the snapshot.
+	let prepared = prepare.await.map_err(capture_error).and_then(|frame| {
+		if native.screen().and_then(|s| capture::display_id(&s)) != Some(frame.monitor.id) {
+			return Err("The selected display disconnected.".to_owned());
+		}
+
+		let escape = quick.then(|| QuickEscape::register(shortcuts)).transpose().map_err(|e| {
+			tracing::warn!(%e, "Quick selection Escape shortcut unavailable");
+
+			"Quick Screenshot could not use Esc. Try New Screenshot.".to_owned()
+		})?;
+		let recovery = quick.then(Recovery::arm).transpose().map_err(|e| {
+			tracing::warn!(%e, "Quick Screenshot recovery unavailable");
+
+			"Could not start Quick Screenshot. Try again.".to_owned()
+		})?;
+		Ok((frame, escape.zip(recovery)))
+	});
+	let (frame, quick_session) = prepared.inspect_err(|_| {
+		let _ = handle.update(cx, |_, window, _| window.remove_window());
+	})?;
+	handle
+		.update(cx, |overlay, _, _| overlay.prepare_selection(frame, quick_session))
+		.map_err(window_error)?;
 
 	// AppKit reports a resize and move synchronously. GPUI must be able to receive both.
 	platform::configure_overlay(&native, &surface, quick);
