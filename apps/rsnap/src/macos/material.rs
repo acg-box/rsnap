@@ -35,6 +35,14 @@ use crate::macos::{
 
 pub(super) type Frame = (f32, f32, f32, f32);
 
+pub(super) fn liquid_glass_class() -> Option<&'static AnyClass> {
+	AnyClass::get(c"NSGlassEffectView")
+}
+
+pub(super) fn prefers_liquid_glass() -> bool {
+	platform::preference("hudGlassMode").as_deref() != Some("classic_glass")
+}
+
 pub(super) enum Backdrop<'a> {
 	Live,
 	Frozen(&'a CGImage),
@@ -78,8 +86,7 @@ impl Material {
 
 		let hover = super::hover::Hover::new(&selection);
 		let enabled = flag("hudGlassEnabled", true);
-		let class = AnyClass::get(c"NSGlassEffectView")
-			.filter(|_| platform::preference("hudGlassMode").as_deref() != Some("classic_glass"));
+		let class = liquid_glass_class().filter(|_| prefers_liquid_glass());
 		let clear = platform::preference("liquidGlassStyle").as_deref() != Some("regular");
 		let (h, s, v, t) = (
 			number("hudTintHue", 0.6399985),

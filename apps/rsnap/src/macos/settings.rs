@@ -45,47 +45,80 @@ const BINDINGS: [(&str, &str, Command); 2] = [
 	("quickScreenshotHotkey", "Option-Shift-X", Command::Quick),
 ];
 
+type Binding = Result<HotKey, &'static str>;
+const DUPLICATE_SHORTCUT: &str = "Already used by Rsnap. Choose another shortcut.";
+
 pub(super) struct Shortcuts {
 	manager: GlobalHotKeyManager,
-	keys: [Option<HotKey>; 2],
+	keys: [Binding; 2],
 }
 impl Shortcuts {
 	pub fn new() -> color_eyre::eyre::Result<Self> {
-		let mut shortcuts = Self { manager: GlobalHotKeyManager::new()?, keys: [None; 2] };
+		let manager = GlobalHotKeyManager::new()?;
+		let keys = BINDINGS.map(|(name, default, _)| {
+			let key = Self::parse(&stored(name, default))?;
+			manager.register(key).map_err(shortcut_error)?;
+			Ok(key)
+		});
 
-		for (index, (key, default, _)) in BINDINGS.iter().enumerate() {
-			let value = platform::preference(key).unwrap_or_else(|| default.to_string());
-
-			if let Err(error) = shortcuts.bind(index, &value) {
-				tracing::warn!(%error, %value,"Cannot register global shortcut");
+		Ok(Self { manager, keys })
+	}
+	fn parse(value: &str) -> Binding {
+		value.replace('-', "+").parse().map_err(|_| "Invalid shortcut. Choose another.")
+	}
+	fn bind(&mut self, index: usize, value: &str) -> Result<(), &'static str> {
+		let mut next = self.keys;
+		next[index] = Ok(Self::parse(value)?);
+		if next[0] == next[1] {
+			return Err(DUPLICATE_SHORTCUT);
+		}
+		self.replace(next)
+	}
+	fn restore(&mut self) -> Result<(), &'static str> {
+		let [live, quick] = BINDINGS.map(|(_, default, _)| Self::parse(default));
+		self.replace([Ok(live?), Ok(quick?)])
+	}
+	fn replace(&mut self, next: [Binding; 2]) -> Result<(), &'static str> {
+		// Keep both current shortcuts until every new one is available. Swapping
+		// the two actions only changes routing and needs no new registration.
+		let mut added = Vec::new();
+		for &key in next.iter().flatten() {
+			if self.keys.contains(&Ok(key)) {
+				continue;
+			}
+			if let Err(error) = self.manager.register(key) {
+				for staged in added {
+					let _ = self.manager.unregister(staged);
+				}
+				return Err(shortcut_error(error));
+			}
+			added.push(key);
+		}
+		for &key in self.keys.iter().flatten() {
+			if !next.contains(&Ok(key))
+				&& let Err(error) = self.manager.unregister(key)
+			{
+				tracing::warn!(%error, "Could not release the previous shortcut");
 			}
 		}
-
-		Ok(shortcuts)
-	}
-	fn bind(&mut self, index: usize, value: &str) -> color_eyre::eyre::Result<()> {
-		let key: HotKey = value.replace('-', "+").parse()?;
-
-		if self.keys[index] == Some(key) {
-			return Ok(());
-		}
-
-		self.manager.register(key)?;
-
-		if let Some(old) = self.keys[index]
-			&& let Err(e) = self.manager.unregister(old)
-		{
-			let _ = self.manager.unregister(key);
-
-			return Err(e.into());
-		}
-
-		self.keys[index] = Some(key);
-
+		self.keys = next;
 		Ok(())
 	}
+	pub fn active_chord(&self, index: usize) -> Option<String> {
+		let (name, default, _) = BINDINGS[index];
+		self.keys[index].ok().map(|_| stored(name, default))
+	}
 	pub fn action(&self, id: u32) -> Option<Command> {
-		self.keys.iter().position(|key| key.is_some_and(|k| k.id() == id)).map(|i| BINDINGS[i].2)
+		self.keys.iter().position(|key| key.is_ok_and(|k| k.id() == id)).map(|i| BINDINGS[i].2)
+	}
+}
+
+fn shortcut_error(error: global_hotkey::Error) -> &'static str {
+	tracing::warn!(%error, "Could not register screenshot shortcut");
+	if matches!(error, global_hotkey::Error::AlreadyRegistered(_)) {
+		"Shortcut already in use. Choose another."
+	} else {
+		"Shortcut unavailable. Choose another."
 	}
 }
 
@@ -132,6 +165,18 @@ pub(super) struct Settings {
 	dark: bool,
 }
 impl Settings {
+	// macOS sends a registered chord to the global handler before the recorder.
+	pub fn record_registered(&mut self, id: u32, cx: &mut Context<Self>) -> bool {
+		let Some(index) = self.recording else { return false };
+		if self.shortcuts.borrow().keys[index].is_ok_and(|key| key.id() == id) {
+			self.recording = None;
+			self.message = None;
+		} else {
+			self.message = Some(DUPLICATE_SHORTCUT.into());
+		}
+		cx.notify();
+		true
+	}
 	fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
 		let k = &e.keystroke;
 		let Some(index) = self.recording else {
@@ -178,10 +223,8 @@ impl Settings {
 
 						self.message = None;
 					},
-					Err(e) => {
-						tracing::warn!(%e, "Could not register screenshot shortcut");
-
-						self.message = Some("This shortcut is unavailable. Choose another.".into());
+					Err(message) => {
+						self.message = Some(message.into());
 					},
 				}
 			}

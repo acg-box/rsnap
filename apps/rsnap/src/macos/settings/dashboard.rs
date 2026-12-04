@@ -321,16 +321,28 @@ impl Settings {
 
 	fn appearance(&self, cx: &Context<Self>) -> Div {
 		let enabled = material::flag("hudGlassEnabled", true);
-		let liquid = settings::stored("hudGlassMode", "liquid_glass") == "liquid_glass";
+		let available = material::liquid_glass_class().is_some();
+		let liquid = available && material::prefers_liquid_glass();
+		let material_row = if available {
+			let control = self.choice_control(
+				"hudGlassMode",
+				"Material",
+				&[("classic_glass", "Classic Glass"), ("liquid_glass", "Liquid Glass")],
+				if liquid { "liquid_glass" } else { "classic_glass" },
+				enabled,
+			);
+
+			self.row("Material", "", control)
+		} else {
+			self.row(
+				"Material",
+				"Liquid Glass requires macOS 26 or later.",
+				text("Classic Glass", BODY, FontWeight::NORMAL).into_any_element(),
+			)
+		};
 		let mut surface = vec![
 			self.switch("hudGlassEnabled", "Use a glass background", enabled, cx),
-			self.choices(
-				"Material",
-				"hudGlassMode",
-				&[("classic_glass", "Classic Glass"), ("liquid_glass", "Liquid Glass")],
-				"liquid_glass",
-				enabled,
-			),
+			material_row,
 		];
 
 		if liquid {
@@ -431,6 +443,8 @@ impl Settings {
 				label,
 				if recording {
 					self.message.as_deref().unwrap_or("Esc to cancel")
+				} else if let Err(message) = self.shortcuts.borrow().keys[i] {
+					message
 				} else {
 					purpose
 				},
@@ -444,20 +458,20 @@ impl Settings {
 				self.choices(
 					"Toolbar position",
 					"toolbarPlacement",
-					&[("top", "Top"), ("bottom", "Bottom")],
+					&[("top", "Above"), ("bottom", "Below")],
 					"bottom",
 					true,
 				),
 				self.choices(
-					"Resize handles",
+					"Resize handle direction",
 					"frozenResizeHandleOrientation",
-					&[("inward", "Inside"), ("outward", "Outside")],
+					&[("inward", "Inward"), ("outward", "Outward")],
 					"outward",
 					true,
 				),
 				self.switch(
 					"showAltHintKeycap",
-					"Show Tab hint in magnifier",
+					"Show Tab hint next to the color code",
 					material::flag("showAltHintKeycap", true),
 					cx,
 				),
@@ -627,20 +641,11 @@ impl Settings {
 	fn reset(&mut self, cx: &mut Context<Self>) {
 		let prefs = NSUserDefaults::standardUserDefaults();
 
-		if self.section == Pane::Capture {
-			for (i, &(_, default, _)) in BINDINGS.iter().enumerate() {
-				if let Err(e) = self.shortcuts.borrow_mut().bind(i, default) {
-					tracing::warn!(%e, "Could not restore screenshot shortcuts");
-
-					self.message = Some(
-						"A default shortcut is unavailable. Check your keyboard shortcuts.".into(),
-					);
-
-					cx.notify();
-
-					return;
-				}
-			}
+		if self.section == Pane::Capture && self.shortcuts.borrow_mut().restore().is_err() {
+			self.message =
+				Some("A default shortcut is unavailable. Your shortcuts are unchanged.".into());
+			cx.notify();
+			return;
 		}
 
 		let keys: &[&str] = match self.section {

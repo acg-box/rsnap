@@ -122,8 +122,8 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 
 		None
 	});
-	let tray = StatusMenu::new(tx.clone(), updater.is_some())?;
 	let shortcuts = Rc::new(RefCell::new(Shortcuts::new()?));
+	let tray = StatusMenu::new(tx.clone(), updater.is_some(), &shortcuts.borrow())?;
 	let hotkey_tx = tx.clone();
 
 	GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
@@ -138,7 +138,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 
 	cx.spawn(async move |cx| {
 		let mut overlay: Option<WindowHandle<Overlay>> = None;
-		let mut preferences = None;
+		let mut preferences: Option<WindowHandle<settings::Settings>> = None;
 
 		while let Ok(mut command) = rx.recv().await {
 			if let Command::Hotkey(id) = command {
@@ -150,6 +150,12 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 					continue;
 				}
 
+				if preferences.is_some_and(|w| {
+					w.update(cx, |settings, _, cx| settings.record_registered(id, cx))
+						.unwrap_or(false)
+				}) {
+					continue;
+				}
 				let Some(action) = shortcuts.borrow().action(id) else {
 					continue;
 				};
@@ -180,7 +186,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 
 					break;
 				},
-				Command::ShortcutsChanged => tray.refresh(),
+				Command::ShortcutsChanged => tray.refresh(&shortcuts.borrow()),
 				Command::OpenFolder => {
 					if let Ok(dir) = platform::output_directory() {
 						NSWorkspace::sharedWorkspace().openURL(

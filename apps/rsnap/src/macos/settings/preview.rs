@@ -39,7 +39,9 @@ pub(in crate::macos) fn run() -> Result<()> {
 			let result: Result<()> = async {
 				let keys = Rc::new(RefCell::new(Shortcuts {
 					manager: GlobalHotKeyManager::new()?,
-					keys: [None; 2],
+					keys: settings::BINDINGS.map(|(name, default, _)| {
+						Shortcuts::parse(&settings::stored(name, default))
+					}),
 				}));
 				let (tx, _rx) = async_channel::unbounded();
 				let updater = Updater::load().map_err(Error::msg)?;

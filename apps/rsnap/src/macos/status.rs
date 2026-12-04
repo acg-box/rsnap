@@ -10,7 +10,8 @@ use objc2::{
 use objc2_app_kit::{NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem};
 use objc2_foundation::{NSData, NSSize, NSString};
 
-use crate::macos::{Command, platform};
+use crate::macos::Command;
+use crate::macos::settings::{Pane, Shortcuts};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -22,6 +23,10 @@ objc2::define_class!(
 		#[unsafe(method(rsnapMenuItem:))]
 		fn select(&self,sender:&NSMenuItem){
 			if let Some((_,command))=ITEMS.get(sender.tag() as usize){let _=self.ivars().try_send(*command);}
+		}
+		#[unsafe(method(rsnapEditShortcuts:))]
+		fn edit_shortcuts(&self, _: &NSMenuItem) {
+			let _ = self.ivars().try_send(Command::Settings(Some(Pane::Capture)));
 		}
 	}
 );
@@ -40,11 +45,12 @@ const ITEMS: [(&str, Command); 6] = [
 pub(super) struct StatusMenu {
 	item: Retained<NSStatusItem>,
 	capture_error: Retained<NSMenuItem>,
+	shortcut_error: Retained<NSMenuItem>,
 	_target: Retained<MenuTarget>,
 	shortcuts: Vec<Retained<NSMenuItem>>,
 }
 impl StatusMenu {
-	pub fn new(tx: Sender<Command>, updates: bool) -> Result<Self> {
+	pub fn new(tx: Sender<Command>, updates: bool, bindings: &Shortcuts) -> Result<Self> {
 		let mtm = MainThreadMarker::new().expect("status menu on main thread");
 		let target: Retained<MenuTarget> =
 			unsafe { objc2::msg_send![super(MenuTarget::alloc(mtm).set_ivars(tx)), init] };
@@ -91,6 +97,17 @@ impl StatusMenu {
 		capture_error.setEnabled(false);
 		capture_error.setHidden(true);
 		menu.insertItem_atIndex(&capture_error, 0);
+		let shortcut_error = unsafe {
+			let entry = NSMenuItem::initWithTitle_action_keyEquivalent(
+				NSMenuItem::alloc(mtm),
+				&NSString::from_str("Fix Unavailable Shortcuts…"),
+				Some(objc2::sel!(rsnapEditShortcuts:)),
+				&NSString::from_str(""),
+			);
+			entry.setTarget(Some(&target));
+			entry
+		};
+		menu.insertItem_atIndex(&shortcut_error, 1);
 
 		let data = NSData::with_bytes(include_bytes!(
 			"../../../../assets/tray-icon/generated/tray-icon-template.png"
@@ -108,9 +125,9 @@ impl StatusMenu {
 
 		item.setMenu(Some(&menu));
 
-		let status = Self { item, capture_error, _target: target, shortcuts };
+		let status = Self { item, capture_error, shortcut_error, _target: target, shortcuts };
 
-		status.refresh();
+		status.refresh(bindings);
 
 		Ok(status)
 	}
@@ -119,21 +136,28 @@ impl StatusMenu {
 
 		self.capture_error.setTitle(&title);
 		self.capture_error.setHidden(message.is_none());
-
+		self.update_indicator();
+	}
+	fn update_indicator(&self) {
+		let warning =
+			[&self.capture_error, &self.shortcut_error].into_iter().find(|item| !item.isHidden());
 		if let Some(button) =
 			self.item.button(MainThreadMarker::new().expect("status menu on main thread"))
 		{
+			let title = warning.map_or_else(|| NSString::from_str("Rsnap"), |item| item.title());
 			button.setToolTip(Some(&title));
-			button.setTitle(&NSString::from_str(if message.is_some() { "!" } else { "" }));
+			button.setTitle(&NSString::from_str(if warning.is_some() { "!" } else { "" }));
 		}
 	}
-	pub fn refresh(&self) {
-		for (item, (key, default)) in self
-			.shortcuts
-			.iter()
-			.zip([("captureHotkey", "Option-X"), ("quickScreenshotHotkey", "Option-Shift-X")])
-		{
-			let value = platform::preference(key).unwrap_or_else(|| default.into());
+	pub fn refresh(&self, bindings: &Shortcuts) {
+		let mut unavailable = false;
+		for (index, item) in self.shortcuts.iter().enumerate() {
+			let Some(value) = bindings.active_chord(index) else {
+				unavailable = true;
+				item.setKeyEquivalent(&NSString::from_str(""));
+				item.setKeyEquivalentModifierMask(NSEventModifierFlags::empty());
+				continue;
+			};
 			let mut modifiers = NSEventModifierFlags::empty();
 			let mut equivalent = String::new();
 
@@ -150,6 +174,8 @@ impl StatusMenu {
 			item.setKeyEquivalent(&NSString::from_str(&equivalent));
 			item.setKeyEquivalentModifierMask(modifiers);
 		}
+		self.shortcut_error.setHidden(!unavailable);
+		self.update_indicator();
 	}
 }
 
