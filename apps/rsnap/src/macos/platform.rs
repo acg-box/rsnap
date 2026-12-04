@@ -268,7 +268,9 @@ pub(super) fn size_overlay(native: &NSWindow, surface: &NSView) {
 pub(super) fn focus_overlay(native: &NSWindow, view: &NSView) -> bool {
 	let app = NSApplication::sharedApplication(native.mtm());
 
-	native.setLevel(CGWindowLevelForKey(CGWindowLevelKey::FloatingWindowLevelKey) as _);
+	// Edge selections can put editing controls over the Dock or menu bar.
+	// Keep them clickable, but let popup menus open above the editor.
+	native.setLevel((CGWindowLevelForKey(CGWindowLevelKey::StatusWindowLevelKey) + 1) as _);
 	app.activate();
 	native.makeKeyAndOrderFront(None);
 
