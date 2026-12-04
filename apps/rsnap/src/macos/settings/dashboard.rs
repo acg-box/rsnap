@@ -15,6 +15,7 @@ use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCapture
 use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
+use crate::macos::login_item;
 use crate::macos::settings::motion::Track;
 use crate::macos::settings::widgets::Change;
 use crate::macos::settings::widgets::Choices;
@@ -304,7 +305,7 @@ impl Settings {
 			Change::Choice(key, v) => settings::set(key, v),
 			Change::Refresh => {},
 			Change::Switch("login", on) => {
-				self.message = crate::macos::login_item::set_enabled(on).err().map(|e| {
+				self.message = login_item::set_enabled(on).err().map(|e| {
 					tracing::warn!(error=%e.localizedDescription(),"Could not change login item");
 
 					"Could not change the login item. Check Login Items in System Settings.".into()
@@ -644,7 +645,9 @@ impl Settings {
 		if self.section == Pane::Capture && self.shortcuts.borrow_mut().restore().is_err() {
 			self.message =
 				Some("A default shortcut is unavailable. Your shortcuts are unchanged.".into());
+
 			cx.notify();
+
 			return;
 		}
 

@@ -72,15 +72,6 @@ thread_local! {
 }
 
 #[cfg(feature = "hud-bench")]
-#[derive(Clone, Copy)]
-struct Delivery {
-	received: f64,
-	source: &'static str,
-	// Device reads at run-loop boundaries have no corresponding NSEvent.
-	event_at: Option<f64>,
-}
-
-#[cfg(feature = "hud-bench")]
 pub(in crate::macos) struct TickTimes {
 	pub began: f64,
 	pub target: Option<f64>,
@@ -111,8 +102,10 @@ impl DisplayClock {
 		let target: Retained<Target> = unsafe { objc2::msg_send![super(alloc), init] };
 		let link =
 			unsafe { screen.displayLinkWithTarget_selector(&target, objc2::sel!(displayTick:)) };
+
 		if let Some(mut range) = platform::frame_rate_range(screen) {
 			range.preferred = range.maximum;
+
 			link.setPreferredFrameRateRange(range);
 		}
 
@@ -136,6 +129,15 @@ impl Drop for DisplayClock {
 	fn drop(&mut self) {
 		self.link.invalidate();
 	}
+}
+
+#[cfg(feature = "hud-bench")]
+#[derive(Clone, Copy)]
+struct Delivery {
+	received: f64,
+	source: &'static str,
+	// Device reads at run-loop boundaries have no corresponding NSEvent.
+	event_at: Option<f64>,
 }
 
 struct Frame {
@@ -235,6 +237,7 @@ pub(in crate::macos) fn record_hover_flush(x: i32, began: f64) {
 #[cfg(feature = "hud-bench")]
 pub(in crate::macos) fn record_delivery(x: f32, source: &'static str, event_at: Option<f64>) {
 	let received = objc2_quartz_core::CACurrentMediaTime();
+
 	LAST_DELIVERY
 		.set(Some((x, Delivery { received, source, event_at: event_at.filter(|t| *t > 0.) })));
 }

@@ -13,6 +13,8 @@ use objc2_core_graphics::{CGPath, CGRectContainsRect, CGRectInset, CGRectUnion};
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::{CAShapeLayer, CATransaction};
 
+use crate::macos::foreground;
+
 objc2::define_class!(
 	#[unsafe(super(NSView))]
 	#[name="RsnapSelectionView"]
@@ -164,12 +166,15 @@ impl Selection {
 			.unwrap_or_else(|| {
 				// A full-height selection can have the toolbar inside its lower edge.
 				let mut frame = inside;
+
 				if let Some(t) = self.glass {
 					frame.origin.y = t.max().y + 8.;
+
 					if !fits(frame) {
 						frame.origin.y = t.origin.y - h - 8.;
 					}
 				}
+
 				frame
 			});
 
@@ -181,6 +186,7 @@ impl Selection {
 		// Include the 10.5-point outer handles and the antialiased strokes.
 		let border = CGRectInset(self.rect, -12.5, -12.5);
 		let label = CGRectInset(badge.frame, -2., -2.);
+
 		[self.glass, self.loupe]
 			.into_iter()
 			.flatten()
@@ -190,6 +196,11 @@ impl Selection {
 	}
 }
 
+pub(super) struct SelectionState {
+	selection: RefCell<Option<Selection>>,
+	shade: Retained<CAShapeLayer>,
+}
+
 struct Badge {
 	text: Retained<NSString>,
 	frame: NSRect,
@@ -197,6 +208,7 @@ struct Badge {
 impl Badge {
 	fn draw(&self) {
 		let pos = self.frame.origin;
+
 		for (dx, dy, v, a) in [
 			(0., -1., 0., 0.6),
 			(-1., 0., 0., 0.75),
@@ -216,25 +228,12 @@ impl Badge {
 	}
 }
 
-fn badge_attributes(color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
-	thread_local! {
-		static FONT: Retained<NSFont> = NSFont::monospacedSystemFontOfSize_weight(13., unsafe { NSFontWeightMedium });
-	}
-	FONT.with(|font| super::foreground::attrs(font, color))
-}
-
-pub(super) struct SelectionState {
-	selection: RefCell<Option<Selection>>,
-	shade: Retained<CAShapeLayer>,
-}
-
 #[derive(Clone, Copy, PartialEq)]
 struct LiveShade {
 	selected: NSRect,
 	cutouts: [Option<NSRect>; 2],
 	scale: f64,
 }
-
 impl LiveShade {
 	fn of(selection: &Selection) -> Option<Self> {
 		selection.dimensions.is_none().then(|| Self {
@@ -248,9 +247,11 @@ impl LiveShade {
 	fn path(self, bounds: NSRect) -> Option<CFRetained<CGPath>> {
 		let screen = NSBezierPath::bezierPathWithRect(bounds).CGPath();
 		let holes = NSBezierPath::bezierPathWithRect(self.selected);
+
 		for cutout in self.cutouts.into_iter().flatten() {
 			holes.appendBezierPathWithRoundedRect_xRadius_yRadius(cutout, 18., 18.);
 		}
+
 		CGPath::new_copy_by_subtracting_path(Some(&screen), Some(&holes.CGPath()), false)
 	}
 }
@@ -258,63 +259,89 @@ impl LiveShade {
 impl SelectionView {
 	pub fn new(frame: NSRect, mtm: MainThreadMarker) -> Retained<Self> {
 		let shade = CAShapeLayer::layer();
+
 		shade.setFillColor(Some(
 			&NSColor::colorWithCalibratedWhite_alpha(0., 176. / 255.).CGColor(),
 		));
+
 		let alloc =
 			Self::alloc(mtm).set_ivars(SelectionState { selection: RefCell::default(), shade });
 		let view: Retained<Self> = unsafe { objc2::msg_send![super(alloc),initWithFrame:frame] };
+
 		view.setWantsLayer(true);
 		view.layer().expect("layer-backed selection").addSublayer(&view.ivars().shade);
+
 		view
 	}
 
 	/// Give the live overlay a hit region beneath the sampled pixels and native glass.
 	pub fn set_live_hit_region(&self, live: bool) {
 		let layer = self.layer().expect("layer-backed selection");
+
 		if layer.backgroundColor().is_some() != live {
 			let color =
 				live.then(|| NSColor::colorWithCalibratedWhite_alpha(0., 1. / 255.).CGColor());
+
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
+
 			layer.setBackgroundColor(color.as_deref());
+
 			CATransaction::commit();
 		}
 	}
 
 	pub fn update(&self, next: Option<Selection>) {
 		let mut state = self.ivars().selection.borrow_mut();
+
 		if *state == next {
 			return;
 		}
+
 		let shade = next.as_ref().and_then(LiveShade::of);
+
 		if shade != state.as_ref().and_then(LiveShade::of) {
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
+
 			let layer = &self.ivars().shade;
+
 			if let Some(shade) = shade {
 				let bounds = self.bounds();
+
 				layer.setFrame(bounds);
 				layer.setContentsScale(shade.scale);
 				layer.setPath(shade.path(bounds).as_deref());
 			} else {
 				layer.setPath(None);
 			}
+
 			CATransaction::commit();
 		}
+
 		let bitmap = |s: &Selection| s.dimensions.map(|d| s.bitmap_bounds(self.bounds(), d));
+
 		match (state.as_ref().and_then(bitmap), next.as_ref().and_then(bitmap)) {
 			(Some(before), Some(after)) => self.setNeedsDisplayInRect(CGRectUnion(before, after)),
 			// Entering or leaving the bitmap-backed selection changes the whole dimmed background.
 			(Some(_), None) | (None, Some(_)) => self.setNeedsDisplay(true),
 			(None, None) => {},
 		}
+
 		*state = next;
 	}
 }
 
 pub(super) fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
 	NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
+}
+
+fn badge_attributes(color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
+	thread_local! {
+		static FONT: Retained<NSFont> = NSFont::monospacedSystemFontOfSize_weight(13., unsafe { NSFontWeightMedium });
+	}
+
+	FONT.with(|font| foreground::attrs(font, color))
 }
 
 fn stroke(path: &NSBezierPath, width: f64, outline: f64, a: f64, b: f64) {
@@ -329,25 +356,30 @@ fn stroke(path: &NSBezierPath, width: f64, outline: f64, a: f64, b: f64) {
 
 #[cfg(test)]
 mod tests {
-	use super::{LiveShade, Selection, rect};
+	use std::ptr;
+
 	use objc2_core_graphics::CGPath;
 	use objc2_foundation::NSPoint;
-	use std::ptr;
+
+	use crate::macos::selection::{self, LiveShade, Selection};
+
 	#[test]
 	fn full_height_badge_clears_the_inset_toolbar() {
-		let screen = rect(0., 0., 1440., 900.);
+		let screen = selection::rect(0., 0., 1_440., 900.);
+
 		for height in [30., 60.] {
-			let glass = rect(550., 10., 340., height);
+			let glass = selection::rect(550., 10., 340., height);
 			let selected = Selection {
-				rect: rect(500., 0., 440., 900.),
+				rect: selection::rect(500., 0., 440., 900.),
 				glass: Some(glass),
 				loupe: None,
 				handles: true,
 				inward: false,
-				dimensions: Some((880, 1800)),
+				dimensions: Some((880, 1_800)),
 				scale: 2.,
 			};
-			let badge = selected.badge(screen, (880, 1800));
+			let badge = selected.badge(screen, (880, 1_800));
+
 			assert!(badge.frame.origin.y > glass.max().y);
 			assert!(objc2_core_graphics::CGRectContainsRect(screen, badge.frame));
 		}
@@ -355,12 +387,12 @@ mod tests {
 
 	#[test]
 	fn a_small_selection_invalidates_its_badge_and_external_glass() {
-		let display = rect(0., 0., 2560., 1080.);
-		let glass = rect(238., 176., 140., 35.);
-		let loupe = rect(152., 87., 80., 80.);
+		let display = selection::rect(0., 0., 2_560., 1_080.);
+		let glass = selection::rect(238., 176., 140., 35.);
+		let loupe = selection::rect(152., 87., 80., 80.);
 		let dimensions = (44, 32);
 		let selected = Selection {
-			rect: rect(211., 203., 22., 16.),
+			rect: selection::rect(211., 203., 22., 16.),
 			glass: Some(glass),
 			loupe: Some(loupe),
 			handles: true,
@@ -370,10 +402,13 @@ mod tests {
 		};
 		let bounds = selected.bitmap_bounds(display, dimensions);
 		let badge = selected.badge(display, dimensions);
+
 		assert!(!objc2_core_graphics::CGRectContainsRect(selected.rect, badge.frame));
+
 		for region in [badge.frame, glass, loupe, selected.rect] {
 			assert!(objc2_core_graphics::CGRectContainsRect(bounds, region));
 		}
+
 		assert!(
 			bounds.size.width < display.size.width / 4.
 				&& bounds.size.height < display.size.height / 4.
@@ -382,19 +417,21 @@ mod tests {
 
 	#[test]
 	fn live_shade_excludes_selection_and_overlapping_rounded_panels() {
-		let screen = rect(0., 0., 200., 160.);
-		let selected = rect(10., 30., 80., 65.);
-		let panels = [rect(25., 15., 90., 36.), rect(50., 41., 100., 100.)];
+		let screen = selection::rect(0., 0., 200., 160.);
+		let selected = selection::rect(10., 30., 80., 65.);
+		let panels = [selection::rect(25., 15., 90., 36.), selection::rect(50., 41., 100., 100.)];
 		let shade =
 			LiveShade { selected, cutouts: panels.map(Some), scale: 2. }.path(screen).unwrap();
 		let rounded = panels.map(|r| {
 			objc2_app_kit::NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 18., 18.)
 		});
+
 		for y in 0..160 {
 			for x in 0..200 {
 				let p = NSPoint::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
 				let visible = !objc2_core_graphics::CGRectContainsPoint(selected, p)
 					&& !rounded.iter().any(|r| r.containsPoint(p));
+
 				assert_eq!(
 					unsafe { CGPath::contains_point(Some(&shade), ptr::null(), p, false) },
 					visible,

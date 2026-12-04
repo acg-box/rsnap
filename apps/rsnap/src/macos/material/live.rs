@@ -1,4 +1,5 @@
 //! Retained live decorations move with the pointer without submitting a full-screen Metal frame.
+use std::slice;
 use std::{
 	cell::{Cell, RefCell},
 	ptr,
@@ -139,6 +140,7 @@ impl LiveChrome {
 			0.,
 			0.,
 		);
+
 		self.halo.setPosition(mat.live_relative(halo).origin);
 
 		place(&self.hud, primary.map(|f| mat.live_relative(mat.local(f))));
@@ -158,16 +160,19 @@ impl LiveChrome {
 	}
 	pub fn sample(&self, patch: Option<RgbaImage>) {
 		let mut samples = self.samples.borrow_mut();
+
 		if samples.select(patch, &self.color_profile) {
 			let content = samples.current.map(|i| &samples.entries[i].1);
 			let (fill, texture) = match content {
 				Some(SampleContent::Fill(fill)) => (Some(&**fill), None),
 				Some(SampleContent::Texture(surface)) => {
 					let object: &CFType = surface.as_ref();
+
 					(None, Some(object.as_ref()))
 				},
 				None => (None, None),
 			};
+
 			self.pixels.setBackgroundColor(fill);
 			unsafe { self.pixels.setContents(texture) };
 		}
@@ -188,17 +193,23 @@ impl SampleCache {
 		let Some(patch) = patch else {
 			return self.current.take().is_some();
 		};
+
 		if self.current.is_some_and(|i| self.entries[i].0 == patch) {
 			return false;
 		}
+
 		self.current = self.entries.iter().rposition(|(image, _)| *image == patch).or_else(|| {
 			let content = SampleContent::new(&patch, profile)?;
+
 			if self.entries.len() == 8 {
 				self.entries.remove(0);
 			}
+
 			self.entries.push((patch, content));
+
 			Some(self.entries.len() - 1)
 		});
+
 		true
 	}
 }
@@ -216,6 +227,7 @@ impl SampleContent {
 				f64::from(b) / 255.,
 				1.,
 			);
+
 			Some(Self::Fill(color.CGColor()))
 		} else {
 			Self::sample_surface(patch, profile).map(Self::Texture)
@@ -246,6 +258,7 @@ impl SampleContent {
 
 		unsafe {
 			surface.set_value(kIOSurfaceColorSpace, profile);
+
 			if surface.lock(options, ptr::null_mut()) != 0 {
 				return None;
 			}
@@ -254,9 +267,10 @@ impl SampleContent {
 			let address = surface.base_address().cast::<[u8; 4]>().as_ptr();
 			let stride = surface.bytes_per_row();
 			let cells = patch.width() as usize;
+
 			for (y, row) in patch.as_raw().as_chunks::<4>().0.chunks_exact(cells).enumerate() {
 				let start = address.byte_add(y * stride);
-				let output = std::slice::from_raw_parts_mut(start, cells);
+				let output = slice::from_raw_parts_mut(start, cells);
 
 				for (pixel, &[r, g, b, _]) in output.iter_mut().zip(row) {
 					*pixel = [b, g, r, 255];
@@ -275,6 +289,7 @@ impl SampleContent {
 // An opaque fill gives the same nearest-neighbor result for a uniform patch.
 fn uniform_rgb(image: &RgbaImage) -> Option<[u8; 3]> {
 	let (first, rest) = image.as_raw().as_chunks::<4>().0.split_first()?;
+
 	rest.iter().all(|p| p == first).then_some([first[0], first[1], first[2]])
 }
 
@@ -308,8 +323,11 @@ fn set_shadow(layer: &CALayer, rgba: u32, radius: f64) {
 
 #[cfg(test)]
 mod tests {
-	use super::*;
 	use image::Rgba;
+
+	use crate::macos::material::live::{
+		self, CGColorSpace, RgbaImage, SampleCache, SampleContent, kCGColorSpaceSRGB,
+	};
 
 	#[test]
 	fn sample_cache_reuses_only_identical_pixels() {
@@ -319,8 +337,11 @@ mod tests {
 			.unwrap();
 		let flat = RgbaImage::from_pixel(9, 9, Rgba([19, 31, 47, 255]));
 		let mut edge = flat.clone();
+
 		edge.put_pixel(8, 8, Rgba([19, 31, 48, 255]));
+
 		let mut samples = SampleCache::default();
+
 		assert!(samples.select(Some(flat.clone()), &profile));
 		assert!(!samples.select(Some(flat.clone()), &profile));
 		assert!(samples.select(Some(edge.clone()), &profile));
@@ -329,10 +350,13 @@ mod tests {
 		assert!(samples.select(Some(flat), &profile));
 		assert!(samples.select(Some(edge.clone()), &profile));
 		assert_eq!((samples.entries.len(), samples.current), (2, Some(1)));
+
 		for n in 0..12 {
 			edge.put_pixel(8, 7, Rgba([n, 31, 48, 255]));
+
 			assert!(samples.select(Some(edge.clone()), &profile));
 		}
+
 		assert_eq!(samples.entries[samples.current.unwrap()].0, edge);
 		assert_eq!(samples.entries.len(), 8);
 		assert!(samples.select(None, &profile));
@@ -342,8 +366,11 @@ mod tests {
 	#[test]
 	fn flat_fill_preserves_a_single_different_cell() {
 		let mut image = RgbaImage::from_pixel(9, 9, Rgba([19, 31, 47, 255]));
-		assert_eq!(uniform_rgb(&image), Some([19, 31, 47]));
+
+		assert_eq!(live::uniform_rgb(&image), Some([19, 31, 47]));
+
 		image.put_pixel(8, 8, Rgba([19, 31, 48, 255]));
-		assert_eq!(uniform_rgb(&image), None);
+
+		assert_eq!(live::uniform_rgb(&image), None);
 	}
 }

@@ -38,17 +38,6 @@ use crate::macos::overlay::Phase;
 use hover::Sampler;
 use rsnap_capture_core::MonitorRect;
 
-/// Allow the screen's current mode to lower its cadence between pointer updates.
-pub(super) fn frame_rate_range(screen: &NSScreen) -> Option<CAFrameRateRange> {
-	let maximum = screen.maximumFramesPerSecond() as f32;
-	let interval = screen.maximumRefreshInterval();
-	if maximum <= 0. || interval <= 0. {
-		return None;
-	}
-	let minimum = (interval.recip() as f32).min(maximum);
-	Some(CAFrameRateRange::new(minimum, maximum, 0.))
-}
-
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
 	#[thread_kind = objc2::MainThreadOnly]
@@ -75,28 +64,6 @@ pub(super) struct DragInput {
 	area: Retained<NSTrackingArea>,
 	_cursor: Retained<LiveCursor>,
 }
-
-/// Capture combines consecutive moves itself and keeps button transitions in order.
-pub(super) struct UncoalescedMouse(bool);
-impl UncoalescedMouse {
-	pub fn new() -> Self {
-		let was_enabled = NSEvent::isMouseCoalescingEnabled();
-
-		if was_enabled {
-			NSEvent::setMouseCoalescingEnabled(false);
-		}
-
-		Self(was_enabled)
-	}
-}
-impl Drop for UncoalescedMouse {
-	fn drop(&mut self) {
-		if self.0 {
-			NSEvent::setMouseCoalescingEnabled(true);
-		}
-	}
-}
-
 impl DragInput {
 	pub fn install(
 		window: &Window,
@@ -174,26 +141,40 @@ impl Drop for DragInput {
 	}
 }
 
-/// Windowless menu bar events and window events both use Quartz display coordinates.
-fn display_pointer(event: &NSEvent, monitor: MonitorRect) -> Option<(Point<Pixels>, Phase)> {
-	let cg = event.CGEvent()?;
-	let p = CGEvent::location(Some(&cg));
-	let x = (p.x - f64::from(monitor.origin.x)) as f32;
-	let y = (p.y - f64::from(monitor.origin.y)) as f32;
+/// Capture combines consecutive moves itself and keeps button transitions in order.
+pub(super) struct UncoalescedMouse(bool);
+impl UncoalescedMouse {
+	pub fn new() -> Self {
+		let was_enabled = NSEvent::isMouseCoalescingEnabled();
 
-	if x < 0. || y < 0. || x > monitor.width as f32 || y > monitor.height as f32 {
+		if was_enabled {
+			NSEvent::setMouseCoalescingEnabled(false);
+		}
+
+		Self(was_enabled)
+	}
+}
+
+impl Drop for UncoalescedMouse {
+	fn drop(&mut self) {
+		if self.0 {
+			NSEvent::setMouseCoalescingEnabled(true);
+		}
+	}
+}
+
+/// Allow the screen's current mode to lower its cadence between pointer updates.
+pub(super) fn frame_rate_range(screen: &NSScreen) -> Option<CAFrameRateRange> {
+	let maximum = screen.maximumFramesPerSecond() as f32;
+	let interval = screen.maximumRefreshInterval();
+
+	if maximum <= 0. || interval <= 0. {
 		return None;
 	}
 
-	let phase = match event.r#type() {
-		NSEventType::MouseMoved => Phase::Move,
-		NSEventType::LeftMouseDown => Phase::Down,
-		NSEventType::LeftMouseDragged => Phase::Drag,
-		NSEventType::LeftMouseUp => Phase::Up,
-		_ => return None,
-	};
+	let minimum = (interval.recip() as f32).min(maximum);
 
-	Some((gpui::point(gpui::px(x), gpui::px(y)), phase))
+	Some(CAFrameRateRange::new(minimum, maximum, 0.))
 }
 
 pub(super) fn forward_pointer(
@@ -208,6 +189,7 @@ pub(super) fn forward_pointer(
 		Some(sampler) => sampler.event_point(point, phase, event.timestamp()),
 		None => Some(point),
 	};
+
 	if let Some(latest) = latest {
 		#[cfg(feature = "hud-bench")]
 		crate::macos::overlay::display_clock::record_delivery(
@@ -215,8 +197,10 @@ pub(super) fn forward_pointer(
 			if latest == point { _source } else { "device" },
 			(latest == point).then(|| event.timestamp()),
 		);
+
 		submit(latest, phase);
 	}
+
 	true
 }
 
@@ -258,6 +242,7 @@ pub(super) fn size_overlay(native: &NSWindow, surface: &NSView) {
 	let Some(screen) = native.screen() else { return };
 	let screen_frame = screen.frame();
 	let mut input_frame = screen_frame;
+
 	// AppKit excludes maximum Y from a borderless window's hit region.
 	input_frame.size.height += 1. / screen.backingScaleFactor();
 
@@ -400,4 +385,26 @@ pub(super) fn capture_event(id: u64, event: &str, detail: &str) {
 	if capture_events_to_stdout() {
 		let _ = writeln!(io::stdout().lock(), "{record}");
 	}
+}
+
+/// Windowless menu bar events and window events both use Quartz display coordinates.
+fn display_pointer(event: &NSEvent, monitor: MonitorRect) -> Option<(Point<Pixels>, Phase)> {
+	let cg = event.CGEvent()?;
+	let p = CGEvent::location(Some(&cg));
+	let x = (p.x - f64::from(monitor.origin.x)) as f32;
+	let y = (p.y - f64::from(monitor.origin.y)) as f32;
+
+	if x < 0. || y < 0. || x > monitor.width as f32 || y > monitor.height as f32 {
+		return None;
+	}
+
+	let phase = match event.r#type() {
+		NSEventType::MouseMoved => Phase::Move,
+		NSEventType::LeftMouseDown => Phase::Down,
+		NSEventType::LeftMouseDragged => Phase::Drag,
+		NSEventType::LeftMouseUp => Phase::Up,
+		_ => return None,
+	};
+
+	Some((gpui::point(gpui::px(x), gpui::px(y)), phase))
 }

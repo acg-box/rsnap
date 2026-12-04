@@ -306,7 +306,6 @@ pub(super) fn begin_selection(
 				.then(|| monitor_rect(id, bounds, screen.backingScaleFactor()))
 		})
 		.ok_or("The selected display is no longer available.")?;
-
 	let frame = DesktopFrame {
 		format,
 		monitor,
@@ -315,7 +314,6 @@ pub(super) fn begin_selection(
 		pixels: None,
 		fallback: Default::default(),
 	};
-
 	let mut ready = frame.clone();
 	let prepare = capture_task(move || async move {
 		if quick {

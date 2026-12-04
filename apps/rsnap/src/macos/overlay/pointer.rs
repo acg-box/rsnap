@@ -63,12 +63,12 @@ impl Overlay {
 
 			if phase.is_motion() {
 				let immediate = quick || live_hover && phase == Phase::Move;
+
 				if !immediate && let Some(clock) = &clock {
 					clock.request(Change::Pointer);
 
 					return;
 				}
-
 				// Prepare native hover layers while AppKit still owns the input batch.
 				// A nested event or queued button goes through the ordered drain.
 				if immediate

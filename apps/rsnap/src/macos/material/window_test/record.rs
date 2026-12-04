@@ -19,7 +19,7 @@ use crate::macos::capture;
 use crate::macos::capture::DesktopFrame;
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::material::window_test::{HEIGHT, WIDTH};
-use crate::macos::stream::{ScreenPixels, display_time};
+use crate::macos::stream::{self, ScreenPixels};
 use rsnap_capture_core::MonitorRect;
 
 objc2::define_class!(
@@ -32,7 +32,7 @@ objc2::define_class!(
 		#[unsafe(method(stream:didOutputSampleBuffer:ofType:))]
 		unsafe fn frame(&self, _stream: &SCStream, buffer: &CMSampleBuffer, kind: SCStreamOutputType) {
 			if kind == SCStreamOutputType::Screen
-				&& let Some(pts) = display_time(buffer)
+				&& let Some(pts) = stream::display_time(buffer)
 				&& let Some(pixel) = unsafe { buffer.image_buffer() }
 			{
 				(self.ivars().lock().expect("window recorder"))(pts, ScreenPixels(pixel));

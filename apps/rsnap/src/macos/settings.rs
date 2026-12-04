@@ -14,6 +14,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use async_channel::Sender;
 use block2::RcBlock;
+use global_hotkey::Error;
 use global_hotkey::{
 	GlobalHotKeyManager,
 	hotkey::{Code, HotKey},
@@ -38,14 +39,15 @@ use motion::Motion;
 use rsnap_capture_core::PngCompression;
 use swatches::Swatches;
 
+type Binding = Result<HotKey, &'static str>;
+
 pub(super) const FORMAT_KEY: &str = "screenshotFormat";
 pub(super) const PNG_COMPRESSION_KEY: &str = "pngCompression";
+
 const BINDINGS: [(&str, &str, Command); 2] = [
 	("captureHotkey", "Option-X", Command::Capture),
 	("quickScreenshotHotkey", "Option-Shift-X", Command::Quick),
 ];
-
-type Binding = Result<HotKey, &'static str>;
 const DUPLICATE_SHORTCUT: &str = "Already used by Rsnap. Choose another shortcut.";
 
 pub(super) struct Shortcuts {
@@ -57,7 +59,9 @@ impl Shortcuts {
 		let manager = GlobalHotKeyManager::new()?;
 		let keys = BINDINGS.map(|(name, default, _)| {
 			let key = Self::parse(&stored(name, default))?;
+
 			manager.register(key).map_err(shortcut_error)?;
+
 			Ok(key)
 		});
 
@@ -68,30 +72,38 @@ impl Shortcuts {
 	}
 	fn bind(&mut self, index: usize, value: &str) -> Result<(), &'static str> {
 		let mut next = self.keys;
+
 		next[index] = Ok(Self::parse(value)?);
+
 		if next[0] == next[1] {
 			return Err(DUPLICATE_SHORTCUT);
 		}
+
 		self.replace(next)
 	}
 	fn restore(&mut self) -> Result<(), &'static str> {
 		let [live, quick] = BINDINGS.map(|(_, default, _)| Self::parse(default));
+
 		self.replace([Ok(live?), Ok(quick?)])
 	}
 	fn replace(&mut self, next: [Binding; 2]) -> Result<(), &'static str> {
 		// Keep both current shortcuts until every new one is available. Swapping
 		// the two actions only changes routing and needs no new registration.
 		let mut added = Vec::new();
+
 		for &key in next.iter().flatten() {
 			if self.keys.contains(&Ok(key)) {
 				continue;
 			}
+
 			if let Err(error) = self.manager.register(key) {
 				for staged in added {
 					let _ = self.manager.unregister(staged);
 				}
+
 				return Err(shortcut_error(error));
 			}
+
 			added.push(key);
 		}
 		for &key in self.keys.iter().flatten() {
@@ -101,24 +113,18 @@ impl Shortcuts {
 				tracing::warn!(%error, "Could not release the previous shortcut");
 			}
 		}
+
 		self.keys = next;
+
 		Ok(())
 	}
 	pub fn active_chord(&self, index: usize) -> Option<String> {
 		let (name, default, _) = BINDINGS[index];
+
 		self.keys[index].ok().map(|_| stored(name, default))
 	}
 	pub fn action(&self, id: u32) -> Option<Command> {
 		self.keys.iter().position(|key| key.is_ok_and(|k| k.id() == id)).map(|i| BINDINGS[i].2)
-	}
-}
-
-fn shortcut_error(error: global_hotkey::Error) -> &'static str {
-	tracing::warn!(%error, "Could not register screenshot shortcut");
-	if matches!(error, global_hotkey::Error::AlreadyRegistered(_)) {
-		"Shortcut already in use. Choose another."
-	} else {
-		"Shortcut unavailable. Choose another."
 	}
 }
 
@@ -168,13 +174,16 @@ impl Settings {
 	// macOS sends a registered chord to the global handler before the recorder.
 	pub fn record_registered(&mut self, id: u32, cx: &mut Context<Self>) -> bool {
 		let Some(index) = self.recording else { return false };
+
 		if self.shortcuts.borrow().keys[index].is_ok_and(|key| key.id() == id) {
 			self.recording = None;
 			self.message = None;
 		} else {
 			self.message = Some(DUPLICATE_SHORTCUT.into());
 		}
+
 		cx.notify();
+
 		true
 	}
 	fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
@@ -343,6 +352,16 @@ pub(super) fn show(
 	}
 
 	cx.activate(true);
+}
+
+fn shortcut_error(error: Error) -> &'static str {
+	tracing::warn!(%error, "Could not register screenshot shortcut");
+
+	if matches!(error, global_hotkey::Error::AlreadyRegistered(_)) {
+		"Shortcut already in use. Choose another."
+	} else {
+		"Shortcut unavailable. Choose another."
+	}
 }
 
 fn open_settings(

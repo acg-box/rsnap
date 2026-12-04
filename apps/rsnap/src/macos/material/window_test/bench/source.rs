@@ -81,8 +81,10 @@ impl Source {
 			self.window_rect.size.width = width.into();
 			self.window_rect.size.height = height.into();
 		}
+
 		unsafe {
 			let scale = f64::from(self.filter.pointPixelScale());
+
 			self.config.setSourceRect(self.window_rect);
 			self.config.setWidth((self.window_rect.size.width * scale).round() as usize);
 			self.config.setHeight((self.window_rect.size.height * scale).round() as usize);
@@ -109,7 +111,9 @@ impl Source {
 		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
 		let mut feed = LiveFeed::start_pointer(&self.filter, &config, self.monitor, point)
 			.map_err(Error::msg)?;
+
 		feed.first_frame().await.map_err(Error::msg)?;
+
 		Ok(feed)
 	}
 	pub fn verify_trace(&self, seed: &ScreenPixels, feed: Option<&LiveFeed>) -> Result<()> {

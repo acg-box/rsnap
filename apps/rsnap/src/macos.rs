@@ -44,6 +44,7 @@ use objc2_foundation::NSURL;
 use ocr::ARGUMENT;
 use overlay::Overlay;
 use overlay::Recovery;
+use settings::Settings;
 use settings::{Pane, QuickEscape, Shortcuts};
 use status::StatusMenu;
 use updater::Updater;
@@ -87,6 +88,7 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 
 	// Check the first-launch defaults before AppKit and Sparkle store their own preferences.
 	login_item::initialize();
+
 	let app = gpui_platform::application();
 	let (tx, rx) = async_channel::unbounded();
 	let reopen = tx.clone();
@@ -124,21 +126,12 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 	});
 	let shortcuts = Rc::new(RefCell::new(Shortcuts::new()?));
 	let tray = StatusMenu::new(tx.clone(), updater.is_some(), &shortcuts.borrow())?;
-	let hotkey_tx = tx.clone();
 
-	GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
-		if e.state == HotKeyState::Pressed {
-			let _ = hotkey_tx.try_send(Command::Hotkey(e.id));
-		}
-	}));
-
-	if platform::capture_events_to_stdout() {
-		println!("rsnap.capture_events.ready");
-	}
+	listen_for_hotkeys(tx.clone());
 
 	cx.spawn(async move |cx| {
 		let mut overlay: Option<WindowHandle<Overlay>> = None;
-		let mut preferences: Option<WindowHandle<settings::Settings>> = None;
+		let mut preferences: Option<WindowHandle<Settings>> = None;
 
 		while let Ok(mut command) = rx.recv().await {
 			if let Command::Hotkey(id) = command {
@@ -149,13 +142,13 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 
 					continue;
 				}
-
 				if preferences.is_some_and(|w| {
 					w.update(cx, |settings, _, cx| settings.record_registered(id, cx))
 						.unwrap_or(false)
 				}) {
 					continue;
 				}
+
 				let Some(action) = shortcuts.borrow().action(id) else {
 					continue;
 				};
@@ -239,6 +232,18 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 	Ok(())
 }
 
+fn listen_for_hotkeys(tx: Sender<Command>) {
+	GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+		if e.state == HotKeyState::Pressed {
+			let _ = tx.try_send(Command::Hotkey(e.id));
+		}
+	}));
+
+	if platform::capture_events_to_stdout() {
+		println!("rsnap.capture_events.ready");
+	}
+}
+
 async fn acquire_overlay(
 	quick: bool,
 	shortcuts: &Rc<RefCell<Shortcuts>>,
@@ -292,13 +297,13 @@ async fn acquire_overlay(
 			if !quick {
 				overlay.start_live_samples(None, w, cx);
 			}
+
 			let view = platform::native_view(w)?;
 
 			Some((view.window()?, Message::retain(view)))
 		})
 		.map_err(window_error)?
 		.ok_or("The capture window was closed.")?;
-
 	// Keep the window unordered and the global Escape key free until pixels and
 	// targets are ready. This also leaves transient menus in the snapshot.
 	let prepared = prepare.await.map_err(capture_error).and_then(|frame| {
@@ -316,11 +321,13 @@ async fn acquire_overlay(
 
 			"Could not start Quick Screenshot. Try again.".to_owned()
 		})?;
+
 		Ok((frame, escape.zip(recovery)))
 	});
 	let (frame, quick_session) = prepared.inspect_err(|_| {
 		let _ = handle.update(cx, |_, window, _| window.remove_window());
 	})?;
+
 	handle
 		.update(cx, |overlay, _, _| overlay.prepare_selection(frame, quick_session))
 		.map_err(window_error)?;

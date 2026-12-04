@@ -15,21 +15,28 @@ use std::{
 	time::{Duration, Instant},
 };
 
-use color_eyre::eyre::{self, Error, OptionExt as _, Result};
+use color_eyre::eyre::{self, OptionExt as _, Result};
+use gpui::Pixels;
+use gpui::Point;
 use gpui::WindowKind;
 use gpui::{
 	AppContext as _, AsyncApp, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
 	WindowOptions,
 };
+use objc2::Message;
 use objc2::{MainThreadMarker, rc::Retained};
+use objc2_app_kit::NSColor;
 use objc2_app_kit::NSWindow;
 use objc2_app_kit::{
 	NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSWindowStyleMask,
 };
+use objc2_core_foundation::CGPoint;
 use objc2_foundation::NSPoint;
+use objc2_quartz_core::CALayer;
 
 use crate::macos::material::window_test::bench::source::Source;
 use crate::macos::material::window_test::{self, HEIGHT, MONITOR, WIDTH, record::Recorder};
+use crate::macos::selection;
 use crate::macos::stream::{Latest, ScreenPixels};
 use crate::macos::{
 	capture::DesktopFrame,
@@ -37,6 +44,10 @@ use crate::macos::{
 	platform,
 	stream::LiveFeed,
 };
+use compare::FIRST;
+use compare::POSITIONS;
+use compare::TRACE_Y;
+use compare::composition;
 use input::Replay;
 use rsnap_capture_core::GlobalRect;
 use rsnap_capture_core::Rgb;
@@ -100,6 +111,7 @@ fn open_overlay(
 			.find(|d| u64::from(d.id()) == u64::from(frame.monitor.id))
 			.ok_or_else(|| std::io::Error::other("The test display disconnected"))?
 			.id();
+
 		cx.open_window(
 			WindowOptions {
 				kind: WindowKind::PopUp,
@@ -126,7 +138,7 @@ fn open_overlay(
 			},
 		)
 	})
-	.map_err(Error::msg)
+	.map_err(color_eyre::eyre::Error::msg)
 }
 
 fn p95(values: &mut [f64]) -> f64 {
@@ -171,37 +183,44 @@ fn present_overlay(
 	cx: &mut AsyncApp,
 	overlay: WindowHandle<Overlay>,
 	start_samples: bool,
-) -> Result<(Retained<NSWindow>, gpui::Point<gpui::Pixels>)> {
+) -> Result<(Retained<NSWindow>, Point<Pixels>)> {
 	let (native, surface, layer) = overlay
 		.update(cx, |v, w, cx| {
 			if start_samples {
 				v.start_live_samples(None, w, cx);
 			}
+
 			let view = platform::native_view(w)?;
 
-			Some((view.window()?, objc2::Message::retain(view), view.layer()?))
+			Some((view.window()?, Message::retain(view), view.layer()?))
 		})
-		.map_err(Error::msg)?
+		.map_err(color_eyre::eyre::Error::msg)?
 		.ok_or_eyre("Missing overlay surface")?;
 
 	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+
 	window_test::set_test_level(&native);
+
 	if env::args().any(|arg| arg == "--behind-desktop")
 		&& env::args().any(|arg| arg == "--display-sized")
 	{
 		platform::size_overlay(&native, &surface);
 	}
+
 	native.setIgnoresMouseEvents(true);
 	native.setHidesOnDeactivate(false);
 	native.setHasShadow(false);
 	native.orderBack(None);
+
 	let first = overlay
 		.update(cx, |v, w, cx| {
 			v.present(w, cx);
+
 			v.benchmark_initial_pointer()
 		})
-		.map_err(Error::msg)?
+		.map_err(color_eyre::eyre::Error::msg)?
 		.ok_or_eyre("Initial HUD and window highlight do not match the pointer")?;
+
 	layer.setNeedsDisplay();
 	layer.displayIfNeeded();
 
@@ -217,7 +236,7 @@ fn verify_sampler(
 	scale: f32,
 ) -> Result<()> {
 	let (visible, color, magnified) =
-		overlay.read_with(cx, |v, _| v.benchmark_hud()).map_err(Error::msg)?;
+		overlay.read_with(cx, |v, _| v.benchmark_hud()).map_err(color_eyre::eyre::Error::msg)?;
 
 	if quick {
 		eyre::ensure!(
@@ -239,12 +258,15 @@ fn verify_sampler(
 			"HUD {color:?} differs from source {expected:?}"
 		);
 
-		let drawn =
-			overlay.read_with(cx, |v, _| v.benchmark_rendered_color()).map_err(Error::msg)?;
+		let drawn = overlay
+			.read_with(cx, |v, _| v.benchmark_rendered_color())
+			.map_err(color_eyre::eyre::Error::msg)?;
+
 		eyre::ensure!(
 			drawn == Some(expected),
 			"Drawn HUD sample {drawn:?} differs from {expected:?}"
 		);
+
 		println!("verified_displayed_color={} loupe={loupe}", expected.hex_upper());
 	}
 
@@ -254,9 +276,13 @@ fn verify_sampler(
 // Read a fixed crop of the private window, including when it spans the entire display.
 async fn motion_recorder(id: u32, native_resolution: bool) -> Result<Recorder> {
 	if env::args().any(|arg| arg == "--behind-desktop") {
-		Source::new(id).await?.observe_window(Some((WIDTH, HEIGHT))).await.map_err(Error::msg)
+		Source::new(id)
+			.await?
+			.observe_window(Some((WIDTH, HEIGHT)))
+			.await
+			.map_err(color_eyre::eyre::Error::msg)
 	} else {
-		Recorder::start(id, native_resolution).await.map_err(Error::msg)
+		Recorder::start(id, native_resolution).await.map_err(color_eyre::eyre::Error::msg)
 	}
 }
 
@@ -264,19 +290,14 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	if mode == "startup" {
 		return startup::run(cx).await;
 	}
+
 	let (_fixture, source) = window_test::open_fixture(cx)?;
-	let ex = cx.background_executor().clone();
+
 	if mode == "regions" {
 		return check_regions(cx, &source).await;
 	}
-	let screen =
-		source.screen().ok_or_eyre("No active display for the background test window")?.frame();
 
-	source
-		.setFrameTopLeftPoint(NSPoint::new(screen.origin.x, screen.origin.y + screen.size.height));
-	ex.timer(Duration::from_millis(100)).await;
-
-	let source_capture = Source::new(source.windowNumber() as u32).await?;
+	let source_capture = fixture_capture(cx, &source).await?;
 	let mut frame = source_capture.snapshot().await?;
 	let monitor = frame.monitor;
 
@@ -290,12 +311,7 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	let _source_marker = moving_source.then(|| reference::install(&source)).transpose()?;
 	let still_source = mode == "compare" && env::args().any(|s| s == "--still-source");
 	let feed = if mode == "live" || moving_source || still_source {
-		if mode != "compare" || env::args().any(|v| v == "--rust-only") {
-			let start = objc2_core_foundation::CGPoint::new(START_X as f64 + 0.5, Y as f64 + 0.5);
-			Some(source_capture.pointer_stream(start).await?)
-		} else {
-			Some(source_capture.stream().await?)
-		}
+		Some(sampler_feed(&source_capture, mode).await?)
 	} else {
 		None
 	};
@@ -307,6 +323,7 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 		!quick || !(moving_source || still_source),
 		"Quick Screenshot uses a static source"
 	);
+
 	let overlay = open_overlay(cx, frame, quick)?;
 	let (native, _) = present_overlay(cx, overlay, false)?;
 
@@ -315,7 +332,8 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	if mode == "composition" {
 		let _source_clock = reference::install(&source)?;
 		let input = Replay::new(cx, overlay, monitor)?;
-		return compare::composition::run(cx, overlay, &native, &source_capture, &input).await;
+
+		return composition::run(cx, overlay, &native, &source_capture, &input).await;
 	}
 	if mode == "producer" {
 		return check_producer(cx, overlay, &native, quick, source_output.as_deref()).await;
@@ -354,46 +372,26 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 		return Ok(());
 	}
 
-	let _live_watcher =
-		overlay.update(cx, |v, w, cx| v.benchmark_live_watcher(w, cx)).map_err(Error::msg)?;
+	let _live_watcher = overlay
+		.update(cx, |v, w, cx| v.benchmark_live_watcher(w, cx))
+		.map_err(color_eyre::eyre::Error::msg)?;
 	let period = Duration::from_secs_f64(1. / refresh_rate(&native)? as f64);
 
 	for &loupe in if quick { &[false][..] } else { &[false, true][..] } {
 		if quick || loupe {
 			overlay
 				.update(cx, |v, w, cx| v.dispatch(HostEvent::ToggleLoupe, w, cx))
-				.map_err(Error::msg)?;
+				.map_err(color_eyre::eyre::Error::msg)?;
 		}
 
 		measure(cx, overlay, period, &recorder, mode, loupe).await?;
 		verify_sampler(cx, overlay, quick, loupe, &initial_pixels, monitor.scale_factor())?;
+
 		if mode == "live" {
 			verify_stationary_sample(cx, overlay, &source, period).await?;
 		}
 
-		if let Some(dir) = env::args_os().nth(3) {
-			fs::create_dir_all(&dir)?;
-			if !quick && loupe {
-				// Show a stripe boundary so the preview reveals the grid size and center cell.
-				let point = gpui::point(gpui::px(60.5), gpui::px(compare::TRACE_Y));
-				overlay
-					.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx))
-					.map_err(Error::msg)?;
-				ex.timer(period * 3).await;
-			}
-
-			let image = recorder
-				.snapshot(MONITOR)
-				.await
-				.map_err(Error::msg)?
-				.crop(GlobalRect::new(0, 0, WIDTH, HEIGHT))
-				.ok_or_eyre("Missing overlay image")?
-				.into_image();
-
-			image.save(
-				Path::new(&dir).join(format!("{mode}-{}.png", if loupe { "loupe" } else { "hud" })),
-			)?;
-		}
+		save_preview(cx, overlay, &recorder, mode, loupe, period).await?;
 
 		eyre::ensure!(
 			!NSRunningApplication::currentApplication().isActive() && !native.isKeyWindow(),
@@ -404,19 +402,82 @@ async fn exercise(cx: &mut AsyncApp, mode: &str) -> Result<()> {
 	Ok(())
 }
 
+async fn fixture_capture(cx: &AsyncApp, source: &NSWindow) -> Result<Source> {
+	let screen =
+		source.screen().ok_or_eyre("No active display for the background test window")?.frame();
+
+	source
+		.setFrameTopLeftPoint(NSPoint::new(screen.origin.x, screen.origin.y + screen.size.height));
+	cx.background_executor().timer(Duration::from_millis(100)).await;
+
+	Source::new(source.windowNumber() as u32).await
+}
+
+async fn sampler_feed(capture: &Source, mode: &str) -> Result<LiveFeed> {
+	if mode == "compare" && !env::args().any(|v| v == "--rust-only") {
+		return capture.stream().await;
+	}
+
+	let start = CGPoint::new(START_X as f64 + 0.5, Y as f64 + 0.5);
+
+	capture.pointer_stream(start).await
+}
+
+async fn save_preview(
+	cx: &mut AsyncApp,
+	overlay: WindowHandle<Overlay>,
+	recorder: &Recorder,
+	mode: &str,
+	loupe: bool,
+	period: Duration,
+) -> Result<()> {
+	if let Some(dir) = env::args_os().nth(3) {
+		fs::create_dir_all(&dir)?;
+
+		if mode != "quick" && loupe {
+			// Show a stripe boundary so the preview reveals the grid size and center cell.
+			let point = gpui::point(gpui::px(60.5), gpui::px(TRACE_Y));
+
+			overlay
+				.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx))
+				.map_err(color_eyre::eyre::Error::msg)?;
+			cx.background_executor().timer(period * 3).await;
+		}
+
+		let image = recorder
+			.snapshot(MONITOR)
+			.await
+			.map_err(color_eyre::eyre::Error::msg)?
+			.crop(GlobalRect::new(0, 0, WIDTH, HEIGHT))
+			.ok_or_eyre("Missing overlay image")?
+			.into_image();
+
+		image.save(
+			Path::new(&dir).join(format!("{mode}-{}.png", if loupe { "loupe" } else { "hud" })),
+		)?;
+	}
+
+	Ok(())
+}
+
 async fn check_regions(cx: &AsyncApp, source: &NSWindow) -> Result<()> {
 	let screen = source.screen().ok_or_eyre("Missing fixture display")?.visibleFrame();
+
 	source.setFrameOrigin(NSPoint::new(
 		screen.origin.x + (screen.size.width - source.frame().size.width) / 2.,
 		screen.origin.y + (screen.size.height - source.frame().size.height) / 2.,
 	));
 	cx.background_executor().timer(Duration::from_millis(100)).await;
+
 	let capture = Source::new(source.windowNumber() as u32).await?;
+
 	regions::check(cx, &capture, source).await?;
+
 	eyre::ensure!(
 		!NSRunningApplication::currentApplication().isActive() && !source.isKeyWindow(),
 		"Region fixture took focus"
 	);
+
 	Ok(())
 }
 
@@ -428,21 +489,23 @@ async fn prepare_sampler(
 	initial_pixels: &ScreenPixels,
 ) -> Result<()> {
 	let ex = cx.background_executor().clone();
+
 	ex.timer(Duration::from_millis(80)).await;
 	// A move can arrive before ScreenCaptureKit delivers the first sample.
 	overlay
 		.update(cx, |v, w, cx| {
 			v.pointer_event(gpui::point(gpui::px(12.), gpui::px(50.)), Phase::Move, w, cx)
 		})
-		.map_err(Error::msg)?;
+		.map_err(color_eyre::eyre::Error::msg)?;
 	ex.timer(Duration::from_millis(25)).await;
 	overlay
 		.update(cx, |v, _, cx| {
 			v.set_benchmark_source(quick, feed);
 			v.benchmark_first_sample(initial_pixels.clone(), cx);
 		})
-		.map_err(Error::msg)?;
+		.map_err(color_eyre::eyre::Error::msg)?;
 	ex.timer(Duration::from_millis(600)).await;
+
 	Ok(())
 }
 
@@ -454,20 +517,30 @@ async fn check_producer(
 	source_output: Option<&Latest>,
 ) -> Result<()> {
 	let hz: u32 = env::args().nth(3).ok_or_eyre("Missing producer Hz")?.parse()?;
+
 	eyre::ensure!(hz > 0, "Producer Hz must be positive");
+
 	let collapsed = env::args().skip(4).any(|s| s == "--collapsed");
+
 	eyre::ensure!(!quick || !collapsed, "Quick Screenshot has no HUD");
+
 	let before = source_output.map_or(0, |s| s.received());
-	let _watch =
-		overlay.update(cx, |v, w, cx| v.benchmark_live_watcher(w, cx)).map_err(Error::msg)?;
+	let _watch = overlay
+		.update(cx, |v, w, cx| v.benchmark_live_watcher(w, cx))
+		.map_err(color_eyre::eyre::Error::msg)?;
+
 	measure_producer(cx, overlay, hz, quick, !quick && !collapsed).await?;
+
 	let frames = source_output.map_or(0, |s| s.received() - before);
+
 	eyre::ensure!(quick || frames > 1, "Live source stopped updating");
 	eyre::ensure!(
 		!NSRunningApplication::currentApplication().isActive() && !native.isKeyWindow(),
 		"Benchmark took focus"
 	);
+
 	println!("live_source_frames={frames} display_hz={}", refresh_rate(native)?);
+
 	Ok(())
 }
 
@@ -478,28 +551,38 @@ async fn verify_stationary_sample(
 	source: &NSWindow,
 	period: Duration,
 ) -> Result<()> {
-	let color = || overlay.read_with(cx, |v, _| v.benchmark_hud().1).map_err(Error::msg);
+	let color =
+		|| overlay.read_with(cx, |v, _| v.benchmark_hud().1).map_err(color_eyre::eyre::Error::msg);
 	let original = color()?.ok_or_eyre("Missing initial color")?;
 	let root = source.contentView().and_then(|v| v.layer()).ok_or_eyre("Missing source layer")?;
-	let stripe = objc2_quartz_core::CALayer::layer();
+	let stripe = CALayer::layer();
 	let x = (START_X + 2 * (TICKS - 1)) as f64;
-	stripe.setFrame(crate::macos::selection::rect(x - 5., 0., 11., root.bounds().size.height));
-	stripe.setBackgroundColor(Some(&objc2_app_kit::NSColor::blackColor().CGColor()));
-	stripe.setZPosition(1000.);
+
+	stripe.setFrame(selection::rect(x - 5., 0., 11., root.bounds().size.height));
+	stripe.setBackgroundColor(Some(&NSColor::blackColor().CGColor()));
+	stripe.setZPosition(1_000.);
+
 	let wait_for = async |expected: Rgb| -> Result<()> {
 		let start = Instant::now();
+
 		while color()? != Some(expected) {
 			eyre::ensure!(
 				start.elapsed() < Duration::from_secs(1),
 				"Stationary sample did not update to {expected:?}"
 			);
+
 			cx.background_executor().timer(period).await;
 		}
+
 		Ok(())
 	};
+
 	root.addSublayer(&stripe);
+
 	wait_for(Rgb::new(0, 0, 0)).await?;
+
 	stripe.removeFromSuperlayer();
+
 	wait_for(original).await
 }
 
@@ -515,8 +598,9 @@ async fn measure_producer(
 	if expanded {
 		overlay
 			.update(cx, |v, w, cx| v.dispatch(HostEvent::ToggleLoupe, w, cx))
-			.map_err(Error::msg)?;
+			.map_err(color_eyre::eyre::Error::msg)?;
 	}
+
 	let clock = cx.background_executor().clone();
 	let period = Duration::from_secs_f64(1. / f64::from(hz));
 	let start = Instant::now() + Duration::from_millis(50);
@@ -528,39 +612,54 @@ async fn measure_producer(
 	let mut missed = 0;
 	let mut over_budget = 0;
 	let cpu = host_cpu::ticks();
-	for step in 0..(4 * compare::POSITIONS) {
+
+	for step in 0..(4 * POSITIONS) {
 		let due = start + period * step as u32;
+
 		clock.timer(due.saturating_duration_since(Instant::now())).await;
-		let x = compare::FIRST + (step % compare::POSITIONS) as i32;
-		let point = gpui::point(gpui::px(x as f32 + 0.5), gpui::px(compare::TRACE_Y));
+
+		let x = FIRST + (step % POSITIONS) as i32;
+		let point = gpui::point(gpui::px(x as f32 + 0.5), gpui::px(TRACE_Y));
 		let began = Instant::now();
-		let ready =
-			overlay.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx)).map_err(Error::msg)?;
+		let ready = overlay
+			.update(cx, |v, w, cx| v.benchmark_submit(point, w, cx))
+			.map_err(color_eyre::eyre::Error::msg)?;
 		let end = Instant::now();
-		let prepare_ms = (ready - began).as_secs_f64() * 1000.;
-		let wake_ms = began.saturating_duration_since(due).as_secs_f64() * 1000.;
-		let flush_ms = (end - ready).as_secs_f64() * 1000.;
+		let prepare_ms = (ready - began).as_secs_f64() * 1_000.;
+		let wake_ms = began.saturating_duration_since(due).as_secs_f64() * 1_000.;
+		let flush_ms = (end - ready).as_secs_f64() * 1_000.;
+
 		preparation.push(prepare_ms);
 		wake.push(wake_ms);
 		flush.push(flush_ms);
+
 		let cost = end - began;
+
 		work.push(cost.as_secs_f64() * 1_000.);
+
 		over_budget += usize::from(cost > period);
+
 		if end > due + period {
 			missed += 1;
+
 			late.push((step, wake_ms, prepare_ms, flush_ms));
 		}
 	}
+
 	let idle = host_cpu::idle_percent_since(cpu);
+
 	for (step, wake, prepare, flush) in late {
 		println!("late_step={step} wake_ms={wake:.3} prepare_ms={prepare:.3} flush_ms={flush:.3}");
 	}
+
 	let (hud, color, loupe) =
-		overlay.read_with(cx, |v, _| v.benchmark_hud()).map_err(Error::msg)?;
+		overlay.read_with(cx, |v, _| v.benchmark_hud()).map_err(color_eyre::eyre::Error::msg)?;
+
 	eyre::ensure!(
 		hud != quick && color.is_some() != quick && loupe == expanded,
 		"Unexpected sampler state"
 	);
+
 	let mode = if quick {
 		"quick"
 	} else if expanded {
@@ -568,6 +667,7 @@ async fn measure_producer(
 	} else {
 		"collapsed"
 	};
+
 	println!(
 		"mode={mode} producer_hz={hz} frames={} prepare_p95_ms={:.3} flush_return_p95_ms={:.3} wake_p95_ms={:.3} submit_p95_ms={:.3} max_ms={:.3} work_over_budget={over_budget} missed_deadlines={missed} host_idle_pct={idle}",
 		work.len(),
@@ -577,6 +677,7 @@ async fn measure_producer(
 		p95(&mut work),
 		work.last().expect("producer replay contains pointer positions")
 	);
+
 	Ok(())
 }
 
@@ -647,7 +748,7 @@ async fn measure(
 					cx,
 				)
 			})
-			.map_err(Error::msg)?;
+			.map_err(color_eyre::eyre::Error::msg)?;
 		handlers.push(now.elapsed().as_secs_f64() * 1_000.);
 	}
 

@@ -22,7 +22,7 @@ use objc2_app_kit::{
 use crate::macos::updater::Updater;
 use crate::macos::{
 	platform,
-	settings::{self, Pane, Settings, Shortcuts},
+	settings::{self, BINDINGS, Pane, Settings, Shortcuts},
 };
 
 pub(in crate::macos) fn run() -> Result<()> {
@@ -39,7 +39,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 			let result: Result<()> = async {
 				let keys = Rc::new(RefCell::new(Shortcuts {
 					manager: GlobalHotKeyManager::new()?,
-					keys: settings::BINDINGS.map(|(name, default, _)| {
+					keys: BINDINGS.map(|(name, default, _)| {
 						Shortcuts::parse(&settings::stored(name, default))
 					}),
 				}));

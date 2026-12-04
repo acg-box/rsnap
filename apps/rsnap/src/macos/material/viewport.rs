@@ -9,7 +9,7 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSPoint, NSRect};
 use objc2_quartz_core::{CALayer, CATransform3D};
 
-use crate::macos::selection::rect;
+use crate::macos::selection;
 
 const WIDTH: f64 = 480.;
 const HEIGHT: f64 = 292.;
@@ -25,16 +25,22 @@ impl Viewport {
 		if screen.size.width <= WIDTH && screen.size.height <= HEIGHT {
 			return None;
 		}
+
 		let parent = unsafe { metal.superview() }?;
 		let height = screen.size.height.min(HEIGHT);
-		let initial = rect(0., screen.size.height - height, screen.size.width.min(WIDTH), height);
+		let initial =
+			selection::rect(0., screen.size.height - height, screen.size.width.min(WIDTH), height);
 		let view = NSView::initWithFrame(NSView::alloc(metal.mtm()), initial);
+
 		view.setWantsLayer(true);
+
 		let layer = view.layer()?;
+
 		layer.setMasksToBounds(true);
 		// GPUI keeps the original full-window surface for hits, messages, and the frozen editor.
 		parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(metal));
 		view.setBoundsOrigin(initial.origin);
+
 		Some(Self { view, metal: metal.retain(), layer, translation: Cell::default() })
 	}
 	pub(super) fn follow(&self, screen: NSRect, pointer: NSRect, panels: [Option<NSRect>; 2]) {
@@ -53,13 +59,16 @@ impl Viewport {
 		} else {
 			NSPoint::ZERO
 		};
+
 		if next.is_none() && self.translation.get() == translation {
 			return;
 		}
+
 		if let Some(next) = next {
 			self.view.setFrame(next);
 			self.view.setBoundsOrigin(next.origin);
 		}
+
 		if self.translation.replace(translation) != translation {
 			self.layer.setSublayerTransform(CATransform3D::new_translation(
 				translation.x,
@@ -71,6 +80,7 @@ impl Viewport {
 
 	pub(super) fn local(&self, frame: NSRect) -> NSRect {
 		let offset = self.translation.get();
+
 		CGRectOffset(frame, -offset.x, -offset.y)
 	}
 }
@@ -81,8 +91,10 @@ fn group_translation(bounds: NSRect, required: NSRect) -> NSPoint {
 		let centered = (origin + (span - extent) * 0.5 - view).round();
 		let first = (origin + span - view - extent).ceil();
 		let last = (origin - view).floor();
+
 		if first <= last { centered.clamp(first, last) } else { origin - view }
 	};
+
 	NSPoint::new(
 		axis(required.origin.x, required.size.width, bounds.origin.x, bounds.size.width),
 		axis(required.origin.y, required.size.height, bounds.origin.y, bounds.size.height),
@@ -93,42 +105,52 @@ fn moved(current: NSRect, screen: NSRect, required: NSRect) -> Option<NSRect> {
 	if CGRectContainsRect(current, required) || required.is_empty() {
 		return None;
 	}
+
 	let axis = |origin: f64, len: f64, extent: f64, preferred: f64| {
 		// Round outward before centering. A wide panel can start on a half point.
 		let first = origin.floor();
 		let last = (origin + len).ceil();
 		let size = preferred.max(last - first).min(extent);
+
 		(((first + last - size) * 0.5).round().clamp(0., extent - size), size)
 	};
 	let (x, w) = axis(required.origin.x, required.size.width, screen.size.width, WIDTH);
 	let (y, h) = axis(required.origin.y, required.size.height, screen.size.height, HEIGHT);
-	Some(rect(x, y, w, h))
+
+	Some(selection::rect(x, y, w, h))
 }
 
 #[cfg(test)]
 mod tests {
-	use super::*;
+
+	use crate::macos::material::viewport::{self, CGRectContainsRect, CGRectOffset, HEIGHT, WIDTH};
+	use crate::macos::selection;
+
 	#[test]
 	fn keeps_visible_controls_on_screen_across_jumps() {
-		let screen = rect(0., 0., 2560., 1080.);
-		let mut current = rect(0., 788., WIDTH, HEIGHT);
+		let screen = selection::rect(0., 0., 2_560., 1_080.);
+		let mut current = selection::rect(0., 788., WIDTH, HEIGHT);
+
 		for required in [
-			rect(25., 805., 325., 181.),
-			rect(2100.5, 10.5, 350., 195.),
-			rect(0., 0., 280., 182.),
-			rect(1800.25, 843., 650.25, 219.),
-			rect(300.75, 22.75, 612., 317.),
-			rect(2440., 960., 120., 120.),
-			rect(2291., 607.5, 269., 180.25),
+			selection::rect(25., 805., 325., 181.),
+			selection::rect(2_100.5, 10.5, 350., 195.),
+			selection::rect(0., 0., 280., 182.),
+			selection::rect(1_800.25, 843., 650.25, 219.),
+			selection::rect(300.75, 22.75, 612., 317.),
+			selection::rect(2_440., 960., 120., 120.),
+			selection::rect(2_291., 607.5, 269., 180.25),
 		] {
-			current = moved(current, screen, required).unwrap_or(current);
+			current = viewport::moved(current, screen, required).unwrap_or(current);
+
 			assert!(CGRectContainsRect(current, required) && CGRectContainsRect(screen, current));
-			let shift = group_translation(current, required);
+
+			let shift = viewport::group_translation(current, required);
 			let local = CGRectOffset(required, -shift.x, -shift.y);
+
 			assert!(CGRectContainsRect(current, local));
 			assert_eq!(CGRectOffset(local, shift.x, shift.y), required);
 			assert_eq!((shift.x.fract(), shift.y.fract()), (0., 0.));
-			assert_eq!(moved(current, screen, required), None);
+			assert_eq!(viewport::moved(current, screen, required), None);
 		}
 	}
 }

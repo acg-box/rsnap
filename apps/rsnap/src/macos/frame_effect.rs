@@ -2,6 +2,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use color_eyre::eyre::{self, Result};
+use gpui::Window;
 use image::RgbaImage;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSUserDefaults};
@@ -70,6 +71,7 @@ impl FramePreferences {
 			"scroll_capture" => source == CaptureFrameSourceKind::ScrollCapture,
 			_ => false,
 		};
+
 		self.background.filter(|_| applies)
 	}
 }
@@ -80,7 +82,7 @@ pub(super) struct FrameEffect {
 	wallpaper: Option<PathBuf>,
 }
 impl FrameEffect {
-	pub fn for_export(source: CaptureFrameSourceKind, window: &gpui::Window) -> Option<Self> {
+	pub fn for_export(source: CaptureFrameSourceKind, window: &Window) -> Option<Self> {
 		let background = FramePreferences::read().for_source(source)?;
 		let wallpaper = (background == CaptureFrameBackgroundKind::SystemWallpaper)
 			.then(|| Self::wallpaper_path(window))
@@ -96,7 +98,7 @@ impl FrameEffect {
 			_ => CaptureFrameBackgroundKind::SystemWallpaper,
 		}
 	}
-	fn wallpaper_path(window: &gpui::Window) -> Option<PathBuf> {
+	fn wallpaper_path(window: &Window) -> Option<PathBuf> {
 		let screen = platform::native_view(window)?.window()?.screen()?;
 		let path = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?.path()?;
 
@@ -140,22 +142,33 @@ impl FrameEffect {
 
 #[cfg(test)]
 mod tests {
-	use super::*;
+	use std::process;
+
 	use image::Rgba;
 	use objc2::AnyThread as _;
 
+	use crate::macos::frame_effect::{
+		ALL_SCREENSHOTS, Arc, CaptureFrameBackgroundKind, FrameEffect, FramePreferences, NSString,
+		NSUserDefaults, RgbaExportImage, RgbaImage,
+	};
+	use rsnap_capture_core::CaptureFrameBackgroundKind::{Graphite, SystemWallpaper};
+	use rsnap_capture_core::CaptureFrameSourceKind::{
+		DragRegion, FullScreen, ScrollCapture, Unknown, Window,
+	};
+
 	#[test]
 	fn fresh_preferences_frame_all_screenshot_sources_including_full_screen() {
-		use CaptureFrameSourceKind::{DragRegion, FullScreen, ScrollCapture, Unknown, Window};
-		let suite =
-			NSString::from_str(&format!("ink.hack.rsnap.test.frame-{}", std::process::id()));
+		let suite = NSString::from_str(&format!("ink.hack.rsnap.test.frame-{}", process::id()));
 		let prefs =
 			NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&suite)).unwrap();
 		let selected = FramePreferences::from_defaults(&prefs);
+
 		assert_eq!(selected.scope, ALL_SCREENSHOTS);
+
 		for source in [Window, DragRegion, ScrollCapture, FullScreen] {
 			assert_eq!(selected.for_source(source), Some(CaptureFrameBackgroundKind::Aurora));
 		}
+
 		assert_eq!(selected.for_source(Unknown), None);
 
 		let pixel = Rgba([48, 171, 63, 255]);
@@ -166,6 +179,7 @@ mod tests {
 			wallpaper: None,
 		};
 		let result = frame.render(Arc::new(image), 2_000).unwrap();
+
 		assert!(result.width() > 40 && result.height() > 24);
 		assert_eq!(*result.as_image().get_pixel(result.width() / 2, result.height() / 2), pixel);
 		assert_ne!(*result.as_image().get_pixel(0, 0), pixel);
@@ -173,17 +187,19 @@ mod tests {
 
 	#[test]
 	fn explicit_and_legacy_frame_preferences_keep_their_scope() {
-		use CaptureFrameBackgroundKind::{Graphite, SystemWallpaper};
-		use CaptureFrameSourceKind::{DragRegion, FullScreen, ScrollCapture, Window};
 		for (enabled, preset) in
 			[(Some(false), Some("aurora")), (None, Some("linen")), (Some(true), Some("none"))]
 		{
 			let frame = FramePreferences::resolve(enabled, preset, Some(ALL_SCREENSHOTS));
+
 			assert_eq!(frame.for_source(Window), None);
 		}
+
 		let legacy = FramePreferences::resolve(Some(true), None, None);
+
 		assert_eq!(legacy.for_source(Window), Some(SystemWallpaper));
 		assert_eq!(legacy.for_source(FullScreen), None);
+
 		for (scope, expected) in [
 			("window", [true, false, false, false]),
 			("drag_region", [false, true, true, false]),
@@ -193,6 +209,7 @@ mod tests {
 			(ALL_SCREENSHOTS, [true; 4]),
 		] {
 			let frame = FramePreferences::resolve(Some(true), Some("graphite"), Some(scope));
+
 			for (source, selected) in
 				[Window, DragRegion, ScrollCapture, FullScreen].into_iter().zip(expected)
 			{
