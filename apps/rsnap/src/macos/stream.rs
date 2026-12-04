@@ -171,8 +171,8 @@ pub(super) struct LiveFeed {
 	pub wake: Receiver<()>,
 	started: Receiver<Result<(), String>>,
 }
-// ScreenCaptureKit constructs the feed on its callback queue, then transfers it to
-// the GPUI owner. Pointer streams serialize configuration updates and stop in the worker.
+// The stream is constructed on the ScreenCaptureKit callback queue and moved once
+// to the GPUI owner. Only that owner reads its output and initiates stop.
 unsafe impl Send for LiveFeed {}
 
 impl LiveFeed {
@@ -318,11 +318,7 @@ impl Deref for LiveFeed {
 
 impl Drop for LiveFeed {
 	fn drop(&mut self) {
-		if let Some(region) = self.pointer.take() {
-			region.stop(&self.stream, self.output.clone());
-		} else {
-			unsafe { self.stream.stopCaptureWithCompletionHandler(None) };
-		}
+		unsafe { self.stream.stopCaptureWithCompletionHandler(None) };
 	}
 }
 
