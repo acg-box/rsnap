@@ -63,12 +63,15 @@ impl Viewport {
 		let min_height =
 			viewport_height(current, screen, required, panels[1].is_some(), moved_vertically);
 		let next = moved(current, screen, required, min_height);
-		// A lone halo already moves as a CALayer. The glass panels and their foreground
-		// move together so AppKit does not rebuild cursor regions at every position.
-		let translation = if panels.iter().any(Option::is_some) {
-			group_translation(next.unwrap_or(current), required)
-		} else {
-			NSPoint::ZERO
+		let bounds = next.unwrap_or(current);
+		let translation = match panels {
+			[None, None] => NSPoint::ZERO,
+			// Center the expanded panels independently of the space reserved for the pointer.
+			// Their viewport-local positions can then stay fixed as that space changes.
+			[Some(hud), Some(loupe)] => {
+				group_translation(bounds, required, CGRectUnion(hud, loupe))
+			},
+			_ => group_translation(bounds, required, required),
 		};
 
 		if next.is_none() && self.translation.get() == translation {
@@ -120,19 +123,34 @@ fn viewport_height(
 	}
 }
 
-// Keep the controls inside the viewport both before and after composition.
-fn group_translation(bounds: NSRect, required: NSRect) -> NSPoint {
-	let axis = |origin: f64, span: f64, view: f64, extent: f64| {
-		let centered = (origin + (span - extent) * 0.5 - view).round();
-		let first = (origin + span - view - extent).ceil();
-		let last = (origin - view).floor();
+// Center the panels while keeping the complete footprint inside the viewport.
+fn group_translation(bounds: NSRect, required: NSRect, anchor: NSRect) -> NSPoint {
+	let axis =
+		|origin: f64, span: f64, view: f64, extent: f64, anchor_origin: f64, anchor_span: f64| {
+			let centered = (anchor_origin + (anchor_span - extent) * 0.5 - view).round();
+			let first = (origin + span - view - extent).ceil();
+			let last = (origin - view).floor();
 
-		if first <= last { centered.clamp(first, last) } else { origin - view }
-	};
+			if first <= last { centered.clamp(first, last) } else { origin - view }
+		};
 
 	NSPoint::new(
-		axis(required.origin.x, required.size.width, bounds.origin.x, bounds.size.width),
-		axis(required.origin.y, required.size.height, bounds.origin.y, bounds.size.height),
+		axis(
+			required.origin.x,
+			required.size.width,
+			bounds.origin.x,
+			bounds.size.width,
+			anchor.origin.x,
+			anchor.size.width,
+		),
+		axis(
+			required.origin.y,
+			required.size.height,
+			bounds.origin.y,
+			bounds.size.height,
+			anchor.origin.y,
+			anchor.size.height,
+		),
 	)
 }
 
@@ -254,13 +272,31 @@ mod tests {
 
 			assert!(CGRectContainsRect(current, required) && CGRectContainsRect(screen, current));
 
-			let shift = viewport::group_translation(current, required);
+			let shift = viewport::group_translation(current, required, required);
 			let local = CGRectOffset(required, -shift.x, -shift.y);
 
 			assert!(CGRectContainsRect(current, local));
 			assert_eq!(CGRectOffset(local, shift.x, shift.y), required);
 			assert_eq!((shift.x.fract(), shift.y.fract()), (0., 0.));
 			assert_eq!(viewport::moved(current, screen, required, HEIGHT), None);
+		}
+	}
+
+	#[test]
+	fn centers_expanded_panels_while_the_pointer_changes_the_footprint() {
+		let viewport = selection::rect(100., 100., WIDTH, HEIGHT);
+		let panels = selection::rect(204., 220., 140., 130.);
+		let first = selection::rect(200., 190., 205., 175.);
+		let second = selection::rect(200., 204., 144., 156.);
+		let shift = viewport::group_translation(viewport, first, panels);
+
+		assert_eq!(viewport::group_translation(viewport, second, panels), shift);
+
+		for required in [first, second] {
+			let local = CGRectOffset(required, -shift.x, -shift.y);
+
+			assert!(CGRectContainsRect(viewport, local));
+			assert_eq!(CGRectOffset(local, shift.x, shift.y), required);
 		}
 	}
 }
