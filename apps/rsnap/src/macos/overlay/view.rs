@@ -148,13 +148,19 @@ impl Overlay {
 }
 
 impl Overlay {
-	fn place_native(&self, primary: Frame, loupe: Option<Frame>, rgb: Option<Rgb>, dark: bool) {
+	fn place_native(
+		&self,
+		primary: Frame,
+		loupe: Option<Frame>,
+		rgb: Option<Rgb>,
+		dark: bool,
+		grows_up: bool,
+	) {
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
 		let dragging = !frozen && scene.live_selection_preview.is_some();
 		let show_primary = frozen || (!self.quick && !dragging);
 		let m = self.frame.monitor;
-		let y = primary.1;
 		let selection = scene
 			.frozen_selection
 			.or(scene.live_selection_preview)
@@ -188,12 +194,7 @@ impl Overlay {
 						})
 						.collect();
 
-					Content::Toolbar {
-						items,
-						above: scene
-							.frozen_selection
-							.is_some_and(|r| y < (r.y - m.origin.y) as f32),
-					}
+					Content::Toolbar { items, above: grows_up }
 				} else {
 					Content::Hud { position: self.coordinates(), rgb, hint: self.hud_hint }
 				};
@@ -289,7 +290,7 @@ impl Overlay {
 			gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
 		);
 
-		self.update_live_at(self.chrome_bounds(None, false), dark);
+		self.update_live_at(self.hud_bounds(), dark);
 	}
 	fn update_live_at(&self, primary: Frame, dark: bool) -> Option<chrome::Loupe> {
 		let scene = self.core.scene_model();
@@ -309,7 +310,7 @@ impl Overlay {
 			// Publish the position, glass, text, and sampled pixels in the same transaction.
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
-			self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark);
+			self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark, false);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
 
 			CATransaction::commit();
@@ -433,8 +434,13 @@ impl Render for Overlay {
 			window.appearance(),
 			gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
 		);
-		let primary = self.chrome_bounds(scene.frozen_selection, self.scroll.is_some());
-		let (_, y, _, _) = primary;
+		let (primary, grows_up) = if let Some(selection) = scene.frozen_selection {
+			self.toolbar_layout(selection, self.scroll.is_some())
+		} else {
+			let hud = self.hud_bounds();
+
+			(hud, hud.1 > m.height as f32 * 0.5)
+		};
 		let mut fallback = None;
 
 		if frozen {
@@ -442,7 +448,7 @@ impl Render for Overlay {
 				mat.live_chrome.hide();
 			}
 
-			self.place_native(primary, None, None, dark);
+			self.place_native(primary, None, None, dark, grows_up);
 		} else {
 			fallback = self.update_live_at(primary, dark);
 		}
@@ -451,11 +457,9 @@ impl Render for Overlay {
 				root = root.child(preview);
 			}
 
-			let above = scene.frozen_selection.is_some_and(|r| y < (r.y - m.origin.y) as f32);
-
 			root = root.child(self.toolbar(
 				chrome::surface(self.material.as_ref(), primary, dark),
-				above,
+				grows_up,
 				dark,
 				cx,
 			));
@@ -468,14 +472,7 @@ impl Render for Overlay {
 			.clone()
 			.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
 		{
-			root = root.child(chrome::status_message(
-				primary,
-				scene
-					.frozen_selection
-					.map_or(primary.1 > m.height as f32 * 0.5, |r| y < (r.y - m.origin.y) as f32),
-				m.height as f32,
-				message,
-			));
+			root = root.child(chrome::status_message(primary, grows_up, m.height as f32, message));
 		}
 
 		if self.editor.as_ref().is_some_and(|e| e.editing_text()) {
