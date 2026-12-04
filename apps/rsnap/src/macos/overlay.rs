@@ -926,7 +926,7 @@ impl Overlay {
 			let _ = this.update_in(cx, |this, w, cx| {
 				this.busy = false;
 
-				let (x, y, width, height) = this.chrome_bounds(Some(r), true);
+				let ((x, y, width, height), _) = this.toolbar_layout(r, true);
 				let toolbar = GlobalRect::new(
 					m.origin.x + x as i32,
 					m.origin.y + y as i32,

@@ -21,6 +21,30 @@ pub(in crate::macos) const HALO: [(f32, u32, u32, f32); 3] = [
 	(3.2, 0xe8fdfff2, 0, 0.),
 ];
 
+// The second row expands away from the selection, or inward from a screen edge
+// when neither side has room for the toolbar.
+fn toolbar_position(
+	top: f32,
+	bottom: f32,
+	height: f32,
+	screen: f32,
+	prefer_top: bool,
+) -> (f32, bool) {
+	let above = top - height - 10. * SCALE;
+	let below = bottom + 10. * SCALE;
+	let limit = (screen - height - 10.).max(10.);
+
+	if above >= 10. && (prefer_top || below > limit) {
+		(above, true)
+	} else if below <= limit {
+		(below, false)
+	} else if prefer_top {
+		(10., false)
+	} else {
+		(limit, true)
+	}
+}
+
 impl Overlay {
 	fn style_tool(&self) -> Option<ToolbarItemKind> {
 		self.core
@@ -50,54 +74,55 @@ impl Overlay {
 				as i32,
 		)
 	}
-	pub(super) fn chrome_bounds(&self, selection: Option<GlobalRect>, scroll: bool) -> Frame {
+	pub(super) fn toolbar_layout(&self, r: GlobalRect, scroll: bool) -> (Frame, bool) {
 		let m = self.frame.monitor;
+		let count = self.core.scene_model().toolbar_items.len() as f32;
+		let width = (24. + 24. * count + 4. * (count - 1.)) * SCALE;
+		let height = if !scroll && self.style_tool().is_some() { 60. } else { 30. };
+		let top = (r.y - m.origin.y) as f32;
+		let (y, grows_up) = toolbar_position(
+			top,
+			top + r.height as f32,
+			height,
+			m.height as f32,
+			self.toolbar_above,
+		);
+		let x = (r.x - m.origin.x) as f32 + (r.width as f32 - width) * 0.5;
 
-		if let Some(r) = selection {
-			let count = self.core.scene_model().toolbar_items.len() as f32;
-			let width = (24. + 24. * count + 4. * (count - 1.)) * SCALE;
-			let height = if !scroll && self.style_tool().is_some() { 60. } else { 30. };
-			let top = (r.y - m.origin.y) as f32;
-			let above = top - height - 10. * SCALE;
-			let below = top + r.height as f32 + 10. * SCALE;
-			let y = if self.toolbar_above || above < 10. {
-				below.min(m.height as f32 - height - 10.)
-			} else {
-				above
-			};
-			let x = (r.x - m.origin.x) as f32 + r.width as f32 * 0.5 - width * 0.5;
-
-			(x.clamp(10., (m.width as f32 - width - 10.).max(10.)), y.max(10.), width, height)
-		} else if self.quick {
-			(0., 0., 0., 0.)
-		} else {
-			let hint = self.hud_hint;
-			let position = self.coordinates();
-			let digits = |n: i32| {
-				n.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(n < 0)
-			};
-			let length = "x=,y=".len() + digits(position.0) + digits(position.1);
-			let (width, height) = foreground::stable_hud_size(&self.hud_label_band, length, hint);
-			let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
-			let mut x = px + 48.;
-
-			if x + width > m.width as f32 - 6. {
-				x = px - width - 48.;
-			}
-
-			let mut y = py + 24.;
-
-			if y + height > m.height as f32 - 6. {
-				y = py - 24. - height;
-			}
-
-			(
-				x.clamp(6., (m.width as f32 - width - 6.).max(6.)),
-				y.clamp(6., (m.height as f32 - height - 6.).max(6.)),
-				width,
-				height,
-			)
+		((x.clamp(10., (m.width as f32 - width - 10.).max(10.)), y, width, height), grows_up)
+	}
+	pub(super) fn hud_bounds(&self) -> Frame {
+		if self.quick {
+			return (0., 0., 0., 0.);
 		}
+
+		let m = self.frame.monitor;
+		let hint = self.hud_hint;
+		let position = self.coordinates();
+		let digits = |n: i32| {
+			n.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(n < 0)
+		};
+		let length = "x=,y=".len() + digits(position.0) + digits(position.1);
+		let (width, height) = foreground::stable_hud_size(&self.hud_label_band, length, hint);
+		let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
+		let mut x = px + 48.;
+
+		if x + width > m.width as f32 - 6. {
+			x = px - width - 48.;
+		}
+
+		let mut y = py + 24.;
+
+		if y + height > m.height as f32 - 6. {
+			y = py - 24. - height;
+		}
+
+		(
+			x.clamp(6., (m.width as f32 - width - 6.).max(6.)),
+			y.clamp(6., (m.height as f32 - height - 6.).max(6.)),
+			width,
+			height,
+		)
 	}
 	pub(super) fn enabled(&self, k: ToolbarItemKind, default: bool) -> bool {
 		if self.busy {
@@ -474,4 +499,30 @@ fn color(c: FrozenOverlayEditColor) -> Rgba {
 	let [r, g, b, a] = c.export_rgba();
 
 	gpui::rgba(u32::from_be_bytes([r, g, b, a]))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{SCALE, toolbar_position};
+
+	#[test]
+	fn toolbar_prefers_the_configured_side_and_keeps_both_rows_on_screen() {
+		let gap = 10. * SCALE;
+
+		for height in [30., 60.] {
+			let above = (140. - height - gap, true);
+			let below = (380. + gap, false);
+
+			assert_eq!(toolbar_position(140., 380., height, 600., true), above);
+			assert_eq!(toolbar_position(140., 380., height, 600., false), below);
+			assert_eq!(toolbar_position(0., 380., height, 600., true), below);
+			assert_eq!(toolbar_position(140., 600., height, 600., false), above);
+			assert_eq!(toolbar_position(0., 600., height, 600., true), (10., false));
+			assert_eq!(toolbar_position(0., 600., height, 600., false), (590. - height, true));
+		}
+
+		// A single row fits below, but opening the style controls needs the space above.
+		assert_eq!(toolbar_position(140., 550., 30., 600., false), (550. + gap, false));
+		assert_eq!(toolbar_position(140., 550., 60., 600., false), (80. - gap, true));
+	}
 }

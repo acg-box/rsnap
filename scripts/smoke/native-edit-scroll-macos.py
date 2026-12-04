@@ -68,7 +68,7 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only):
     (w, h, scale), events, process = edge.start_session(app, processes, prefs, ["scroll-background"], probe, record_offset)
     scale = int(scale)
     x, y, width, height = min(252, max(0, int(w)-528)) + 40, 140, 440, 240
-    button_y = y-10*(30/34)-15
+    button_y = y + height + 10 * (30 / 34) + 15
     seq = 0
 
     def key(command):

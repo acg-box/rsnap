@@ -54,7 +54,7 @@ def overlays(app, processes, prefs, probe, output):
     edges.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff ")
     mouse(probe, "waypoints", 235, 445)
     snapshot(output, "selection", "260,63,504,410")
-    mouse(probe, "click-point", 389, 116)
+    mouse(probe, "click-point", 389, 404)
     mouse(probe, "waypoints", 235, 445)
     snapshot(output, "annotation", "260,55,504,420")
     edges.system_events(f"tell {process}\nset frontmost to true\nkey code 53\nend tell")
