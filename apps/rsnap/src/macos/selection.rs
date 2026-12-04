@@ -152,18 +152,28 @@ impl Selection {
 				&& b.origin.y + b.size.height <= bounds.size.height - 8.
 		};
 		let above = rect(x, r.origin.y + r.size.height + 8., w, h);
-		let pos = if fits(outside) && !intersects(outside) {
-			outside.origin
-		} else if intersects(outside) && fits(above) && !intersects(above) {
-			above.origin
-		} else {
-			NSPoint::new(
-				(x - 8.).clamp(8., (bounds.size.width - w - 8.).max(8.)),
-				(r.origin.y + 8.).clamp(8., (bounds.size.height - h - 8.).max(8.)),
-			)
-		};
+		let inside = rect(
+			(x - 8.).clamp(8., (bounds.size.width - w - 8.).max(8.)),
+			(r.origin.y + 8.).clamp(8., (bounds.size.height - h - 8.).max(8.)),
+			w,
+			h,
+		);
+		let frame = [outside, above, inside]
+			.into_iter()
+			.find(|&b| fits(b) && !intersects(b))
+			.unwrap_or_else(|| {
+				// A full-height selection can have the toolbar inside its lower edge.
+				let mut frame = inside;
+				if let Some(t) = self.glass {
+					frame.origin.y = t.max().y + 8.;
+					if !fits(frame) {
+						frame.origin.y = t.origin.y - h - 8.;
+					}
+				}
+				frame
+			});
 
-		Badge { text, frame: rect(pos.x, pos.y, w, h) }
+		Badge { text, frame }
 	}
 
 	fn bitmap_bounds(&self, bounds: NSRect, dimensions: (u32, u32)) -> NSRect {
@@ -323,6 +333,26 @@ mod tests {
 	use objc2_core_graphics::CGPath;
 	use objc2_foundation::NSPoint;
 	use std::ptr;
+	#[test]
+	fn full_height_badge_clears_the_inset_toolbar() {
+		let screen = rect(0., 0., 1440., 900.);
+		for height in [30., 60.] {
+			let glass = rect(550., 10., 340., height);
+			let selected = Selection {
+				rect: rect(500., 0., 440., 900.),
+				glass: Some(glass),
+				loupe: None,
+				handles: true,
+				inward: false,
+				dimensions: Some((880, 1800)),
+				scale: 2.,
+			};
+			let badge = selected.badge(screen, (880, 1800));
+			assert!(badge.frame.origin.y > glass.max().y);
+			assert!(objc2_core_graphics::CGRectContainsRect(screen, badge.frame));
+		}
+	}
+
 	#[test]
 	fn a_small_selection_invalidates_its_badge_and_external_glass() {
 		let display = rect(0., 0., 2560., 1080.);
