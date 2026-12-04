@@ -8,6 +8,7 @@ use std::{
 };
 
 use color_eyre::eyre::{self, Report, Result};
+use image::ImageFormat;
 use objc2::{AnyThread as _, ClassType as _};
 use objc2_foundation::{NSArray, NSData, NSDictionary};
 use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest};
@@ -45,9 +46,15 @@ pub(super) fn worker() -> Result<()> {
 
 	let requests = NSArray::from_slice(&[request.as_super().as_super()]);
 
-	handler
-		.performRequests_error(&requests)
-		.map_err(|e| eyre::eyre!("{}", e.localizedDescription()))?;
+	if let Err(error) = handler.performRequests_error(&requests) {
+		// Vision can fail on a blank selection. Decode only on the error path
+		// and never discard a recognition failure for a nonuniform image.
+		if is_solid_png(&png) {
+			return Ok(());
+		}
+
+		return Err(eyre::eyre!("{}", error.localizedDescription()));
+	}
 
 	let mut lines = Vec::new();
 
@@ -70,6 +77,15 @@ pub(super) async fn recognize(png: &[u8]) -> Result<String> {
 	command.arg(ARGUMENT);
 
 	run(&mut command, png, Duration::from_secs(12)).await
+}
+
+fn is_solid_png(png: &[u8]) -> bool {
+	let Ok(image) = image::load_from_memory_with_format(png, ImageFormat::Png) else {
+		return false;
+	};
+	let mut pixels = image.as_bytes().chunks_exact(usize::from(image.color().bytes_per_pixel()));
+
+	pixels.next().is_some_and(|first| pixels.all(|pixel| pixel == first))
 }
 
 async fn run(
@@ -105,6 +121,29 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
+	use std::io::Cursor;
+
+	use image::{ImageFormat, RgbaImage};
+
+	#[test]
+	fn solid_detection_keeps_even_one_changed_pixel() {
+		let mut image = RgbaImage::from_pixel(20, 12, image::Rgba([26, 40, 100, 255]));
+		let encode = |image: &RgbaImage| {
+			let mut png = Cursor::new(Vec::new());
+
+			image.write_to(&mut png, ImageFormat::Png).expect("encode PNG");
+
+			png.into_inner()
+		};
+
+		assert!(super::is_solid_png(&encode(&image)));
+
+		image.get_pixel_mut(19, 11)[0] += 1;
+
+		assert!(!super::is_solid_png(&encode(&image)));
+		assert!(!super::is_solid_png(b"invalid PNG"));
+	}
+
 	#[test]
 	fn stalled_worker_times_out_even_when_stdin_is_full() {
 		let mut command = smol::process::Command::new("/bin/sleep");
