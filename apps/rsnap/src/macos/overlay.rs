@@ -10,7 +10,7 @@ mod view;
 
 pub(super) use recovery::Recovery;
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -84,7 +84,7 @@ pub(super) struct Overlay {
 	quick_backdrop: Option<snapshot_window::SnapshotWindow>,
 	toolbar_above: bool,
 	hud_hint: bool,
-	hud_label_band: Cell<Option<usize>>,
+	hud_size: OnceCell<(f32, f32)>,
 	display_top: f64,
 	inward_handles: bool,
 	busy: bool,
@@ -152,7 +152,7 @@ impl Overlay {
 			toolbar_above,
 			display_top: CGDisplayBounds(CGMainDisplayID()).size.height,
 			hud_hint,
-			hud_label_band: Cell::new(None),
+			hud_size: OnceCell::new(),
 			inward_handles,
 			busy: false,
 			pointer: window.mouse_position(),
@@ -163,6 +163,7 @@ impl Overlay {
 		frame: DesktopFrame,
 		quick_session: Option<(QuickEscape, Recovery)>,
 	) {
+		self.hud_size.take();
 		self.frame = frame;
 		(self.quick_escape, self._recovery) = quick_session.unzip();
 	}
