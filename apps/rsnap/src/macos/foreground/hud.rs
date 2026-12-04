@@ -10,7 +10,7 @@ use rsnap_capture_core::Rgb;
 pub(super) struct Hud {
 	position: Retained<CALayer>,
 	sample: Retained<CALayer>,
-	layout: Option<(NSRect, f64, bool, bool, usize)>,
+	layout: Option<(NSRect, f64, bool, bool)>,
 	last_point: Option<(i32, i32)>,
 	last_color: Option<Rgb>,
 	// Logical source widths before the parent stretches the native bitmap to fit.
@@ -50,7 +50,7 @@ impl Hud {
 		hint: bool,
 	) {
 		let text = format!("x={},y={}", point.0, point.1);
-		let key = (bounds, scale, chrome.dark, hint, text.len());
+		let key = (bounds, scale, chrome.dark, hint);
 		let layout = self.layout != Some(key);
 		let h = bounds.size.height;
 		let w = bounds.size.width;
@@ -59,11 +59,11 @@ impl Hud {
 			return;
 		}
 		if layout {
-			let width = foreground::hud_text_size(text.len()).width;
+			let swatch = foreground::hud_swatch_x(bounds, hint);
 
 			// Split the bitmap in the blank space at a device-pixel boundary.
-			self.split = ((18. + width) * scale).round() / scale;
-			self.swatch_x = 24. + width - self.split;
+			self.split = ((swatch - 6.) * scale).round() / scale;
+			self.swatch_x = swatch - self.split;
 
 			let seam = w * (self.split * scale) / (w * scale).ceil();
 
@@ -117,7 +117,10 @@ impl Drop for Hud {
 
 #[cfg(test)]
 mod tests {
-	use std::ptr::{self, NonNull};
+	use std::{
+		cell::Cell,
+		ptr::{self, NonNull},
+	};
 
 	use objc2_app_kit::{NSColor, NSStringDrawing as _};
 	use objc2_core_foundation::{CFRetained, CFType};
@@ -176,6 +179,7 @@ mod tests {
 		for (dark, hint, scale) in [(false, false, 1.), (true, true, 2.)] {
 			let root = CALayer::layer();
 			let mut hud = Hud::new(&root);
+			let band = Cell::new(None);
 			let mut previous: Option<CFRetained<CGImage>> = None;
 
 			for (point, rgb) in [
@@ -184,10 +188,12 @@ mod tests {
 				((21, -842), Some(rgb)),
 				((22, -842), Some(rgb)),
 				((22, -842), Some(Rgb::new(91, 20, 99))),
+				((99, -842), Some(rgb)),
 				((100, -842), Some(rgb)),
+				((99, -842), Some(rgb)),
 			] {
 				let text = format!("x={},y={}", point.0, point.1);
-				let (w, h) = foreground::hud_size(text.len(), hint);
+				let (w, h) = foreground::stable_hud_size(&band, text.len(), hint);
 				let bounds = selection::rect(0., 0., w.into(), h.into());
 				let chrome = Chrome { dark, content: Content::Hud { position: point, rgb, hint } };
 
@@ -195,7 +201,8 @@ mod tests {
 
 				let detail = image(&hud.sample);
 
-				if point.0 == 20 || (point.0 == 22 && rgb.is_some_and(|c| c.r == 41)) {
+				if matches!(point.0, 20 | 100) || (point.0 == 22 && rgb.is_some_and(|c| c.r == 41))
+				{
 					assert!(ptr::eq(&*detail, previous.as_deref().unwrap()));
 				}
 

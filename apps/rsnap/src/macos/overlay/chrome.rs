@@ -77,7 +77,7 @@ impl Overlay {
 				n.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(n < 0)
 			};
 			let length = "x=,y=".len() + digits(position.0) + digits(position.1);
-			let (width, height) = foreground::hud_size(length, hint);
+			let (width, height) = foreground::stable_hud_size(&self.hud_label_band, length, hint);
 			let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 			let mut x = px + 48.;
 
