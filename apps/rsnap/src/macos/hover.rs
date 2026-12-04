@@ -12,10 +12,10 @@ use objc2_quartz_core::{
 	kCAMediaTimingFunctionLinear,
 };
 
-use crate::macos::selection;
+use crate::macos::{platform, selection};
 
 pub(super) struct Hover {
-	refresh_hz: f32,
+	frame_rates: Option<CAFrameRateRange>,
 	root: Retained<CALayer>,
 	passes: [Pass; 2],
 	corners: Retained<CAShapeLayer>,
@@ -34,12 +34,10 @@ impl Hover {
 		root.setHidden(true);
 		view.layer()?.addSublayer(&root);
 
-		let refresh_hz = view
-			.window()
-			.and_then(|w| w.screen())
-			.map_or(0., |s| s.maximumFramesPerSecond() as f32);
+		let frame_rates =
+			view.window().and_then(|w| w.screen()).and_then(|s| platform::frame_rate_range(&s));
 
-		Some(Self { root, passes, corners, current: Cell::new(None), refresh_hz })
+		Some(Self { root, passes, corners, current: Cell::new(None), frame_rates })
 	}
 	pub fn update(&self, area: Option<NSRect>, dark: bool, scale: f64) {
 		let next = area.map(|r| (r, dark, scale));
@@ -161,10 +159,8 @@ impl Hover {
 				)));
 			}
 
-			if self.refresh_hz > 0. {
-				let hz = self.refresh_hz;
-
-				animation.setPreferredFrameRateRange(CAFrameRateRange::new(hz, hz, hz));
+			if let Some(range) = self.frame_rates {
+				animation.setPreferredFrameRateRange(range);
 			}
 
 			animation.setDuration(2.45);

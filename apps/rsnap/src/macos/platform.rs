@@ -19,6 +19,7 @@ use objc2::runtime::AnyObject;
 use objc2::runtime::NSObject;
 use objc2::{AnyThread as _, MainThreadOnly as _, Message as _};
 use objc2_app_kit::NSApplication;
+use objc2_app_kit::NSScreen;
 use objc2_app_kit::NSWindow;
 use objc2_app_kit::{NSCursor, NSTrackingArea, NSTrackingAreaOptions};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
@@ -28,6 +29,7 @@ use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
 use objc2_foundation::NSDate;
 use objc2_foundation::NSISO8601DateFormatter;
 use objc2_foundation::{NSString, NSUserDefaults};
+use objc2_quartz_core::CAFrameRateRange;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tempfile::NamedTempFile;
 
@@ -35,6 +37,17 @@ use crate::macos::export::ScreenshotFormat;
 use crate::macos::overlay::Phase;
 use hover::Sampler;
 use rsnap_capture_core::MonitorRect;
+
+/// Allow the screen's current mode to lower its cadence between pointer updates.
+pub(super) fn frame_rate_range(screen: &NSScreen) -> Option<CAFrameRateRange> {
+	let maximum = screen.maximumFramesPerSecond() as f32;
+	let interval = screen.maximumRefreshInterval();
+	if maximum <= 0. || interval <= 0. {
+		return None;
+	}
+	let minimum = (interval.recip() as f32).min(maximum);
+	Some(CAFrameRateRange::new(minimum, maximum, 0.))
+}
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]

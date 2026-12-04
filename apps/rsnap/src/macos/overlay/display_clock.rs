@@ -9,9 +9,10 @@ use objc2::{
 };
 use objc2_app_kit::NSScreen;
 use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes};
-use objc2_quartz_core::{CADisplayLink, CAFrameRateRange, CATransaction};
+use objc2_quartz_core::{CADisplayLink, CATransaction};
 
 use crate::macos::overlay::Overlay;
+use crate::macos::platform;
 use rsnap_capture_core::CaptureMode;
 
 objc2::define_class!(
@@ -110,10 +111,9 @@ impl DisplayClock {
 		let target: Retained<Target> = unsafe { objc2::msg_send![super(alloc), init] };
 		let link =
 			unsafe { screen.displayLinkWithTarget_selector(&target, objc2::sel!(displayTick:)) };
-		let hz = screen.maximumFramesPerSecond() as f32;
-
-		if hz > 0. {
-			link.setPreferredFrameRateRange(CAFrameRateRange::new(hz, hz, hz));
+		if let Some(mut range) = platform::frame_rate_range(screen) {
+			range.preferred = range.maximum;
+			link.setPreferredFrameRateRange(range);
 		}
 
 		link.setPaused(true);
