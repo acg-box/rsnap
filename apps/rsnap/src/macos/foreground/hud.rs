@@ -154,7 +154,7 @@ mod tests {
 
 	#[test]
 	fn hud_width_matches_native_text_across_digit_boundaries() {
-		let attributes = foreground::attrs(&foreground::mono_font(), &NSColor::whiteColor());
+		let attributes = foreground::attrs(&foreground::hud_font(), &NSColor::whiteColor());
 		let measure =
 			|s: &str| unsafe { NSString::from_str(s).sizeWithAttributes(Some(&attributes)) };
 
