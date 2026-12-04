@@ -5,15 +5,13 @@ use objc2::{
 	DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained, runtime::AnyObject,
 };
 use objc2_app_kit::{
-	NSBezierPath, NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSGraphicsContext,
-	NSStringDrawing as _, NSView, NSWindingRule,
+	NSBezierPath, NSColor, NSFont, NSFontWeightMedium, NSGraphicsContext, NSStringDrawing as _,
+	NSView, NSWindingRule,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{CGPath, CGRectContainsRect, CGRectInset, CGRectUnion};
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::{CAShapeLayer, CATransaction};
-
-use crate::macos::foreground;
 
 objc2::define_class!(
 	#[unsafe(super(NSView))]
@@ -209,13 +207,10 @@ impl Badge {
 }
 
 fn badge_attributes(color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
-	let font = foreground::mono_font();
-	unsafe {
-		NSDictionary::from_slices(
-			&[NSFontAttributeName, NSForegroundColorAttributeName],
-			&[&*font, color],
-		)
+	thread_local! {
+		static FONT: Retained<NSFont> = NSFont::monospacedSystemFontOfSize_weight(13., unsafe { NSFontWeightMedium });
 	}
+	FONT.with(|font| super::foreground::attrs(font, color))
 }
 
 pub(super) struct SelectionState {

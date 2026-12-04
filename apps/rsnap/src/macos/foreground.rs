@@ -8,14 +8,13 @@ use std::{
 
 use color_eyre::eyre;
 use color_eyre::eyre::Result;
-use objc2::ClassType as _;
 use objc2::{
 	AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained,
 	runtime::AnyObject,
 };
 use objc2_app_kit::{
-	NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
-	NSGraphicsContext, NSStringDrawing as _, NSView,
+	NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSFontWeightRegular,
+	NSForegroundColorAttributeName, NSGraphicsContext, NSStringDrawing as _, NSView,
 };
 use objc2_core_foundation::CFData;
 use objc2_core_foundation::{CFRetained, CFType};
@@ -105,7 +104,7 @@ impl Chrome {
 		STYLES.with(|styles| {
 			styles[usize::from(self.dark)]
 				.get_or_init(|| {
-					let font = mono_font();
+					let font = hud_font();
 					let color = self.label();
 
 					std::rc::Rc::new(HudTextStyle {
@@ -367,19 +366,8 @@ pub fn register_fonts() -> Result<()> {
 	Ok(())
 }
 
-pub(super) fn mono_font() -> Retained<NSFont> {
-	thread_local! {
-		static FONT: Retained<NSFont> = {
-			let font: Option<Retained<NSFont>> = unsafe {
-				objc2::msg_send![NSFont::class(),monospacedSystemFontOfSize:13.0_f64,weight:0.23_f64]
-			};
-
-			font.or_else(|| NSFont::fontWithName_size(&NSString::from_str("Menlo-Regular"), 13.))
-				.unwrap_or_else(|| NSFont::systemFontOfSize_weight(13., 0.23))
-		};
-	}
-
-	FONT.with(Clone::clone)
+fn hud_font() -> Retained<NSFont> {
+	NSFont::monospacedSystemFontOfSize_weight(12.5, unsafe { NSFontWeightRegular })
 }
 
 pub(super) fn stable_hud_size(band: &Cell<Option<usize>>, length: usize, hint: bool) -> (f32, f32) {
@@ -410,7 +398,7 @@ fn hud_size(position_length: usize, hint: bool) -> (f32, f32) {
 fn hud_text_size(ascii_length: usize) -> objc2_foundation::NSSize {
 	thread_local! {
 		static CELL: objc2_foundation::NSSize = unsafe {
-			NSString::from_str("0").sizeWithAttributes(Some(&attrs(&mono_font(), &NSColor::whiteColor())))
+			NSString::from_str("0").sizeWithAttributes(Some(&attrs(&hud_font(), &NSColor::whiteColor())))
 		};
 	}
 
@@ -468,7 +456,7 @@ fn draw_label(s: &str, x: f64, h: f64, attrs: &NSDictionary<NSString, AnyObject>
 	size.width
 }
 
-fn attrs(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
+pub(super) fn attrs(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
 	unsafe {
 		NSDictionary::from_slices(
 			&[NSFontAttributeName, NSForegroundColorAttributeName],
