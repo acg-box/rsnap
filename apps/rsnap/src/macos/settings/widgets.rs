@@ -79,7 +79,7 @@ impl Value {
 }
 
 pub(super) enum Change {
-	FilenameEdited,
+	Refresh,
 	Choice(&'static str, &'static str),
 	Switch(&'static str, bool),
 	Number(&'static str, f64),

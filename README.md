@@ -167,6 +167,9 @@ Download the latest macOS zip:
 Unzip it and move `Rsnap.app` to `/Applications`. From v0.3.6, the app uses a Developer ID
 Application signature from Chang Liu (team `4N949UKQ55`) and contains an Apple notarization ticket.
 
+On a new user's first launch, Rsnap 0.4.0 asks macOS to open Rsnap at login.
+You can turn this off in **Settings → General → Open Rsnap at login**.
+
 Open **Settings → About → Check for Updates…** to update with Sparkle. Under
 **Automatic updates**, choose **Off**, **Check only**, or **Download**. The default is **Download**.
 
@@ -210,6 +213,11 @@ requires permission to send mouse and keyboard input on the test Mac.
 - `Esc` cancels capture.
 
 ### Screenshot format
+
+Rsnap saves screenshots to the Desktop by default. In 0.4.0, new users get an Aurora
+frame on saved and copied screenshots, including full-screen and scrolling captures.
+Choose **None** under **Settings → Files → Screenshot frame** for the original dimensions.
+The screenshot controls use glass with zero tint strength by default.
 
 Settings → Files → Screenshot format defaults to **SDR (PNG)**. On Apple silicon
 with macOS 15 or later, **HDR (HEIC)** preserves highlights in selections,
