@@ -10,7 +10,7 @@ homepage    = "https://acg-box.github.io/rsnap/"
 license     = "GPL-3.0"
 readme      = "README.md"
 repository  = "https://github.com/acg-box/rsnap"
-version     = "0.4.0"
+version     = "0.4.1"
 
 [workspace.dependencies]
 color-eyre         = { version = "~0.6" }
