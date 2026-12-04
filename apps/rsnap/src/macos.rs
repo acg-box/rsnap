@@ -7,6 +7,7 @@ mod foreground;
 mod frame_effect;
 mod hdr;
 mod hover;
+mod login_item;
 mod material;
 mod ocr;
 mod overlay;
@@ -84,6 +85,8 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 		_ => {},
 	}
 
+	// Check the first-launch defaults before AppKit and Sparkle store their own preferences.
+	login_item::initialize();
 	let app = gpui_platform::application();
 	let (tx, rx) = async_channel::unbounded();
 	let reopen = tx.clone();

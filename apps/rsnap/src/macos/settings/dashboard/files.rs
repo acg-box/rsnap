@@ -7,11 +7,12 @@ use gpui::{
 };
 
 use crate::macos::export::ScreenshotFormat;
+use crate::macos::frame_effect::{ALL_SCREENSHOTS, FrameEffect, FramePreferences};
+use crate::macos::platform;
 use crate::macos::settings::dashboard::Choices;
 use crate::macos::settings::dashboard::{self, BODY, CAPTION, ROW_INSET, Settings};
 use crate::macos::settings::{self, motion::Track, swatches::FRAMES};
 use crate::macos::settings::{FORMAT_KEY, PNG_COMPRESSION_KEY};
-use crate::macos::{material, platform};
 use rsnap_capture_core::PngCompression;
 
 impl Settings {
@@ -164,18 +165,13 @@ impl Settings {
 	}
 
 	fn frame_settings(&self, cx: &Context<Self>) -> Div {
-		let enabled = material::flag("captureFrameEffectEnabled", false);
-		let selected = settings::stored("captureFrameBackground", "system_wallpaper");
-		let current = if !enabled {
-			"none"
-		} else if FRAMES.iter().skip(1).any(|&(key, _)| key == selected) {
-			&selected
-		} else {
-			"system_wallpaper"
-		};
+		let frame = FramePreferences::read();
+		let selected = frame.background;
+		let enabled = selected.is_some();
 		let tray = dashboard::line().w_full().gap(gpui::px(6.)).children(FRAMES.iter().map(
 			|&(key, name)| {
-				let active = current == key;
+				let active =
+					selected == (key != "none").then(|| FrameEffect::background(Some(key)));
 				let highlight = self.motion.value(key, Track::Selection, f32::from(active));
 
 				self.interaction(key, dashboard::stack(), cx)
@@ -219,15 +215,23 @@ impl Settings {
 					}))
 			},
 		));
+		const SCOPES: Choices = &[
+			(ALL_SCREENSHOTS, "All screenshots"),
+			("window", "Windows"),
+			("drag_region", "Areas"),
+			("all", "Areas & windows"),
+			("scroll_capture", "Scroll"),
+		];
+		let choices = if frame.scope == "scroll_capture" { SCOPES } else { &SCOPES[..4] };
 		let scope = self.choice_control(
 			"captureFrameApplicability",
 			"Apply frame to",
-			&[("drag_region", "Area"), ("window", "Window"), ("all", "Both")],
-			&settings::stored("captureFrameApplicability", "window"),
+			choices,
+			&frame.scope,
 			enabled,
 		);
 		let scope_row =
-			self.row("Apply frame to", "", scope).when(!enabled, |row| row.text_color(self.dim()));
+			self.row("Apply to", "", scope).when(!enabled, |row| row.text_color(self.dim()));
 
 		self.section_block(
 			"Screenshot frame",
@@ -238,6 +242,10 @@ impl Settings {
 		)
 	}
 	fn set_frame(key: &str) {
+		// Keep the current scope when the user first chooses or disables a preset.
+		if platform::preference("captureFrameApplicability").is_none() {
+			settings::set("captureFrameApplicability", &FramePreferences::read().scope);
+		}
 		if key != "none" {
 			settings::set("captureFrameBackground", key);
 		}

@@ -7,60 +7,93 @@ use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSUserDefaults};
 
 use crate::macos::platform;
+use rsnap_capture_core::CaptureFrameBackgroundKind;
 use rsnap_capture_core::CaptureFramePlan;
 use rsnap_capture_core::CaptureFrameRenderImageRef;
+use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::{CaptureFrameRenderKind, RgbaExportImage};
 
+pub(super) const ALL_SCREENSHOTS: &str = "all_screenshots";
+
+pub(super) struct FramePreferences {
+	pub background: Option<CaptureFrameBackgroundKind>,
+	pub scope: String,
+}
+impl FramePreferences {
+	pub fn read() -> Self {
+		Self::from_defaults(&NSUserDefaults::standardUserDefaults())
+	}
+	fn from_defaults(prefs: &NSUserDefaults) -> Self {
+		let setting = |key| prefs.stringForKey(&NSString::from_str(key)).map(|s| s.to_string());
+		let key = NSString::from_str("captureFrameEffectEnabled");
+		let enabled = prefs.objectForKey(&key).map(|_| prefs.boolForKey(&key));
+
+		Self::resolve(
+			enabled,
+			setting("captureFrameBackground").as_deref(),
+			setting("captureFrameApplicability").as_deref(),
+		)
+	}
+	fn resolve(enabled: Option<bool>, saved: Option<&str>, scope: Option<&str>) -> Self {
+		let fresh = enabled.is_none() && saved.is_none();
+		let background = if fresh {
+			Some(CaptureFrameBackgroundKind::Aurora)
+		} else if enabled == Some(true) && saved != Some("none") {
+			Some(FrameEffect::background(saved))
+		} else {
+			None
+		};
+		let scope = match scope {
+			Some("both") => "all",
+			Some(value) => value,
+			None if fresh => ALL_SCREENSHOTS,
+			// Earlier versions enabled frames for windows unless the user selected a scope.
+			None => "window",
+		};
+
+		Self { background, scope: scope.into() }
+	}
+	fn for_source(&self, source: CaptureFrameSourceKind) -> Option<CaptureFrameBackgroundKind> {
+		let applies = match self.scope.as_str() {
+			ALL_SCREENSHOTS => source != CaptureFrameSourceKind::Unknown,
+			"all" => matches!(
+				source,
+				CaptureFrameSourceKind::Window
+					| CaptureFrameSourceKind::DragRegion
+					| CaptureFrameSourceKind::ScrollCapture
+			),
+			"window" => source == CaptureFrameSourceKind::Window,
+			"drag_region" => matches!(
+				source,
+				CaptureFrameSourceKind::DragRegion | CaptureFrameSourceKind::ScrollCapture
+			),
+			"scroll_capture" => source == CaptureFrameSourceKind::ScrollCapture,
+			_ => false,
+		};
+		self.background.filter(|_| applies)
+	}
+}
+
 pub(super) struct FrameEffect {
-	source: rsnap_capture_core::CaptureFrameSourceKind,
-	background: rsnap_capture_core::CaptureFrameBackgroundKind,
+	source: CaptureFrameSourceKind,
+	background: CaptureFrameBackgroundKind,
 	wallpaper: Option<PathBuf>,
 }
 impl FrameEffect {
-	pub fn for_export(
-		source: rsnap_capture_core::CaptureFrameSourceKind,
-		window: &gpui::Window,
-	) -> Option<Self> {
-		if !NSUserDefaults::standardUserDefaults()
-			.boolForKey(&NSString::from_str("captureFrameEffectEnabled"))
-		{
-			return None;
-		}
-
-		let scope = platform::preference("captureFrameApplicability");
-		let applies = match source {
-			rsnap_capture_core::CaptureFrameSourceKind::FullScreen
-			| rsnap_capture_core::CaptureFrameSourceKind::Unknown => false,
-			rsnap_capture_core::CaptureFrameSourceKind::DragRegion
-			| rsnap_capture_core::CaptureFrameSourceKind::ScrollCapture => {
-				matches!(scope.as_deref(), Some("drag_region" | "all" | "both"))
-					|| (source == rsnap_capture_core::CaptureFrameSourceKind::ScrollCapture
-						&& scope.as_deref() == Some("scroll_capture"))
-			},
-			rsnap_capture_core::CaptureFrameSourceKind::Window => {
-				matches!(scope.as_deref(), None | Some("window" | "all" | "both"))
-			},
-		};
-
-		if !applies {
-			return None;
-		}
-
-		let background =
-			Self::background(platform::preference("captureFrameBackground").as_deref());
-		let wallpaper = (background
-			== rsnap_capture_core::CaptureFrameBackgroundKind::SystemWallpaper)
+	pub fn for_export(source: CaptureFrameSourceKind, window: &gpui::Window) -> Option<Self> {
+		let background = FramePreferences::read().for_source(source)?;
+		let wallpaper = (background == CaptureFrameBackgroundKind::SystemWallpaper)
 			.then(|| Self::wallpaper_path(window))
 			.flatten();
 
 		Some(Self { source, background, wallpaper })
 	}
-	pub fn background(key: Option<&str>) -> rsnap_capture_core::CaptureFrameBackgroundKind {
+	pub fn background(key: Option<&str>) -> CaptureFrameBackgroundKind {
 		match key {
-			Some("graphite") => rsnap_capture_core::CaptureFrameBackgroundKind::Graphite,
-			Some("linen") => rsnap_capture_core::CaptureFrameBackgroundKind::Linen,
-			Some("aurora") => rsnap_capture_core::CaptureFrameBackgroundKind::Aurora,
-			_ => rsnap_capture_core::CaptureFrameBackgroundKind::SystemWallpaper,
+			Some("graphite") => CaptureFrameBackgroundKind::Graphite,
+			Some("linen") => CaptureFrameBackgroundKind::Linen,
+			Some("aurora") => CaptureFrameBackgroundKind::Aurora,
+			_ => CaptureFrameBackgroundKind::SystemWallpaper,
 		}
 	}
 	fn wallpaper_path(window: &gpui::Window) -> Option<PathBuf> {
@@ -102,5 +135,73 @@ impl FrameEffect {
 		)?;
 
 		Ok(frame.map(Arc::new).unwrap_or(image))
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use image::Rgba;
+	use objc2::AnyThread as _;
+
+	#[test]
+	fn fresh_preferences_frame_all_screenshot_sources_including_full_screen() {
+		use CaptureFrameSourceKind::{DragRegion, FullScreen, ScrollCapture, Unknown, Window};
+		let suite =
+			NSString::from_str(&format!("ink.hack.rsnap.test.frame-{}", std::process::id()));
+		let prefs =
+			NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&suite)).unwrap();
+		let selected = FramePreferences::from_defaults(&prefs);
+		assert_eq!(selected.scope, ALL_SCREENSHOTS);
+		for source in [Window, DragRegion, ScrollCapture, FullScreen] {
+			assert_eq!(selected.for_source(source), Some(CaptureFrameBackgroundKind::Aurora));
+		}
+		assert_eq!(selected.for_source(Unknown), None);
+
+		let pixel = Rgba([48, 171, 63, 255]);
+		let image = RgbaExportImage::from_image(RgbaImage::from_pixel(40, 24, pixel));
+		let frame = FrameEffect {
+			source: FullScreen,
+			background: selected.for_source(FullScreen).unwrap(),
+			wallpaper: None,
+		};
+		let result = frame.render(Arc::new(image), 2_000).unwrap();
+		assert!(result.width() > 40 && result.height() > 24);
+		assert_eq!(*result.as_image().get_pixel(result.width() / 2, result.height() / 2), pixel);
+		assert_ne!(*result.as_image().get_pixel(0, 0), pixel);
+	}
+
+	#[test]
+	fn explicit_and_legacy_frame_preferences_keep_their_scope() {
+		use CaptureFrameBackgroundKind::{Graphite, SystemWallpaper};
+		use CaptureFrameSourceKind::{DragRegion, FullScreen, ScrollCapture, Window};
+		for (enabled, preset) in
+			[(Some(false), Some("aurora")), (None, Some("linen")), (Some(true), Some("none"))]
+		{
+			let frame = FramePreferences::resolve(enabled, preset, Some(ALL_SCREENSHOTS));
+			assert_eq!(frame.for_source(Window), None);
+		}
+		let legacy = FramePreferences::resolve(Some(true), None, None);
+		assert_eq!(legacy.for_source(Window), Some(SystemWallpaper));
+		assert_eq!(legacy.for_source(FullScreen), None);
+		for (scope, expected) in [
+			("window", [true, false, false, false]),
+			("drag_region", [false, true, true, false]),
+			("scroll_capture", [false, false, true, false]),
+			("all", [true, true, true, false]),
+			("both", [true, true, true, false]),
+			(ALL_SCREENSHOTS, [true; 4]),
+		] {
+			let frame = FramePreferences::resolve(Some(true), Some("graphite"), Some(scope));
+			for (source, selected) in
+				[Window, DragRegion, ScrollCapture, FullScreen].into_iter().zip(expected)
+			{
+				assert_eq!(
+					frame.for_source(source),
+					selected.then_some(Graphite),
+					"{scope}: {source:?}"
+				);
+			}
+		}
 	}
 }

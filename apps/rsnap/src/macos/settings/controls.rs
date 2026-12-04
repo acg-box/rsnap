@@ -41,17 +41,25 @@ objc2::define_class!(
 		fn prefix_changed(&self, notification: &NSNotification) {
 			if let Some(field) = notification.object().and_then(|obj| obj.downcast::<NSTextField>().ok()) {
 				super::set("outputFilenamePrefix", &field.stringValue().to_string());
-				let _ = self.ivars().try_send(widgets::Change::FilenameEdited);
+				let _ = self.ivars().try_send(widgets::Change::Refresh);
 			}
 		}
 	}
-	impl Actions{
+	impl Actions {
 		#[unsafe(method(rsnapTint:))]
-		fn tint(&self,well:&NSColorWell){
-			if let Some(color)=well.color().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()){
-				let prefs=NSUserDefaults::standardUserDefaults();
-				for(k,v)in [("hudTintHue",color.hueComponent()),("hudTintSaturation",color.saturationComponent()),("hudTintBrightness",color.brightnessComponent())]{prefs.setDouble_forKey(v,&NSString::from_str(k));}
+		fn tint(&self, well: &NSColorWell) {
+			let Some(color) = well.color().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) else {
+				return;
+			};
+			let prefs = NSUserDefaults::standardUserDefaults();
+			for (key, value) in [
+				("hudTintHue", color.hueComponent()),
+				("hudTintSaturation", color.saturationComponent()),
+				("hudTintBrightness", color.brightnessComponent()),
+			] {
+				prefs.setDouble_forKey(value, &NSString::from_str(key));
 			}
+			let _ = self.ivars().try_send(widgets::Change::Refresh);
 		}
 	}
 );

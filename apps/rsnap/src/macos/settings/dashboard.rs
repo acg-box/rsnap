@@ -269,8 +269,8 @@ impl Settings {
 				.on_click(cx.listener(move |s, _, _, _| s.widgets.click_switch(key))),
 		)
 	}
-	fn slider(&self, key: &'static str, title: &str, default: f64, enabled: bool) -> AnyElement {
-		let value = material::number(key, default).clamp(0., 1.);
+	fn slider(&self, key: &'static str, title: &str, value: f64, enabled: bool) -> AnyElement {
+		let value = value.clamp(0., 1.);
 
 		line()
 			.gap(gpui::px(8.))
@@ -302,18 +302,9 @@ impl Settings {
 				}
 			},
 			Change::Choice(key, v) => settings::set(key, v),
-			Change::FilenameEdited => {},
+			Change::Refresh => {},
 			Change::Switch("login", on) => {
-				let service = unsafe { SMAppService::mainAppService() };
-				let result = unsafe {
-					if on {
-						service.registerAndReturnError()
-					} else {
-						service.unregisterAndReturnError()
-					}
-				};
-
-				self.message = result.err().map(|e| {
+				self.message = crate::macos::login_item::set_enabled(on).err().map(|e| {
 					tracing::warn!(error=%e.localizedDescription(),"Could not change login item");
 
 					"Could not change the login item. Check Login Items in System Settings.".into()
@@ -354,9 +345,13 @@ impl Settings {
 			surface.push(self.row(
 				"Opacity",
 				"",
-				self.slider("hudOpacity", "Opacity", 0.5, enabled),
+				self.slider("hudOpacity", "Opacity", material::number("hudOpacity", 0.5), enabled),
 			));
-			surface.push(self.row("Blur", "", self.slider("hudBlur", "Blur", 0.503, enabled)));
+			surface.push(self.row(
+				"Blur",
+				"",
+				self.slider("hudBlur", "Blur", material::number("hudBlur", 0.503), enabled),
+			));
 		}
 
 		groups().child(self.group("Screenshot overlay", surface)).child(self.group(
@@ -367,7 +362,11 @@ impl Settings {
 					"",
 					self.controls.field(false, enabled, self.motion.page()).into_any_element(),
 				),
-				self.row("Strength", "", self.slider("hudTint", "Strength", 0.303452, enabled)),
+				self.row(
+					"Strength",
+					"",
+					self.slider("hudTint", "Strength", material::tint_strength(), enabled),
+				),
 			],
 		))
 	}

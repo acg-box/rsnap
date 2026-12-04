@@ -85,15 +85,15 @@ impl Material {
 			number("hudTintHue", 0.6399985),
 			number("hudTintSaturation", 0.991548),
 			number("hudTintBrightness", 0.574993),
-			number("hudTint", 0.303452),
+			tint_strength(),
 		);
 		let l = v * (1. - s * 0.5);
 		let sat = if l <= 0. || l >= 1. { 0. } else { (v - l) / l.min(1. - l) };
 		let tint = gpui::hsla(h as f32, sat as f32, l as f32, 1.);
 		let glass = class.filter(|_| enabled).map(|class| {
-			let tint = tint_color(t * if clear { 0.38 } else { 0.12 });
+			let tint = (t > 0.).then(|| tint_color(t * if clear { 0.38 } else { 0.12 }));
 
-			LiquidGlass::new(class, metal, &parent, clear, (t > 0.).then_some(&*tint), mtm)
+			LiquidGlass::new(class, metal, &parent, clear, tint.as_deref(), mtm)
 		});
 		let blur = number("hudBlur", 0.503).clamp(0., 1.);
 		let classic = (enabled && class.is_none() && blur > 0.01).then(|| {
@@ -133,7 +133,7 @@ impl Material {
 			classic,
 			blur,
 			tint,
-			strength: t.clamp(0., 1.) as f32,
+			strength: t as f32,
 			opacity: number("hudOpacity", 0.5).clamp(0., 1.) as f32,
 			enabled,
 			clear,
@@ -491,6 +491,20 @@ pub(super) fn flag(key: &str, default: bool) -> bool {
 	let key = NSString::from_str(key);
 
 	if prefs.objectForKey(&key).is_some() { prefs.boolForKey(&key) } else { default }
+}
+
+pub(super) fn tint_strength() -> f64 {
+	let prefs = NSUserDefaults::standardUserDefaults();
+	let key = objc2_foundation::ns_string!("hudTint");
+
+	if prefs.objectForKey(key).is_some() {
+		prefs.doubleForKey(key).clamp(0., 1.)
+	} else if prefs.objectForKey(objc2_foundation::ns_string!("hudTintHue")).is_some() {
+		// The color well saves a hue even if the user has never moved the strength slider.
+		0.303452
+	} else {
+		0.
+	}
 }
 
 pub(super) fn tint_color(alpha: f64) -> Retained<NSColor> {
