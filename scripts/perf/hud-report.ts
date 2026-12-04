@@ -11,6 +11,7 @@ interface Track {
 	repeats: number;
 	step: number;
 	lastPts: number;
+	lastObservation: { pts: number; x: number };
 	steps: Set<number>;
 	positionsAtDisplayTime: Map<number, number>;
 	maxActiveGap: number;
@@ -19,6 +20,8 @@ interface Track {
 }
 interface Totals {
 	displayHz: number;
+	minInterval: number;
+	maxInterval: number;
 	maxRepeatRun: number;
 	repeats: number;
 	shown: number;
@@ -59,28 +62,46 @@ function readTracks(
 		if (pts < Number(events[0]?.hostTime)) continue;
 		marks.slice(0, 3).forEach((mark, index) => {
 			const x = Number(mark) - first;
-			if (x < 0 || x >= width) return;
 			const key = trial + ',' + index;
-			const track: Track = tracks.get(key) ?? {
+			const previous = tracks.get(key);
+			if (previous && pts <= previous.lastObservation.pts) return;
+			if (x < 0 || x >= width) {
+				if (previous) {
+					previous.lastObservation = { pts, x };
+					previous.repeatRun = 0;
+				}
+				return;
+			}
+			const track: Track = previous ?? {
 				step: -1,
 				repeatRun: 0,
 				maxRepeatRun: 0,
 				repeats: 0,
 				lastPts: 0,
+				lastObservation: { pts, x },
 				steps: new Set<number>(),
 				positionsAtDisplayTime: new Map<number, number>(),
 				maxActiveGap: 0,
 				gaps: [],
 				latency: [],
 			};
+			const sameMark = track.lastObservation.x === x;
+			track.lastObservation = { pts, x };
 			if (compareStreams && pts <= last.hostTime && pts >= Number(events[x]?.hostTime))
 				track.positionsAtDisplayTime.set(pts, x);
 			// A sweep repeats each x. Only a position already delivered at display time can be visible.
 			if (track.step >= 0 && track.step % width === x) {
 				// The observer remains active while the final position settles.
-				if (track.step < events.length - 1 && pts > track.lastPts) {
+				if (track.step < events.length - 1 && sameMark) {
 					track.repeats++;
-					track.repeatRun++;
+					const nextInput = events[track.step + 1];
+					const nextSweep = events[track.step + width];
+					const pending = nextInput && nextInput.hostTime <= pts;
+					// A whole sweep can return to the same coordinate between observations.
+					track.repeatRun =
+						pending && !(nextSweep && nextSweep.hostTime <= pts)
+							? track.repeatRun + 1
+							: 0;
 					track.maxRepeatRun = Math.max(track.maxRepeatRun, track.repeatRun);
 				}
 				return;
@@ -126,13 +147,19 @@ export function reportHud(directories: string[], output: string, compareStreams 
 				idle.set([round, host, expanded].join(','), pct);
 		const metadata = join(dir, 'trace.csv');
 		// The original comparison stored a single 120-position sweep at 120 Hz.
-		const [displayHz = NaN, inputHz = NaN, width = NaN, passes = NaN, first = NaN] = existsSync(
-			metadata,
-		)
-			? (rows(metadata)[0] ?? []).map(Number)
-			: [NaN, 120, 120, 1, 16];
+		const [
+			displayHz = NaN,
+			inputHz = NaN,
+			width = NaN,
+			passes = NaN,
+			first = NaN,
+			minInterval = NaN,
+			maxInterval = NaN,
+		] = existsSync(metadata) ? (rows(metadata)[0] ?? []).map(Number) : [NaN, 120, 120, 1, 16];
 		if (!(inputHz > 0 && width > 0 && passes > 0))
 			throw new Error('Invalid pointer trace in ' + dir);
+		// NSScreen reports equal intervals for a fixed mode. Older traces omit both.
+		const fixedHz = minInterval > 0 && minInterval === maxInterval ? 1 / minInterval : NaN;
 		const inputs = new Map<string, Event[]>();
 		for (const [round, host, expanded, step, , at, hostTime, x] of rows(
 			join(dir, 'input.csv'),
@@ -166,7 +193,7 @@ export function reportHud(directories: string[], output: string, compareStreams 
 					idle.get(trial),
 					gaps.length ? percentile(gaps, 0.95)?.toFixed(3) : '',
 					gaps.length ? Math.max(...gaps).toFixed(3) : '',
-					displayHz > 0 ? gaps.filter((ms) => ms > 1000 / displayHz).length : '',
+					fixedHz > 0 ? gaps.filter((ms) => ms > 1000 / fixedHz).length : '',
 				].join(','),
 			);
 			const seconds = (last.at - Number(events[0]?.at)) / 1000 + 1 / inputHz;
@@ -183,6 +210,8 @@ export function reportHud(directories: string[], output: string, compareStreams 
 				const key = [host, expanded, component].join(',');
 				const total = totals.get(key) ?? {
 					displayHz,
+					minInterval,
+					maxInterval,
 					maxRepeatRun: 0,
 					shown: 0,
 					repeats: 0,
@@ -223,8 +252,12 @@ export function reportHud(directories: string[], output: string, compareStreams 
 						].join(','),
 					);
 				}
-				if (!Object.is(total.displayHz, displayHz))
-					throw new Error('Mixed display rates for ' + key);
+				if (
+					!Object.is(total.displayHz, displayHz) ||
+					!Object.is(total.minInterval, minInterval) ||
+					!Object.is(total.maxInterval, maxInterval)
+				)
+					throw new Error('Mixed display modes for ' + key + '. Report them separately.');
 				total.maxRepeatRun = Math.max(total.maxRepeatRun, track.maxRepeatRun);
 				total.shown += track.steps.size;
 				total.repeats += track.repeats;
@@ -233,7 +266,7 @@ export function reportHud(directories: string[], output: string, compareStreams 
 				// visible positions measure cadence. Do not count the anchor as an extra refresh.
 				const span = track.gaps.reduce((sum, gap) => sum + gap, 0) / 1000;
 				total.seconds += span;
-				total.refreshes += Math.round(span * displayHz);
+				total.refreshes += Math.round(span * fixedHz);
 				total.gaps.push(...track.gaps);
 				total.latency.push(...track.latency);
 				total.maxActiveGap = Math.max(total.maxActiveGap, track.maxActiveGap);
@@ -256,17 +289,23 @@ export function reportHud(directories: string[], output: string, compareStreams 
 		const fps = row.gaps.length / row.seconds;
 		const latency = percentile(row.latency, 0.95);
 		const gap = Math.max(...row.gaps);
-		const minFps = row.displayHz * 0.98;
+		const fixed = row.minInterval > 0 && row.minInterval === row.maxInterval;
+		const targetHz = fixed ? 1 / row.minInterval : row.displayHz;
+		const minFps = targetHz * 0.98;
 		const reasons = [];
 		// Discard floating-point noise at the thresholds before formatting the report.
-		if (Number((fps - minFps).toFixed(6)) < 0) reasons.push('fps');
+		const belowTarget = Number((fps - minFps).toFixed(6)) < 0;
+		if (belowTarget && fixed) reasons.push('fps');
 		if (latency !== undefined && Number(latency.toFixed(6)) >= 10) reasons.push('latency');
 		if (row.maxRepeatRun >= 2) reasons.push('repeats');
 		let status = reasons.length ? 'fail' : 'pass';
 		if (!(row.displayHz > 0) || !Number.isFinite(fps) || latency === undefined) {
-			status = 'review';
+			if (status === 'pass') status = 'review';
 			reasons.push('insufficient-data');
-		} else if (Math.round((gap * row.displayHz) / 1000) >= 3 && row.maxRepeatRun < 2) {
+		} else if (!fixed && belowTarget) {
+			if (status === 'pass') status = 'review';
+			reasons.push('refresh-opportunities-unknown');
+		} else if (fixed && Math.round((gap * targetHz) / 1000) >= 3 && row.maxRepeatRun < 2) {
 			// An observation gap can also mean that the recorder missed a frame.
 			if (status === 'pass') status = 'review';
 			reasons.push('gap');
@@ -282,7 +321,8 @@ export function reportHud(directories: string[], output: string, compareStreams 
 				reasons.join('+'),
 			].join(','),
 		);
-		const missed = Math.max(0, 100 * (1 - row.gaps.length / row.refreshes));
+		const missed =
+			row.refreshes > 0 ? Math.max(0, 100 * (1 - row.gaps.length / row.refreshes)) : NaN;
 		lines.push(
 			[
 				key,
