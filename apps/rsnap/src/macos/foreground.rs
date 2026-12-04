@@ -367,14 +367,8 @@ pub fn register_fonts() -> Result<()> {
 	Ok(())
 }
 
-pub(super) fn stable_hud_size(band: &Cell<Option<usize>>, length: usize, hint: bool) -> (f32, f32) {
-	// Adjacent label lengths share one glass frame. The gap before the swatch
-	// absorbs half a glyph in either direction when a coordinate gains a digit.
-	let lower = band.get().unwrap_or(length).clamp(length.saturating_sub(1), length);
-
-	band.set(Some(lower));
-
-	let (width, height) = hud_size(lower, hint);
+pub(super) fn reserved_hud_size(length: usize, hint: bool) -> (f32, f32) {
+	let (width, height) = hud_size(length, hint);
 
 	(width + hud_text_size(1).width as f32 * 0.5, height)
 }

@@ -11,7 +11,7 @@ use crate::macos::foreground;
 use crate::macos::material::{self, Frame, Material};
 use crate::macos::overlay::Overlay;
 use crate::macos::platform;
-use rsnap_capture_core::{FrozenOverlayEditColor, GlobalRect, ToolbarItemKind};
+use rsnap_capture_core::{FrozenOverlayEditColor, GlobalRect, MonitorRect, ToolbarItemKind};
 
 pub(super) const SCALE: f32 = 30. / 34.;
 
@@ -73,13 +73,8 @@ impl Overlay {
 		}
 
 		let m = self.frame.monitor;
-		let hint = self.hud_hint;
-		let position = self.coordinates();
-		let digits = |n: i32| {
-			n.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(n < 0)
-		};
-		let length = "x=,y=".len() + digits(position.0) + digits(position.1);
-		let (width, height) = foreground::stable_hud_size(&self.hud_label_band, length, hint);
+		let (width, height) =
+			*self.hud_size.get_or_init(|| hud_size(m, self.display_top, self.hud_hint));
 		let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let mut x = px + 48.;
 
@@ -300,6 +295,22 @@ impl Overlay {
 	}
 }
 
+fn hud_size(monitor: MonitorRect, display_top: f64, hint: bool) -> (f32, f32) {
+	let x = monitor.origin.x;
+	let y = display_top - f64::from(monitor.origin.y);
+	let x_length =
+		coordinate_width(x).max(coordinate_width(x.saturating_add_unsigned(monitor.width)));
+	let y_length = coordinate_width(y.round() as i32)
+		.max(coordinate_width((y - f64::from(monitor.height)).round() as i32));
+
+	// Keep the native glass size stable when the pointer crosses a digit boundary.
+	foreground::reserved_hud_size("x=,y=".len() + x_length + y_length, hint)
+}
+
+fn coordinate_width(value: i32) -> usize {
+	value.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(value < 0)
+}
+
 pub(in crate::macos) struct Loupe {
 	pub frame: Frame,
 	pub(in crate::macos) patch: Option<RgbaImage>,
@@ -503,7 +514,25 @@ fn color(c: FrozenOverlayEditColor) -> Rgba {
 
 #[cfg(test)]
 mod tests {
+	use crate::macos::foreground;
 	use crate::macos::overlay::chrome::{self, SCALE};
+	use rsnap_capture_core::{GlobalPoint, MonitorRect};
+
+	#[test]
+	fn hud_reserves_space_for_signed_display_coordinates() {
+		let monitor = MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(-1920, 1080),
+			width: 1920,
+			height: 1200,
+			scale_factor_x1000: 2000,
+		};
+
+		assert_eq!(
+			chrome::hud_size(monitor, 1080., true),
+			foreground::reserved_hud_size("x=-1920,y=-1200".len(), true)
+		);
+	}
 
 	#[test]
 	fn toolbar_prefers_the_configured_side_and_keeps_both_rows_on_screen() {
