@@ -519,15 +519,19 @@ fn positions(
 }
 
 fn trace_period(native: &NSWindow, dir: &Path) -> Result<Duration> {
-	let hz = super::refresh_rate(native)?;
+	let screen = native.screen().ok_or_eyre("Missing test display")?;
+	let hz = screen.maximumFramesPerSecond();
+	eyre::ensure!(hz > 0, "Display has no refresh rate");
 	let input_hz = 2 * hz as u64;
 
 	fs::write(
 		dir.join("trace.csv"),
 		format!(
-			"display_hz,input_hz,positions,passes,first_x\n{hz},{input_hz},{POSITIONS},{},{}\n",
+			"display_hz,input_hz,positions,passes,first_x,min_refresh_interval_s,max_refresh_interval_s\n{hz},{input_hz},{POSITIONS},{},{},{},{}\n",
 			STEPS / POSITIONS,
-			FIRST
+			FIRST,
+			screen.minimumRefreshInterval(),
+			screen.maximumRefreshInterval()
 		),
 	)?;
 

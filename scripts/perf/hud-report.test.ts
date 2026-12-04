@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,7 +21,10 @@ await test('counts new pixels across sweep boundaries and rejects an incomplete 
 	const dir = mkdtempSync(join(tmpdir(), 'rsnap-motion-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const write = (name: string, rows: string[]) => writeFileSync(join(dir, name), rows.join('\n'));
-	write('trace.csv', ['display_hz,input_hz,positions,passes,first_x', '2,4,4,2,16']);
+	write('trace.csv', [
+		'display_hz,input_hz,positions,passes,first_x,min_refresh_interval_s,max_refresh_interval_s',
+		'2,4,4,2,16,0.5,0.5',
+	]);
 	write('input.csv', [
 		'round,host,expanded,step,handler_us,input_ms,host_seconds,x',
 		...Array.from({ length: 8 }, (_, i) =>
@@ -82,7 +85,14 @@ await test('counts new pixels across sweep boundaries and rejects an incomplete 
 await test('checks cadence, latency and consecutive repeats separately', (t) => {
 	const dir = mkdtempSync(join(tmpdir(), 'rsnap-check-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	const check = (hz: number, delay: number, missing: number[], repeats = false) => {
+	const check = (
+		hz: number,
+		delay: number,
+		missing: number[],
+		repeats = false,
+		slowHz: number | null = hz,
+		duplicateRows = false,
+	) => {
 		const input = ['round,host,expanded,step,handler_us,input_ms,host_seconds,x'];
 		const frames = ['round,host,expanded,display_time,halo_x,hud_x,loupe_x'];
 		let x = 0;
@@ -91,11 +101,16 @@ await test('checks cadence, latency and consecutive repeats separately', (t) => 
 			input.push([0, 'quick', false, step, 0, time * 1000, time, step].join(','));
 			if (!missing.includes(step)) x = step;
 			else if (!repeats) continue;
-			frames.push([0, 'quick', false, time + delay / 1000, x, -1, -1].join(','));
+			const row = [0, 'quick', false, time + delay / 1000, x, -1, -1].join(',');
+			frames.push(row);
+			if (duplicateRows && missing.includes(step)) frames.push(row);
 		}
 		writeFileSync(
 			join(dir, 'trace.csv'),
-			'display_hz,input_hz,positions,passes,first_x\n' + [hz, hz, 101, 1, 0].join(','),
+			'display_hz,input_hz,positions,passes,first_x' +
+				(slowHz === null ? '' : ',min_refresh_interval_s,max_refresh_interval_s') +
+				'\n' +
+				[hz, hz, 101, 1, 0, ...(slowHz === null ? [] : [1 / hz, 1 / slowHz])].join(','),
 		);
 		writeFileSync(join(dir, 'input.csv'), input.join('\n'));
 		writeFileSync(join(dir, 'presented.csv'), frames.join('\n'));
@@ -110,4 +125,28 @@ await test('checks cadence, latency and consecutive repeats separately', (t) => 
 	assert.match(check(165, 10, []), /,fail,latency$/);
 	assert.match(check(165, 7, [25, 26], true), /,2,fail,repeats$/);
 	assert.match(check(165, 7, [25, 26]), /,0,review,gap$/);
+	const skipped = Array.from({ length: 50 }, (_, i) => 2 * i + 1);
+	assert.match(check(165, 7, skipped, false, 48), /,0,review,refresh-opportunities-unknown$/);
+	const motion = () =>
+		readFileSync(join(dir, 'motion.csv'), 'utf8').trim().split('\n')[1]?.split(',');
+	assert.equal(motion()?.[5], '82.5');
+	assert.equal(motion()?.[6], '');
+	assert.equal(motion()?.[9], '7.00');
+	assert.match(check(165, 7, [25, 26], true, 48), /,2,fail,repeats/);
+	assert.match(check(165, 7, [25], true, 48, true), /,1,pass,$/);
+	assert.match(check(165, 11, skipped, false, 48), /,fail,latency/);
+
+	// A five-column trace records only the nominal rate.
+	assert.match(check(165, 7, skipped, false, null), /,review,refresh-opportunities-unknown$/);
+	assert.equal(motion()?.[6], '');
+	const legacy = mkdtempSync(join(tmpdir(), 'rsnap-legacy-mode-'));
+	t.after(() => rmSync(legacy, { recursive: true, force: true }));
+	cpSync(dir, legacy, { recursive: true });
+	check(165, 7, [], false, 48);
+	assert.throws(() => reportHud([dir, legacy], dir), /Mixed display modes/);
+	cpSync(dir, legacy, { recursive: true });
+	check(165, 7, []);
+	assert.throws(() => reportHud([dir, legacy], dir), /Mixed display modes/);
+	check(120, 7, []);
+	assert.throws(() => reportHud([dir, legacy], dir), /Mixed display modes/);
 });
