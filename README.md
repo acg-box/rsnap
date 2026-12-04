@@ -66,10 +66,12 @@ Rsnap requires an Apple silicon Mac with macOS 14 or later. Liquid Glass require
 To compare pointer motion against Swift v0.3.8, run
 `node scripts/compare-hud-macos.ts`. The test loads the tagged capture view into a
 background test window. Both views sample a 9 × 9 grid. The test replays the same
-path at twice the display refresh rate. For a continuously updating source, run
+path at twice the display mode’s maximum refresh rate. For a continuously
+updating source, run
 `node scripts/compare-hud-macos.ts target/telemetry/hud-live --live-source`.
 Use `replay-load.csv` to compare CPU idle time and gaps between input events
-for each sweep. A gap longer than one display refresh can affect the result.
+for each sweep. For fixed refresh modes, it also counts gaps longer than one
+refresh period.
 The filter includes only the test source window on a display-sized frame.
 Add `--rust-only --appkit-input` to replay mouse events through the test
 process’s AppKit queue. Add `--window-hover` to highlight a window or
@@ -86,19 +88,25 @@ live comparison with `--appkit-input --live-source --window-hover`.
 Run `node scripts/compare-hud-macos.ts target/telemetry/hud-check --check` for
 the background acceptance test. It checks Quick Screenshot, the live HUD and
 the expanded 9 × 9 loupe. It also verifies Clear and Regular Liquid Glass.
-For each visible component, the mean rate of new positions must reach 98% of
-the display refresh rate (161.7 FPS at 165 Hz). The P95 time from an input
-post to the observed position must be less than 10 ms.
+The recorder reads markers from a fixed area of the test window. For each visible
+component, FPS is the rate of position changes between the first and last
+observations. The P95 latency must be
+below 10 ms, measured from a replayed input post to the display timestamp of the
+first captured frame showing that position. Only observed positions contribute.
 
-Two consecutive complete frames that repeat the previous position during
-motion fail the check. If the interval between new positions spans three or
-more refresh periods after rounding, the recorder can have missed frames.
-Without confirmed repeats, review this gap before acceptance.
+On a fixed refresh display, the target is 98% of its rate (161.7 FPS at 165 Hz).
+A gap spanning three or more refresh periods after rounding needs review if
+the recorder did not confirm consecutive repeats. On a variable refresh
+display, or when an older trace omits the refresh range, a rate below 98% of
+the reported maximum needs review. Without a separate display clock, the
+number of refresh opportunities is unknown, so the missed-refresh percentage
+stays blank. In any mode, two consecutive complete observations that repeat
+a position while a newer input is pending fail the check.
 `motion.csv` contains the measurements. `acceptance.csv` gives the status
 and reasons for each component. The command exits with a nonzero status for
 a failure, a pending review or a missing component. Other comparison commands
-report the same criteria without enforcing them. The background test does
-not measure global shortcut delivery or physical mouse latency.
+report the same criteria without enforcing them. Physical mouse, shortcut delivery
+and panel scanout latency require a separate measurement.
 
 To test the 4.17 ms application budget for a 240 Hz screen, build Rsnap with
 `--profile final-release --features hud-bench`. Run
