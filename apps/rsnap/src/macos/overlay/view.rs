@@ -26,7 +26,7 @@ impl Overlay {
 		let live = self.core.scene_model().mode == CaptureMode::Live;
 
 		if let Some(material) = &self.material {
-			material.selection.set_live_hit_region(live);
+			material.selection.set_live_hit_region(live && (self.quick || !material.liquid));
 		}
 
 		gpui::div()
