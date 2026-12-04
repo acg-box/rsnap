@@ -1,11 +1,13 @@
 //! Track a native-resolution patch around the pointer. A configuration acknowledgment
 //! can precede its pixels, so each buffer carries its own ScreenCaptureKit rectangle.
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use async_channel::Sender;
 use block2::RcBlock;
 use objc2::Message;
+use objc2::rc::{self, Retained};
 use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize};
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopCommonModes};
 use objc2_core_graphics::CGRectContainsPoint;
@@ -19,6 +21,7 @@ use objc2_screen_capture_kit::{
 	SCStreamFrameInfoStatus,
 };
 
+use super::Output;
 use crate::macos::{capture, export::ScreenshotFormat};
 use rsnap_capture_core::MonitorRect;
 
@@ -90,6 +93,8 @@ impl FrameRegion {
 pub(super) struct PointerRegion {
 	pub(super) monitor: MonitorRect,
 	request: Mutex<Request>,
+	operation: Mutex<()>,
+	stopped: AtomicBool,
 }
 impl PointerRegion {
 	pub(super) fn new(monitor: MonitorRect, point: CGPoint) -> (Self, CGRect) {
@@ -106,6 +111,8 @@ impl PointerRegion {
 					last_move: (point, now),
 					anchor: (point, now),
 				}),
+				operation: Mutex::new(()),
+				stopped: AtomicBool::new(false),
 			},
 			rect,
 		)
@@ -145,6 +152,11 @@ impl PointerRegion {
 		let wake = wake.clone();
 		let send = RcBlock::new(move || {
 			let Some(region) = owner.upgrade() else { return };
+
+			if region.stopped.load(Ordering::Acquire) {
+				return;
+			}
+
 			let next = region.request.lock().expect("pointer region").take_queued(
 				region.monitor,
 				point,
@@ -161,22 +173,74 @@ impl PointerRegion {
 		main.wake_up();
 	}
 	fn submit(self: &Arc<Self>, next: CGRect, stream: &SCStream, wake: &Sender<()>) {
-		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
-
-		self.configure(&config, next);
-
 		let owner = Arc::downgrade(self);
+		let stream = StreamTransfer { stream: stream.retain(), _output: None };
 		let wake = wake.clone();
-		let completion = RcBlock::new(move |error: *mut NSError| {
-			if let Some(error) = unsafe { error.as_ref() } {
-				tracing::warn!(message = %error.localizedDescription(), "Cannot move live sampling region");
-			}
-			if let Some(region) = owner.upgrade() {
-				finish_crop(&region.request, error.is_null().then_some(next), &wake);
-			}
-		});
 
-		unsafe { stream.updateConfiguration_completionHandler(&config, Some(&completion)) };
+		smol::unblock(move || {
+			let Some(region) = owner.upgrade() else { return };
+			let _operation = region.operation.lock().expect("pointer stream operation");
+
+			if !region.stopped.load(Ordering::Acquire) {
+				stream.update(&region, next, wake);
+			}
+		})
+		.detach();
+	}
+
+	pub(super) fn stop(self: Arc<Self>, stream: &SCStream, output: Retained<Output>) {
+		self.stopped.store(true, Ordering::Release);
+
+		let stream = StreamTransfer { stream: stream.retain(), _output: Some(output) };
+
+		smol::unblock(move || {
+			let _operation = self.operation.lock().expect("pointer stream operation");
+
+			stream.stop();
+		})
+		.detach();
+	}
+}
+
+struct StreamTransfer {
+	stream: Retained<SCStream>,
+	// Keep the sample receiver alive until the worker initiates stop.
+	_output: Option<Retained<Output>>,
+}
+
+// ScreenCaptureKit creates the stream before it reaches the UI owner. The UI
+// only retains it for these tasks. The region serializes every update and stop.
+unsafe impl Send for StreamTransfer {}
+
+impl StreamTransfer {
+	fn update(self, region: &Arc<PointerRegion>, next: CGRect, wake: Sender<()>) {
+		rc::autoreleasepool(|_| {
+			let config = capture::stream_configuration(ScreenshotFormat::Sdr);
+
+			region.configure(&config, next);
+
+			let owner = Arc::downgrade(region);
+			let completion = RcBlock::new(move |error: *mut NSError| {
+				let Some(region) = owner.upgrade() else { return };
+
+				if region.stopped.load(Ordering::Acquire) {
+					return;
+				}
+				if let Some(error) = unsafe { error.as_ref() } {
+					tracing::warn!(message = %error.localizedDescription(), "Cannot move live sampling region");
+				}
+
+				finish_crop(&region.request, error.is_null().then_some(next), &wake);
+			});
+
+			unsafe {
+				self.stream.updateConfiguration_completionHandler(&config, Some(&completion))
+			};
+		});
+	}
+
+	fn stop(self) {
+		rc::autoreleasepool(|_| unsafe { self.stream.stopCaptureWithCompletionHandler(None) });
 	}
 }
 
@@ -212,8 +276,7 @@ impl Request {
 			return point;
 		}
 
-		// Estimate motion over elapsed time. The event loop can receive successive
-		// positions in a burst after an expensive native configuration call.
+		// Estimate motion over elapsed time because AppKit can deliver moves in bursts.
 		let window = CROP_LEAD / 4;
 		let (origin, from) = self.anchor;
 		let observed = now.duration_since(from).max(window);
