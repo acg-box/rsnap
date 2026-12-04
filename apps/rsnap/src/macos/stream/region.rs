@@ -57,18 +57,24 @@ impl FrameRegion {
 			{
 				return None;
 			}
-			// The first frame arrives before tracking starts. Translate the metadata
-			// from screen coordinates to the same display-local space as sourceRect.
-			let offset = self.offset.get_or_init(|| {
-				CGPoint::new(
-					rect.origin.x - self.initial.origin.x,
-					rect.origin.y - self.initial.origin.y,
-				)
-			});
-			rect.origin.x -= offset.x;
-			rect.origin.y -= offset.y;
-			Some(rect)
+			Some(self.local_rect(rect))
 		}
+	}
+
+	fn local_rect(&self, rect: CGRect) -> CGRect {
+		// The first frame establishes the translation from screen to display coordinates.
+		let offset = self.offset.get_or_init(|| {
+			CGPoint::new(
+				rect.origin.x - self.initial.origin.x,
+				rect.origin.y - self.initial.origin.y,
+			)
+		});
+		// ScreenCaptureKit can report a pixel boundary one ULP past its actual position.
+		let align = |points: f64| (points * self.scale).round() / self.scale;
+		CGRect::new(
+			CGPoint::new(align(rect.origin.x - offset.x), align(rect.origin.y - offset.y)),
+			CGSize::new(align(rect.size.width), align(rect.size.height)),
+		)
 	}
 }
 
@@ -334,6 +340,24 @@ mod tests {
 		fn next_crop(&self, point: CGPoint) -> Option<CGRect> {
 			self.request.lock().unwrap().next_crop(self.monitor, point)
 		}
+	}
+
+	#[test]
+	fn aligns_reported_crop_geometry_to_the_native_pixel_grid() {
+		let first = CGRect::new(CGPoint::new(933., 302.), CGSize::new(256., 256.));
+		let geometry = FrameRegion::new(first, 2.);
+		assert_eq!(geometry.local_rect(first), first);
+
+		let reported = CGRect::new(
+			CGPoint::new(1372., 265.0_f64.next_up()),
+			CGSize::new(312.0_f64.next_down(), 592.0_f64.next_up()),
+		);
+		let local = geometry.local_rect(reported);
+		assert_eq!(local, CGRect::new(CGPoint::new(1372., 265.), CGSize::new(312., 592.)));
+		assert_eq!(((429.5 - local.origin.y) * 2.).floor(), 329.);
+
+		let half_point = CGRect::new(CGPoint::new(12.5, 9.5), CGSize::new(72.5, 26.5));
+		assert_eq!(geometry.local_rect(half_point), half_point);
 	}
 
 	#[test]
