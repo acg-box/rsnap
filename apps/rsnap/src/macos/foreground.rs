@@ -119,9 +119,8 @@ impl Chrome {
 	fn draw_hud(&self, bounds: NSRect, position: &str, rgb: Option<Rgb>, hint: bool) {
 		let h = bounds.size.height;
 		let style = self.text_style();
-		let width = draw_label(position, 12., h, &style.label);
-
-		self.draw_sample(24. + width, h, rgb, hint);
+		draw_label(position, 12., h, &style.label);
+		self.draw_sample(hud_swatch_x(bounds, hint), h, rgb, hint);
 	}
 	fn draw_sample(&self, x: f64, h: f64, rgb: Option<Rgb>, hint: bool) {
 		let style = self.text_style();
@@ -383,7 +382,23 @@ pub(super) fn mono_font() -> Retained<NSFont> {
 	FONT.with(Clone::clone)
 }
 
-pub(super) fn hud_size(position_length: usize, hint: bool) -> (f32, f32) {
+pub(super) fn stable_hud_size(band: &Cell<Option<usize>>, length: usize, hint: bool) -> (f32, f32) {
+	// Adjacent label lengths share one glass frame. The gap before the swatch
+	// absorbs half a glyph in either direction when a coordinate gains a digit.
+	let lower = band.get().unwrap_or(length).clamp(length.saturating_sub(1), length);
+
+	band.set(Some(lower));
+
+	let (width, height) = hud_size(lower, hint);
+
+	(width + hud_text_size(1).width as f32 * 0.5, height)
+}
+
+fn hud_swatch_x(bounds: NSRect, hint: bool) -> f64 {
+	24. + bounds.size.width - f64::from(hud_size(0, hint).0)
+}
+
+fn hud_size(position_length: usize, hint: bool) -> (f32, f32) {
 	let chars = position_length + "#FFFFFF".len() + if hint { "Tab".len() } else { 0 };
 	let text = hud_text_size(chars);
 	let width = 24. + 12. + 10. + 6. + text.width + if hint { 24. } else { 0. };
