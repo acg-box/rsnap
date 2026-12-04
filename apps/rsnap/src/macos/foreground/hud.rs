@@ -1,4 +1,6 @@
 //! Coordinates and sample details change independently on the live HUD.
+use std::mem;
+
 use objc2::rc::Retained;
 use objc2_foundation::NSRect;
 use objc2_quartz_core::CALayer;
@@ -74,7 +76,7 @@ impl Hud {
 		}
 
 		let moved = self.last_point.replace(point) != Some(point);
-		let sampled = std::mem::replace(&mut self.last_color, rgb) != rgb;
+		let sampled = mem::replace(&mut self.last_color, rgb) != rgb;
 
 		if layout || (moved && sampled) {
 			// Both fields need new pixels. Draw once and share the texture.

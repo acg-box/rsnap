@@ -37,6 +37,7 @@ use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
 	CGImageAlphaInfo,
 };
+use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
 use objc2_quartz_core::CATransaction;
 
 use crate::macos::capture::DesktopFrame;
@@ -423,8 +424,7 @@ fn reference_grid(snapshot: &DesktopFrame, tick: usize) -> Option<RgbaImage> {
 }
 
 fn set_test_level(native: &NSWindow) {
-	if std::env::args().any(|arg| arg == "--behind-desktop") {
-		use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
+	if env::args().any(|arg| arg == "--behind-desktop") {
 		native.setLevel((CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey) - 1) as _);
 	} else {
 		native.setLevel(NSNormalWindowLevel);
@@ -472,7 +472,9 @@ fn open_fixture(cx: &mut AsyncApp) -> Result<(WindowHandle<Fixture>, Retained<NS
 		.ok_or_eyre("Missing window")?;
 
 	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+
 	set_test_level(&native);
+
 	native.setHasShadow(false);
 	native.setHidesOnDeactivate(false);
 	native.setIgnoresMouseEvents(true);

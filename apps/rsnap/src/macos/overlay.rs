@@ -23,9 +23,13 @@ use gpui::Task;
 use gpui::{Context, FocusHandle, KeyDownEvent, Keystroke, Pixels, Point, Window};
 use objc2::Message;
 use objc2::rc::Retained;
+use objc2::runtime::NSObjectProtocol;
+use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSApplicationActivationOptions, NSPasteboard};
+use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::CGDisplayBounds;
 use objc2_core_graphics::CGMainDisplayID;
+use objc2_foundation::{NSActivityOptions, NSProcessInfo};
 
 use crate::macos::center;
 use crate::macos::export::ScreenshotFormat;
@@ -39,7 +43,7 @@ use crate::macos::settings::{self, QuickEscape};
 use crate::macos::stream::LiveFeed;
 use crate::macos::{
 	capture::{self, DesktopFrame, StreamPurpose},
-	platform,
+	platform::{self, hover},
 };
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
@@ -50,28 +54,6 @@ use rsnap_capture_core::{
 	GlobalRect, HostEffectKind, HostEvent, HostReport, HostRequest, ToolbarItemKind,
 };
 use rsnap_capture_core::{PngCompression, RectPoints};
-
-// The capture panel stays inactive so it can preserve another application's menus.
-// End this user interaction when live selection freezes or the panel closes.
-struct CaptureActivity(
-	Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
-);
-impl CaptureActivity {
-	fn begin() -> Self {
-		use objc2_foundation::{NSActivityOptions, NSProcessInfo};
-		let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
-			| NSActivityOptions::LatencyCritical;
-		Self(NSProcessInfo::processInfo().beginActivityWithOptions_reason(
-			options,
-			objc2_foundation::ns_string!("Track the screenshot selection"),
-		))
-	}
-}
-impl Drop for CaptureActivity {
-	fn drop(&mut self) {
-		unsafe { objc2_foundation::NSProcessInfo::processInfo().endActivity(&self.0) };
-	}
-}
 
 pub(super) struct Overlay {
 	activity: Option<CaptureActivity>,
@@ -236,6 +218,7 @@ impl Overlay {
 			monitor.origin.x + f32::from(self.pointer.x).floor() as i32,
 			monitor.origin.y + f32::from(self.pointer.y).floor() as i32,
 		);
+
 		(scene.hud.pointer == Some(point)
 			&& scene.active_monitor == Some(monitor)
 			&& scene.highlighted_window == self.frame.window_at(point))
@@ -253,9 +236,13 @@ impl Overlay {
 		cx: &mut Context<Self>,
 	) -> std::time::Instant {
 		assert!(self.apply_pointer(point, Phase::Move, w, cx));
+
 		self.update_live(w);
+
 		let ready = std::time::Instant::now();
+
 		objc2_quartz_core::CATransaction::flush();
+
 		ready
 	}
 	pub fn listen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -276,18 +263,18 @@ impl Overlay {
 
 	pub(super) fn start_live_samples(
 		&self,
-		seed: Option<objc2_core_foundation::CGPoint>,
+		seed: Option<CGPoint>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
 		let id = self.frame.monitor.id;
 		let window_id = self.window_id;
-
 		let open = cx.background_executor().spawn(capture::opened_feed(
 			id,
 			StreamPurpose::Pointer(seed),
 			window_id,
 		));
+
 		cx.spawn_in(window, async move |this, cx| {
 			let result = open
 				.with_timeout(Duration::from_secs(3), cx.background_executor())
@@ -357,9 +344,11 @@ impl Overlay {
 	}
 	pub fn present(&mut self, window: &Window, cx: &mut Context<Self>) {
 		self.material = super::material::Material::new(window);
+
 		if let Some(mat) = &mut self.material {
 			mat.begin_live(window);
 		}
+
 		self.display_clock = platform::native_view(window)
 			.and_then(|v| v.window()?.screen())
 			.map(|screen| Rc::new(display_clock::DisplayClock::new(&screen, window, cx)));
@@ -379,11 +368,12 @@ impl Overlay {
 		// resize before it receives its first mouse event.
 		self.pointer = platform::native_view(window).and_then(|v| v.window()).map_or_else(
 			|| window.mouse_position(),
-			|native| platform::hover::position(&native, self.frame.monitor),
+			|native| hover::position(&native, self.frame.monitor),
 		);
-		let hover = self.live_pointer_event(self.pointer, Phase::Move);
-		self.core.handle_host_event(hover);
 
+		let hover = self.live_pointer_event(self.pointer, Phase::Move);
+
+		self.core.handle_host_event(hover);
 		cx.notify();
 	}
 
@@ -433,6 +423,7 @@ impl Overlay {
 		display_clock::record_input(f32::from(pos.x));
 
 		self.pointer = pos;
+
 		let event = self.live_pointer_event(pos, phase);
 
 		if phase.is_motion() && self.material.is_some() {
@@ -453,6 +444,7 @@ impl Overlay {
 		let point = m.drag_endpoint(x, y);
 		let active_monitor = Some(m);
 		let highlighted_window = self.frame.window_at(sample);
+
 		match phase {
 			Phase::Move => HostEvent::PointerMoved {
 				point: sample,
@@ -577,6 +569,7 @@ impl Overlay {
 		self.live.take();
 
 		self.editable = editable;
+
 		if let Some(mat) = &mut self.material {
 			mat.end_live();
 		}
@@ -1205,6 +1198,27 @@ impl Drop for Overlay {
 		{
 			previous.activateWithOptions(NSApplicationActivationOptions::empty());
 		}
+	}
+}
+
+// The capture panel stays inactive so it can preserve another application's menus.
+// End this user interaction when live selection freezes or the panel closes.
+struct CaptureActivity(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+impl CaptureActivity {
+	fn begin() -> Self {
+		let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+			| NSActivityOptions::LatencyCritical;
+
+		Self(NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+			options,
+			objc2_foundation::ns_string!("Track the screenshot selection"),
+		))
+	}
+}
+
+impl Drop for CaptureActivity {
+	fn drop(&mut self) {
+		unsafe { NSProcessInfo::processInfo().endActivity(&self.0) };
 	}
 }
 

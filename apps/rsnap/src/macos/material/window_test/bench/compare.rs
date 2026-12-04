@@ -1,17 +1,13 @@
 //! Replay the same logical pointer events through both hosts in one WindowServer surface.
 pub(super) mod composition;
-use super::host_cpu;
-use std::mem;
+
 use std::{
-	array,
-	path::Path,
-	sync::{Arc, Mutex},
-};
-use std::{
-	env,
+	array, env,
 	fmt::Write as _,
-	fs,
-	path::PathBuf,
+	fs, mem,
+	path::{Path, PathBuf},
+	sync::{Arc, Mutex},
+	thread,
 	time::{Duration, Instant},
 };
 
@@ -21,17 +17,17 @@ use objc2::runtime::AnyClass;
 use objc2_app_kit::{NSRunningApplication, NSWindow};
 use objc2_quartz_core::CACurrentMediaTime;
 
-use crate::macos::material::window_test::WIDTH;
-use crate::macos::material::window_test::bench::{input::Replay, reference, source::Source};
-use crate::macos::overlay::display_clock;
 use crate::macos::{
-	material::window_test::record::Recorder,
-	overlay::{Overlay, Phase},
+	material::window_test::{
+		WIDTH,
+		bench::{host_cpu, input::Replay, reference, source::Source},
+		record::Recorder,
+	},
+	overlay::{Overlay, Phase, display_clock},
 	platform,
 	stream::{Latest, ScreenPixels},
 };
-use rsnap_capture_core::HostEvent;
-use rsnap_capture_core::RectPoints;
+use rsnap_capture_core::{HostEvent, RectPoints};
 
 pub(super) const POSITIONS: usize = 120;
 pub(super) const FIRST: i32 = 16;
@@ -46,6 +42,106 @@ const CPU_HEADER: &str = "round,host,expanded,host_idle_pct\n";
 enum Observation {
 	Calibration(Option<(f64, ScreenPixels)>),
 	Track([Option<(i32, usize)>; 3], Vec<(f64, [i32; 3], Option<usize>)>),
+}
+
+struct Observers {
+	window: Arc<Mutex<Observation>>,
+	witness: Option<Arc<Mutex<Observation>>>,
+	reference: bool,
+}
+impl Observers {
+	async fn begin(
+		&self,
+		cx: &AsyncApp,
+		posted: f64,
+		dir: &Path,
+		host: &str,
+		expanded: bool,
+	) -> Result<()> {
+		begin_observation(cx, &self.window, posted, dir, host, expanded).await?;
+
+		if let Some(witness) = &self.witness {
+			begin_observation(cx, witness, posted, dir, host, expanded).await?;
+		}
+
+		Ok(())
+	}
+
+	async fn save(
+		&self,
+		cx: &AsyncApp,
+		trial: &str,
+		components: usize,
+		last_post: f64,
+		report: &mut Report,
+	) -> Result<()> {
+		save_frames(
+			cx,
+			&self.window,
+			trial,
+			components,
+			last_post,
+			&mut report.presented,
+			self.reference.then_some(&mut report.clock),
+		)
+		.await?;
+
+		if let Some(witness) = &self.witness {
+			save_frames(
+				cx,
+				witness,
+				trial,
+				components,
+				last_post,
+				&mut report.display_pixels,
+				None,
+			)
+			.await?;
+		}
+
+		save_ticks(&mut report.ticks, trial)
+	}
+}
+
+struct Report {
+	cpu: String,
+	input: String,
+	presented: String,
+	ticks: String,
+	display_pixels: String,
+	clock: String,
+	controls: String,
+}
+impl Report {
+	fn new() -> Self {
+		let input = String::from("round,host,expanded,step,handler_us,input_ms,host_seconds,x\n");
+		let presented = String::from("round,host,expanded,display_time,halo_x,hud_x,loupe_x\n");
+		let display_pixels = presented.clone();
+		let ticks = String::from(
+			"round,host,expanded,began,target,ready,completed,pointer_x,applied,moved,received,input_source,event_timestamp\n",
+		);
+		let clock = String::from("round,host,expanded,display_time,reference_x\n");
+		let controls = String::from("round,scene,start,end,display_time,reference_x\n");
+
+		Self { cpu: CPU_HEADER.into(), input, presented, ticks, display_pixels, clock, controls }
+	}
+
+	fn save(self, dir: &Path, witness: bool, reference: bool) -> Result<()> {
+		fs::write(dir.join("host-cpu.csv"), self.cpu)?;
+		fs::write(dir.join("input.csv"), self.input)?;
+		fs::write(dir.join("presented.csv"), self.presented)?;
+		fs::write(dir.join("ticks.csv"), self.ticks)?;
+
+		if witness {
+			fs::write(dir.join("display-witness.csv"), self.display_pixels)?;
+		}
+		if reference {
+			fs::write(dir.join("reference.csv"), self.clock)?;
+			fs::write(dir.join("control.csv"), self.controls)?;
+		}
+
+		Ok(())
+	}
 }
 
 pub(super) async fn run(
@@ -68,14 +164,20 @@ pub(super) async fn run(
 	let reference = env::args().skip(4).any(|arg| arg == "--reference");
 	let quick = env::args().skip(4).any(|arg| arg == "--quick");
 	let expanded_only = env::args().skip(4).any(|arg| arg == "--expanded-only");
+
 	eyre::ensure!(
 		!quick || input.is_some() && !expanded_only,
 		"Quick requires --appkit-input and has no loupe"
 	);
+
 	let _track = reference.then(|| reference::install(native)).transpose()?;
-	let capture = observe_window(recorder, reference);
+	let window = observe_window(recorder, reference);
 	let display_recorder = display_witness(native.windowNumber() as u32).await?;
-	let witness = display_recorder.as_ref().map(|rec| observe_window(rec, false));
+	let observers = Observers {
+		window,
+		witness: display_recorder.as_ref().map(|rec| observe_window(rec, false)),
+		reference,
+	};
 	let mut report = Report::new();
 	let mut rust_expanded = false;
 
@@ -104,13 +206,7 @@ pub(super) async fn run(
 			mount_legacy(cx, overlay, swift, pixels)?;
 		}
 
-		for &(expanded, components) in if quick {
-			&[(false, 1)][..]
-		} else if expanded_only {
-			&[(true, 3)][..]
-		} else {
-			&[(false, 2), (true, 3)][..]
-		} {
+		for &(expanded, components) in capture_modes(quick, expanded_only) {
 			if let Some(swift) = swift {
 				let _: () = unsafe { objc2::msg_send![swift, expanded:expanded] };
 			} else if rust_expanded != expanded {
@@ -125,57 +221,31 @@ pub(super) async fn run(
 				Some(input) => input.post(f64::from(x) + 0.5, f64::from(TRACE_Y)),
 				None => drive(cx, overlay, swift, source, x),
 			};
-
 			let posted = CACurrentMediaTime();
 
 			drive(cx, CALIBRATION_X)?;
-			begin_observation(cx, &capture, posted, &dir, host, expanded).await?;
 
-			if let Some(witness) = &witness {
-				begin_observation(cx, witness, posted, &dir, host, expanded).await?;
-			}
+			observers.begin(cx, posted, &dir, host, expanded).await?;
 
 			display_clock::start_trace();
 
 			let trial = format!("{round},{host},{expanded}");
-
 			let cpu = host_cpu::ticks();
 			let last_post = if env::args().any(|a| a == "--independent-input") {
 				let input = input.ok_or_eyre("Independent input requires --appkit-input")?;
+
 				replay_independently(cx, input, period, &trial, &mut report.input).await?
 			} else {
 				replay(cx, drive, period, &trial, &mut report.input).await?
 			};
+
 			writeln!(report.cpu, "{trial},{}", host_cpu::idle_percent_since(cpu))?;
 
-			save_frames(
-				cx,
-				&capture,
-				&trial,
-				components,
-				last_post,
-				&mut report.presented,
-				reference.then_some(&mut report.clock),
-			)
-			.await?;
-
-			if let Some(witness) = &witness {
-				save_frames(
-					cx,
-					witness,
-					&trial,
-					components,
-					last_post,
-					&mut report.display_pixels,
-					None,
-				)
-				.await?;
-			}
-
-			save_ticks(&mut report.ticks, &trial)?;
+			observers.save(cx, &trial, components, last_post, &mut report).await?;
 
 			if reference && !legacy && expanded {
-				measure_controls(cx, native, &capture, round, &mut report.controls).await?;
+				measure_controls(cx, native, &observers.window, round, &mut report.controls)
+					.await?;
 			}
 
 			eyre::ensure!(
@@ -194,46 +264,16 @@ pub(super) async fn run(
 		}
 	}
 
-	report.save(&dir, witness.is_some(), reference)
+	report.save(&dir, observers.witness.is_some(), reference)
 }
 
-struct Report {
-	cpu: String,
-	input: String,
-	presented: String,
-	ticks: String,
-	display_pixels: String,
-	clock: String,
-	controls: String,
-}
-impl Report {
-	fn new() -> Self {
-		let input = String::from("round,host,expanded,step,handler_us,input_ms,host_seconds,x\n");
-		let presented = String::from("round,host,expanded,display_time,halo_x,hud_x,loupe_x\n");
-		let display_pixels = presented.clone();
-		let ticks = String::from(
-			"round,host,expanded,began,target,ready,completed,pointer_x,applied,moved,received,input_source,event_timestamp\n",
-		);
-		let clock = String::from("round,host,expanded,display_time,reference_x\n");
-		let controls = String::from("round,scene,start,end,display_time,reference_x\n");
-		Self { cpu: CPU_HEADER.into(), input, presented, ticks, display_pixels, clock, controls }
-	}
-
-	fn save(self, dir: &Path, witness: bool, reference: bool) -> Result<()> {
-		fs::write(dir.join("host-cpu.csv"), self.cpu)?;
-		fs::write(dir.join("input.csv"), self.input)?;
-		fs::write(dir.join("presented.csv"), self.presented)?;
-		fs::write(dir.join("ticks.csv"), self.ticks)?;
-
-		if witness {
-			fs::write(dir.join("display-witness.csv"), self.display_pixels)?;
-		}
-		if reference {
-			fs::write(dir.join("reference.csv"), self.clock)?;
-			fs::write(dir.join("control.csv"), self.controls)?;
-		}
-
-		Ok(())
+fn capture_modes(quick: bool, expanded_only: bool) -> &'static [(bool, usize)] {
+	if quick {
+		&[(false, 1)]
+	} else if expanded_only {
+		&[(true, 3)]
+	} else {
+		&[(false, 2), (true, 3)]
 	}
 }
 
@@ -290,65 +330,6 @@ fn save_ticks(ticks: &mut String, trial: &str) -> Result<()> {
 	Ok(())
 }
 
-async fn begin_observation(
-	cx: &AsyncApp,
-	capture: &Mutex<Observation>,
-	posted: f64,
-	dir: &Path,
-	host: &str,
-	expanded: bool,
-) -> Result<()> {
-	let deadline = Instant::now() + SETTLE_LIMIT;
-	let mut inspected = 0.;
-	let mut anchors = [None; 3];
-
-	loop {
-		let latest = match &*capture.lock().expect("window observer") {
-			Observation::Calibration(latest) => latest.clone(),
-			Observation::Track(..) => unreachable!(),
-		};
-
-		if let Some((pts, frame)) = &latest
-			&& *pts >= posted
-			&& *pts > inspected
-		{
-			inspected = *pts;
-			let (observed, scale) = locate(frame);
-			anchors = observed;
-			// Both host fixtures place the halo marker's left edge at the pointer.
-			let at_origin = anchors[0].is_some_and(|(x, _)| {
-				(f64::from(x) - (f64::from(CALIBRATION_X) + 0.5) * scale).abs() <= 1.
-			});
-
-			if at_origin
-				&& anchors[1].is_some() == (host != "quick")
-				&& expanded == anchors[2].is_some()
-			{
-				*capture.lock().expect("window observer") = Observation::Track(anchors, Vec::new());
-				return Ok(());
-			}
-		}
-
-		if Instant::now() >= deadline {
-			if let Some((_, frame)) = latest {
-				frame
-					.with_pixels(|pixels| {
-						pixels.crop_rgba(RectPoints::new(0, 0, pixels.width, pixels.height))
-					})
-					.flatten()
-					.ok_or_eyre("Missing window image")?
-					.into_image()
-					.save(dir.join(format!("calibration-{host}-{expanded}.png")))?;
-			}
-			eyre::bail!(
-				"Cannot calibrate {host} expanded={expanded} at x={CALIBRATION_X}: {anchors:?}"
-			);
-		}
-
-		cx.background_executor().timer(POLL_INTERVAL).await;
-	}
-}
-
 fn at_endpoint(pts: f64, positions: [i32; 3], components: usize, last_post: f64) -> bool {
 	pts >= last_post && positions[..components].iter().all(|x| *x == FIRST + POSITIONS as i32 - 1)
 }
@@ -367,55 +348,6 @@ fn observe_window(recorder: &Recorder, reference: bool) -> Arc<Mutex<Observation
 	});
 
 	capture
-}
-
-async fn save_frames(
-	cx: &AsyncApp,
-	capture: &Mutex<Observation>,
-	trial: &str,
-	components: usize,
-	last_post: f64,
-	visual: &mut String,
-	mut clocks: Option<&mut String>,
-) -> Result<()> {
-	let deadline = Instant::now() + SETTLE_LIMIT;
-	let samples = loop {
-		{
-			let mut capture = capture.lock().expect("window observer");
-			let Observation::Track(_, samples) = &*capture else { unreachable!() };
-
-			if samples.last().is_some_and(|(pts, positions, _)| {
-				at_endpoint(*pts, *positions, components, last_post)
-			}) {
-				let Observation::Track(_, samples) =
-					mem::replace(&mut *capture, Observation::Calibration(None))
-				else {
-					unreachable!()
-				};
-				break samples;
-			}
-			if Instant::now() >= deadline {
-				let last = samples.last().map(|(pts, positions, _)| (pts - last_post, positions));
-				eyre::bail!(
-					"Endpoint missing in {trial} after {} window frames. Last offset in seconds and positions: {last:?}",
-					samples.len()
-				);
-			}
-		}
-		cx.background_executor().timer(POLL_INTERVAL).await;
-	};
-
-	for (pts, [halo, hud, loupe], clock) in samples {
-		if let Some(clocks) = &mut clocks {
-			let x = clock.ok_or_eyre("Missing server animation marker during replay")?;
-
-			writeln!(clocks, "{trial},{pts:.8},{x}")?;
-		}
-
-		writeln!(visual, "{trial},{pts:.8},{halo},{hud},{loupe}")?;
-	}
-
-	Ok(())
 }
 
 fn drive(
@@ -521,7 +453,9 @@ fn positions(
 fn trace_period(native: &NSWindow, dir: &Path) -> Result<Duration> {
 	let screen = native.screen().ok_or_eyre("Missing test display")?;
 	let hz = screen.maximumFramesPerSecond();
+
 	eyre::ensure!(hz > 0, "Display has no refresh rate");
+
 	let input_hz = 2 * hz as u64;
 
 	fs::write(
@@ -536,6 +470,122 @@ fn trace_period(native: &NSWindow, dir: &Path) -> Result<Duration> {
 	)?;
 
 	Ok(Duration::from_secs_f64(1. / input_hz as f64))
+}
+
+async fn begin_observation(
+	cx: &AsyncApp,
+	capture: &Mutex<Observation>,
+	posted: f64,
+	dir: &Path,
+	host: &str,
+	expanded: bool,
+) -> Result<()> {
+	let deadline = Instant::now() + SETTLE_LIMIT;
+	let mut inspected = 0.;
+	let mut anchors = [None; 3];
+
+	loop {
+		let latest = match &*capture.lock().expect("window observer") {
+			Observation::Calibration(latest) => latest.clone(),
+			Observation::Track(..) => unreachable!(),
+		};
+
+		if let Some((pts, frame)) = &latest
+			&& *pts >= posted
+			&& *pts > inspected
+		{
+			inspected = *pts;
+
+			let (observed, scale) = locate(frame);
+
+			anchors = observed;
+
+			// Both host fixtures place the halo marker's left edge at the pointer.
+			let at_origin = anchors[0].is_some_and(|(x, _)| {
+				(f64::from(x) - (f64::from(CALIBRATION_X) + 0.5) * scale).abs() <= 1.
+			});
+
+			if at_origin
+				&& anchors[1].is_some() == (host != "quick")
+				&& expanded == anchors[2].is_some()
+			{
+				*capture.lock().expect("window observer") = Observation::Track(anchors, Vec::new());
+
+				return Ok(());
+			}
+		}
+
+		if Instant::now() >= deadline {
+			if let Some((_, frame)) = latest {
+				frame
+					.with_pixels(|pixels| {
+						pixels.crop_rgba(RectPoints::new(0, 0, pixels.width, pixels.height))
+					})
+					.flatten()
+					.ok_or_eyre("Missing window image")?
+					.into_image()
+					.save(dir.join(format!("calibration-{host}-{expanded}.png")))?;
+			}
+
+			eyre::bail!(
+				"Cannot calibrate {host} expanded={expanded} at x={CALIBRATION_X}: {anchors:?}"
+			);
+		}
+
+		cx.background_executor().timer(POLL_INTERVAL).await;
+	}
+}
+
+async fn save_frames(
+	cx: &AsyncApp,
+	capture: &Mutex<Observation>,
+	trial: &str,
+	components: usize,
+	last_post: f64,
+	visual: &mut String,
+	mut clocks: Option<&mut String>,
+) -> Result<()> {
+	let deadline = Instant::now() + SETTLE_LIMIT;
+	let samples = loop {
+		{
+			let mut capture = capture.lock().expect("window observer");
+			let Observation::Track(_, samples) = &*capture else { unreachable!() };
+
+			if samples.last().is_some_and(|(pts, positions, _)| {
+				at_endpoint(*pts, *positions, components, last_post)
+			}) {
+				let Observation::Track(_, samples) =
+					mem::replace(&mut *capture, Observation::Calibration(None))
+				else {
+					unreachable!()
+				};
+
+				break samples;
+			}
+			if Instant::now() >= deadline {
+				let last = samples.last().map(|(pts, positions, _)| (pts - last_post, positions));
+
+				eyre::bail!(
+					"Endpoint missing in {trial} after {} window frames. Last offset in seconds and positions: {last:?}",
+					samples.len()
+				);
+			}
+		}
+
+		cx.background_executor().timer(POLL_INTERVAL).await;
+	};
+
+	for (pts, [halo, hud, loupe], clock) in samples {
+		if let Some(clocks) = &mut clocks {
+			let x = clock.ok_or_eyre("Missing server animation marker during replay")?;
+
+			writeln!(clocks, "{trial},{pts:.8},{x}")?;
+		}
+
+		writeln!(visual, "{trial},{pts:.8},{halo},{hud},{loupe}")?;
+	}
+
+	Ok(())
 }
 
 async fn display_witness(id: u32) -> Result<Option<Recorder>> {
@@ -613,13 +663,18 @@ async fn replay_independently(
 			let mut events = Vec::with_capacity(STEPS);
 			let start = Instant::now() + Duration::from_millis(12);
 			let mut last = 0.;
+
 			for step in 0..STEPS {
 				let x = FIRST + (step % POSITIONS) as i32;
-				std::thread::sleep(
+
+				thread::sleep(
 					(start + period * step as u32).saturating_duration_since(Instant::now()),
 				);
+
 				let at = Instant::now();
+
 				last = send(x)?;
+
 				events.push((
 					x,
 					at.elapsed().as_secs_f64() * 1e6,
@@ -627,12 +682,15 @@ async fn replay_independently(
 					last,
 				));
 			}
+
 			Ok::<_, Error>((last, events))
 		})
 		.await?;
+
 	for (step, (x, cost, elapsed, at)) in events.into_iter().enumerate() {
 		writeln!(report, "{trial},{step},{cost:.2},{elapsed:.3},{at:.9},{x}")?;
 	}
+
 	Ok(last)
 }
 
@@ -645,7 +703,6 @@ async fn replay(
 ) -> Result<f64> {
 	let executor = cx.background_executor().clone();
 	let start = Instant::now() + Duration::from_millis(12);
-
 	let mut last_post = 0.;
 
 	for step in 0..STEPS {
@@ -654,7 +711,9 @@ async fn replay(
 			.await;
 
 		let at = Instant::now();
+
 		last_post = CACurrentMediaTime();
+
 		let x = FIRST + (step % POSITIONS) as i32;
 
 		drive(cx, x)?;

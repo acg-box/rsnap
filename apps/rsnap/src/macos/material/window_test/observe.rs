@@ -5,6 +5,7 @@ use color_eyre::eyre::{self, Result};
 use image::RgbaImage;
 
 use crate::macos::material::window_test::{Frame, Scene, WIDTH};
+use crate::macos::overlay::chrome::Loupe;
 
 pub(super) struct Report<'a> {
 	dir: &'a Path,
@@ -40,7 +41,7 @@ impl<'a> Report<'a> {
 	) -> Result<()> {
 		let scene = Scene::at(native);
 		let primary = Pattern::measure(img, scene.primary_frame());
-		let size = crate::macos::overlay::chrome::Loupe::SIDE;
+		let size = Loupe::SIDE;
 		let pane = (32., 90., size, size);
 		let loupe = Pattern::measure(img, pane);
 		let grid_matches = Scene::at(metal) != Scene::Loupe

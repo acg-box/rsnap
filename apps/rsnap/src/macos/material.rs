@@ -6,6 +6,7 @@ pub(super) mod window_test;
 
 mod live;
 mod viewport;
+
 use std::cell::RefCell;
 use std::ptr;
 
@@ -34,14 +35,6 @@ use crate::macos::{
 };
 
 pub(super) type Frame = (f32, f32, f32, f32);
-
-pub(super) fn liquid_glass_class() -> Option<&'static AnyClass> {
-	AnyClass::get(c"NSGlassEffectView")
-}
-
-pub(super) fn prefers_liquid_glass() -> bool {
-	platform::preference("hudGlassMode").as_deref() != Some("classic_glass")
-}
 
 pub(super) enum Backdrop<'a> {
 	Live,
@@ -154,9 +147,11 @@ impl Material {
 		else {
 			return;
 		};
+
 		view.view.addSubview(&glass.host);
 		view.view.addSubview(&self.live_chrome.view);
 		view.view.addSubview(&self.foreground);
+
 		self.viewport = Some(view);
 	}
 	pub fn follow(&self, pointer: (f32, f32), primary: Option<Frame>, loupe: Option<Frame>) {
@@ -198,6 +193,7 @@ impl Material {
 	}
 	pub fn foreground_frame(&self, f: Frame) -> NSRect {
 		let r = self.local(f);
+
 		if let Some(viewport) = &self.viewport {
 			return viewport.local(r);
 		}
@@ -484,6 +480,14 @@ impl LiquidGlass {
 			*self.source.borrow_mut() = pixels.filter(|_| live.is_some());
 		}
 	}
+}
+
+pub(super) fn liquid_glass_class() -> Option<&'static AnyClass> {
+	AnyClass::get(c"NSGlassEffectView")
+}
+
+pub(super) fn prefers_liquid_glass() -> bool {
+	platform::preference("hudGlassMode").as_deref() != Some("classic_glass")
 }
 
 pub(super) fn number(key: &str, default: f64) -> f64 {

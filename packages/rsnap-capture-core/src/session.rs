@@ -76,6 +76,7 @@ impl CaptureSessionCore {
 			HostEvent::SessionActivated => self.enter_live(),
 			HostEvent::PointerMoved { point, rgb, active_monitor, highlighted_window } => {
 				self.update_live_pointer_context(point, active_monitor, highlighted_window);
+
 				self.scene.hud.rgb = rgb;
 
 				self.update_cursor_intent(point);

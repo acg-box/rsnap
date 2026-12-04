@@ -215,6 +215,7 @@ impl Settings {
 					}))
 			},
 		));
+
 		const SCOPES: Choices = &[
 			(ALL_SCREENSHOTS, "All screenshots"),
 			("window", "Windows"),
@@ -222,6 +223,7 @@ impl Settings {
 			("all", "Areas & windows"),
 			("scroll_capture", "Scroll"),
 		];
+
 		let choices = if frame.scope == "scroll_capture" { SCOPES } else { &SCOPES[..4] };
 		let scope = self.choice_control(
 			"captureFrameApplicability",

@@ -12,6 +12,7 @@ use objc2::{
 	AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained,
 	runtime::AnyObject,
 };
+use objc2_app_kit::NSViewLayerContentsRedrawPolicy;
 use objc2_app_kit::{
 	NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSFontWeightRegular,
 	NSForegroundColorAttributeName, NSGraphicsContext, NSStringDrawing as _, NSView,
@@ -118,7 +119,9 @@ impl Chrome {
 	fn draw_hud(&self, bounds: NSRect, position: &str, rgb: Option<Rgb>, hint: bool) {
 		let h = bounds.size.height;
 		let style = self.text_style();
+
 		draw_label(position, 12., h, &style.label);
+
 		self.draw_sample(hud_swatch_x(bounds, hint), h, rgb, hint);
 	}
 	fn draw_sample(&self, x: f64, h: f64, rgb: Option<Rgb>, hint: bool) {
@@ -242,9 +245,7 @@ impl Foreground {
 			unsafe { objc2::msg_send![super(alloc),initWithFrame:NSRect::ZERO] };
 
 		view.setWantsLayer(true);
-		view.setLayerContentsRedrawPolicy(
-			objc2_app_kit::NSViewLayerContentsRedrawPolicy::OnSetNeedsDisplay,
-		);
+		view.setLayerContentsRedrawPolicy(NSViewLayerContentsRedrawPolicy::OnSetNeedsDisplay);
 
 		view
 	}
@@ -366,10 +367,6 @@ pub fn register_fonts() -> Result<()> {
 	Ok(())
 }
 
-fn hud_font() -> Retained<NSFont> {
-	NSFont::monospacedSystemFontOfSize_weight(12.5, unsafe { NSFontWeightRegular })
-}
-
 pub(super) fn stable_hud_size(band: &Cell<Option<usize>>, length: usize, hint: bool) -> (f32, f32) {
 	// Adjacent label lengths share one glass frame. The gap before the swatch
 	// absorbs half a glyph in either direction when a coordinate gains a digit.
@@ -380,6 +377,19 @@ pub(super) fn stable_hud_size(band: &Cell<Option<usize>>, length: usize, hint: b
 	let (width, height) = hud_size(lower, hint);
 
 	(width + hud_text_size(1).width as f32 * 0.5, height)
+}
+
+pub(super) fn attrs(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
+	unsafe {
+		NSDictionary::from_slices(
+			&[NSFontAttributeName, NSForegroundColorAttributeName],
+			&[font as &AnyObject, color as &AnyObject],
+		)
+	}
+}
+
+fn hud_font() -> Retained<NSFont> {
+	NSFont::monospacedSystemFontOfSize_weight(12.5, unsafe { NSFontWeightRegular })
 }
 
 fn hud_swatch_x(bounds: NSRect, hint: bool) -> f64 {
@@ -454,13 +464,4 @@ fn draw_label(s: &str, x: f64, h: f64, attrs: &NSDictionary<NSString, AnyObject>
 	unsafe { t.drawAtPoint_withAttributes(NSPoint::new(x, (h - size.height) * 0.5), Some(attrs)) };
 
 	size.width
-}
-
-pub(super) fn attrs(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
-	unsafe {
-		NSDictionary::from_slices(
-			&[NSFontAttributeName, NSForegroundColorAttributeName],
-			&[font as &AnyObject, color as &AnyObject],
-		)
-	}
 }

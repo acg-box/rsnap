@@ -18,6 +18,8 @@ use objc2::{
 use objc2_core_foundation::CFDictionary;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
 use objc2_core_graphics::CGImage;
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
+use objc2_core_media::CMClock;
 use objc2_core_media::CMSampleBuffer;
 use objc2_core_video::{
 	CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -25,8 +27,14 @@ use objc2_core_video::{
 	CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
 };
 use objc2_foundation::NSError;
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
+use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use objc2_screen_capture_kit::{
 	SCContentFilter, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType,
+};
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
+use objc2_screen_capture_kit::{
+	SCFrameStatus, SCStreamFrameInfoDisplayTime, SCStreamFrameInfoStatus,
 };
 
 use crate::macos::capture::HdrRegion;
@@ -65,38 +73,6 @@ objc2::define_class!(
 	}
 );
 
-// ScreenCaptureKit reports WindowServer display time in Mach absolute units.
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
-pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
-	use objc2_core_media::CMClock;
-	use objc2_foundation::NSDictionary;
-	use objc2_foundation::NSNumber;
-	use objc2_foundation::NSString;
-	use objc2_screen_capture_kit::SCFrameStatus;
-	use objc2_screen_capture_kit::SCStreamFrameInfoDisplayTime;
-	use objc2_screen_capture_kit::SCStreamFrameInfoStatus;
-
-	unsafe {
-		let attachments = sample.sample_attachments_array(false)?;
-
-		if attachments.count() == 0 {
-			return None;
-		}
-
-		let dict =
-			attachments.value_at_index(0).cast::<NSDictionary<NSString, NSNumber>>().as_ref()?;
-		let status = dict.objectForKey(SCStreamFrameInfoStatus)?;
-
-		if status.integerValue() != SCFrameStatus::Complete.0 {
-			return None;
-		}
-
-		let time = dict.objectForKey(SCStreamFrameInfoDisplayTime)?;
-
-		Some(CMClock::make_host_time_from_system_units(time.unsignedLongLongValue()).seconds())
-	}
-}
-
 pub(super) struct Latest {
 	#[cfg(feature = "hud-bench")]
 	timed_frames: std::sync::OnceLock<Sender<()>>,
@@ -110,14 +86,18 @@ impl Latest {
 	fn publish(&self, frame: StreamFrame) {
 		let (previous, interest) = {
 			let mut frames = self.frames.lock().expect("frame mutex poisoned");
+
 			(frames.current.replace(frame.clone()), frames.interest)
 		};
+
 		#[cfg(feature = "hud-bench")]
 		self.received.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
 		#[cfg(feature = "hud-bench")]
 		if let Some(wake) = self.timed_frames.get() {
 			let _ = wake.try_send(());
 		}
+
 		if !same_pointer_patch(previous.as_ref(), &frame, interest) {
 			let _ = self.wake.try_send(());
 		}
@@ -133,89 +113,6 @@ impl Latest {
 			_ => None,
 		}
 	}
-}
-
-#[derive(Clone)]
-enum StreamFrame {
-	Desktop(ScreenPixels),
-	Pointer(Arc<ReadPixels>, CGRect),
-}
-
-impl StreamFrame {
-	fn sample(
-		&self,
-		monitor: MonitorRect,
-		point: CGPoint,
-		loupe: Option<u32>,
-	) -> (Option<Rgb>, Option<RgbaImage>) {
-		match self {
-			Self::Pointer(pixels, rect)
-				if region::covers(*rect, monitor, point, loupe.unwrap_or(1)) =>
-			{
-				let Some(frame) = pixels.view() else { return (None, None) };
-				sample(
-					frame,
-					DisplayPointRect::new(0., 0., rect.size.width, rect.size.height),
-					point.x - rect.origin.x,
-					point.y - rect.origin.y,
-					loupe,
-				)
-			},
-			Self::Desktop(pixels) => {
-				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe)
-			},
-			_ => (None, None),
-		}
-	}
-}
-
-#[derive(Default)]
-struct Frames {
-	current: Option<StreamFrame>,
-	interest: Option<(CGPoint, u32)>,
-}
-
-// Always publish the newest buffer for pointer motion. A stationary HUD needs a
-// wake only when the displayed pixels change. A new crop always wakes its reader.
-fn same_pointer_patch(
-	previous: Option<&StreamFrame>,
-	new: &StreamFrame,
-	interest: Option<(CGPoint, u32)>,
-) -> bool {
-	let (Some(StreamFrame::Pointer(a, old)), StreamFrame::Pointer(b, new), Some((point, side))) =
-		(previous, new, interest)
-	else {
-		return false;
-	};
-	if old != new {
-		return false;
-	}
-	let (Some(a), Some(b)) = (a.view(), b.view()) else {
-		return false;
-	};
-	if a.width != b.width || a.height != b.height {
-		return false;
-	}
-	let bounds = DisplayPointRect::new(0., 0., new.size.width, new.size.height);
-	let local_y = core_y(bounds.height, point.y - new.origin.y);
-	let Some((x, y, _)) = a.sample_at(bounds, point.x - new.origin.x, local_y) else {
-		return false;
-	};
-	same_patch(a, b, x, y, side)
-}
-
-fn same_patch(a: BgraFrameView<'_>, b: BgraFrameView<'_>, x: usize, y: usize, side: u32) -> bool {
-	let half = (side.max(1) / 2) as usize;
-	let after = side.max(1) as usize - half;
-	let left = 4 * x.saturating_sub(half);
-	let right = 4 * (x + after).min(a.width as usize);
-	(y.saturating_sub(half)..(y + after).min(a.height as usize)).all(|row| {
-		let first = row * a.bytes_per_row;
-		let other = row * b.bytes_per_row;
-		a.bytes
-			.get(first + left..first + right)
-			.is_some_and(|p| b.bytes.get(other + left..other + right) == Some(p))
-	})
 }
 
 /// ScreenCaptureKit publishes immutable pixel buffers. Each reader retains the
@@ -257,81 +154,15 @@ impl ScreenPixels {
 	}
 	pub(super) fn with_pixels<T>(&self, read: impl FnOnce(BgraFrameView<'_>) -> T) -> Option<T> {
 		let pixels = ReadPixels::new(self.clone())?;
+
 		Some(read(pixels.view()?))
-	}
-}
-
-// Hold the Core Video read lock for exactly as long as readers can see this native frame.
-// For live pointer frames the capture callback takes the lock before publishing the frame.
-struct ReadPixels {
-	pixels: ScreenPixels,
-	#[cfg(feature = "hud-bench")]
-	display_time: Option<f64>,
-}
-impl ReadPixels {
-	fn new(pixels: ScreenPixels) -> Option<Self> {
-		if unsafe { CVPixelBufferLockBaseAddress(&pixels.0, CVPixelBufferLockFlags::ReadOnly) } != 0
-		{
-			return None;
-		}
-		Some(Self {
-			pixels,
-			#[cfg(feature = "hud-bench")]
-			display_time: None,
-		})
-	}
-	fn view(&self) -> Option<BgraFrameView<'_>> {
-		let image = &self.pixels.0;
-		unsafe {
-			let base = NonNull::new(CVPixelBufferGetBaseAddress(image).cast::<u8>())?;
-			let height = CVPixelBufferGetHeight(image);
-			let stride = CVPixelBufferGetBytesPerRow(image);
-			Some(BgraFrameView {
-				width: CVPixelBufferGetWidth(image) as u32,
-				height: height as u32,
-				bytes_per_row: stride,
-				bytes: slice::from_raw_parts(base.as_ptr(), stride.checked_mul(height)?),
-			})
-		}
-	}
-}
-impl Drop for ReadPixels {
-	fn drop(&mut self) {
-		unsafe { CVPixelBufferUnlockBaseAddress(&self.pixels.0, CVPixelBufferLockFlags::ReadOnly) };
-	}
-}
-
-// The sampling core measures y from the bottom. Keep the top row inside its bounds.
-fn core_y(height: f64, top: f64) -> f64 {
-	(height - top).min(height.next_down())
-}
-
-fn sample(
-	frame: BgraFrameView<'_>,
-	bounds: DisplayPointRect,
-	x: f64,
-	y: f64,
-	loupe: Option<u32>,
-) -> (Option<Rgb>, Option<RgbaImage>) {
-	let y = core_y(bounds.height, y);
-
-	if let Some(side) = loupe {
-		let patch = rsnap_capture_core::loupe_patch_rgba_from_bgra_frame(frame, bounds, x, y, side);
-		let rgb = patch.as_ref().map(|p| {
-			let c = p.get_pixel(p.width() / 2, p.height() / 2);
-
-			Rgb::new(c[0], c[1], c[2])
-		});
-
-		(rgb, patch)
-	} else {
-		(rsnap_capture_core::sample_rgb_from_bgra_frame(frame, bounds, x, y), None)
 	}
 }
 
 unsafe impl Send for ScreenPixels {}
 
 unsafe impl Sync for ScreenPixels {}
+
 pub(super) struct LiveFeed {
 	pub hdr_region: Option<HdrRegion>,
 	pointer: Option<Arc<region::PointerRegion>>,
@@ -355,7 +186,9 @@ impl LiveFeed {
 		point: CGPoint,
 	) -> Result<Self, String> {
 		let (region, rect) = region::PointerRegion::new(monitor, point);
+
 		region.configure(config, rect);
+
 		Self::open(filter, config, Some((region, rect)))
 	}
 	fn open(
@@ -422,6 +255,7 @@ impl LiveFeed {
 		loupe: Option<u32>,
 	) -> (Option<Rgb>, Option<RgbaImage>) {
 		let point = CGPoint::new(f64::from(x), f64::from(y));
+
 		self.frame_at(point, loupe)
 			.map_or((None, None), |frame| frame.sample(monitor, point, loupe))
 	}
@@ -429,7 +263,9 @@ impl LiveFeed {
 	#[cfg(feature = "hud-bench")]
 	pub fn observe_frame_times(&self) -> Receiver<()> {
 		let (tx, rx) = async_channel::bounded(1);
+
 		self.timed_frames.set(tx).expect("one observer per regional stream");
+
 		rx
 	}
 
@@ -443,6 +279,7 @@ impl LiveFeed {
 		let frame = self.frame_at(point, Some(side))?;
 		let StreamFrame::Pointer(pixels, _) = &frame else { return None };
 		let time = pixels.display_time?;
+
 		Some((time, frame.sample(monitor, point, Some(side)).1?))
 	}
 
@@ -450,9 +287,12 @@ impl LiveFeed {
 		if let Some(region) = &self.pointer {
 			region.track(point, &self.stream, &self.output.ivars().wake);
 		}
+
 		let mut state = self.frames.lock().expect("frame mutex poisoned");
+
 		// Preserve the live capsule's input cadence while the magnifier is closed.
 		state.interest = loupe.map(|side| (point, side));
+
 		state.current.clone()
 	}
 
@@ -482,21 +322,213 @@ impl Drop for LiveFeed {
 	}
 }
 
+#[derive(Default)]
+struct Frames {
+	current: Option<StreamFrame>,
+	interest: Option<(CGPoint, u32)>,
+}
+
+// Hold the Core Video read lock for exactly as long as readers can see this native frame.
+// For live pointer frames the capture callback takes the lock before publishing the frame.
+struct ReadPixels {
+	pixels: ScreenPixels,
+	#[cfg(feature = "hud-bench")]
+	display_time: Option<f64>,
+}
+impl ReadPixels {
+	fn new(pixels: ScreenPixels) -> Option<Self> {
+		if unsafe { CVPixelBufferLockBaseAddress(&pixels.0, CVPixelBufferLockFlags::ReadOnly) } != 0
+		{
+			return None;
+		}
+
+		Some(Self {
+			pixels,
+			#[cfg(feature = "hud-bench")]
+			display_time: None,
+		})
+	}
+	fn view(&self) -> Option<BgraFrameView<'_>> {
+		let image = &self.pixels.0;
+
+		unsafe {
+			let base = NonNull::new(CVPixelBufferGetBaseAddress(image).cast::<u8>())?;
+			let height = CVPixelBufferGetHeight(image);
+			let stride = CVPixelBufferGetBytesPerRow(image);
+
+			Some(BgraFrameView {
+				width: CVPixelBufferGetWidth(image) as u32,
+				height: height as u32,
+				bytes_per_row: stride,
+				bytes: slice::from_raw_parts(base.as_ptr(), stride.checked_mul(height)?),
+			})
+		}
+	}
+}
+
+impl Drop for ReadPixels {
+	fn drop(&mut self) {
+		unsafe { CVPixelBufferUnlockBaseAddress(&self.pixels.0, CVPixelBufferLockFlags::ReadOnly) };
+	}
+}
+
+#[derive(Clone)]
+enum StreamFrame {
+	Desktop(ScreenPixels),
+	Pointer(Arc<ReadPixels>, CGRect),
+}
+impl StreamFrame {
+	fn sample(
+		&self,
+		monitor: MonitorRect,
+		point: CGPoint,
+		loupe: Option<u32>,
+	) -> (Option<Rgb>, Option<RgbaImage>) {
+		match self {
+			Self::Pointer(pixels, rect)
+				if region::covers(*rect, monitor, point, loupe.unwrap_or(1)) =>
+			{
+				let Some(frame) = pixels.view() else { return (None, None) };
+
+				sample(
+					frame,
+					DisplayPointRect::new(0., 0., rect.size.width, rect.size.height),
+					point.x - rect.origin.x,
+					point.y - rect.origin.y,
+					loupe,
+				)
+			},
+			Self::Desktop(pixels) => {
+				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe)
+			},
+			_ => (None, None),
+		}
+	}
+}
+
+// ScreenCaptureKit reports WindowServer display time in Mach absolute units.
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
+pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
+	unsafe {
+		let attachments = sample.sample_attachments_array(false)?;
+
+		if attachments.count() == 0 {
+			return None;
+		}
+
+		let dict =
+			attachments.value_at_index(0).cast::<NSDictionary<NSString, NSNumber>>().as_ref()?;
+		let status = dict.objectForKey(SCStreamFrameInfoStatus)?;
+
+		if status.integerValue() != SCFrameStatus::Complete.0 {
+			return None;
+		}
+
+		let time = dict.objectForKey(SCStreamFrameInfoDisplayTime)?;
+
+		Some(CMClock::make_host_time_from_system_units(time.unsignedLongLongValue()).seconds())
+	}
+}
+
+// Always publish the newest buffer for pointer motion. A stationary HUD needs a
+// wake only when the displayed pixels change. A new crop always wakes its reader.
+fn same_pointer_patch(
+	previous: Option<&StreamFrame>,
+	new: &StreamFrame,
+	interest: Option<(CGPoint, u32)>,
+) -> bool {
+	let (Some(StreamFrame::Pointer(a, old)), StreamFrame::Pointer(b, new), Some((point, side))) =
+		(previous, new, interest)
+	else {
+		return false;
+	};
+
+	if old != new {
+		return false;
+	}
+
+	let (Some(a), Some(b)) = (a.view(), b.view()) else {
+		return false;
+	};
+
+	if a.width != b.width || a.height != b.height {
+		return false;
+	}
+
+	let bounds = DisplayPointRect::new(0., 0., new.size.width, new.size.height);
+	let local_y = core_y(bounds.height, point.y - new.origin.y);
+	let Some((x, y, _)) = a.sample_at(bounds, point.x - new.origin.x, local_y) else {
+		return false;
+	};
+
+	same_patch(a, b, x, y, side)
+}
+
+fn same_patch(a: BgraFrameView<'_>, b: BgraFrameView<'_>, x: usize, y: usize, side: u32) -> bool {
+	let half = (side.max(1) / 2) as usize;
+	let after = side.max(1) as usize - half;
+	let left = 4 * x.saturating_sub(half);
+	let right = 4 * (x + after).min(a.width as usize);
+
+	(y.saturating_sub(half)..(y + after).min(a.height as usize)).all(|row| {
+		let first = row * a.bytes_per_row;
+		let other = row * b.bytes_per_row;
+
+		a.bytes
+			.get(first + left..first + right)
+			.is_some_and(|p| b.bytes.get(other + left..other + right) == Some(p))
+	})
+}
+
+// The sampling core measures y from the bottom. Keep the top row inside its bounds.
+fn core_y(height: f64, top: f64) -> f64 {
+	(height - top).min(height.next_down())
+}
+
+fn sample(
+	frame: BgraFrameView<'_>,
+	bounds: DisplayPointRect,
+	x: f64,
+	y: f64,
+	loupe: Option<u32>,
+) -> (Option<Rgb>, Option<RgbaImage>) {
+	let y = core_y(bounds.height, y);
+
+	if let Some(side) = loupe {
+		let patch = rsnap_capture_core::loupe_patch_rgba_from_bgra_frame(frame, bounds, x, y, side);
+		let rgb = patch.as_ref().map(|p| {
+			let c = p.get_pixel(p.width() / 2, p.height() / 2);
+
+			Rgb::new(c[0], c[1], c[2])
+		});
+
+		(rgb, patch)
+	} else {
+		(rsnap_capture_core::sample_rgb_from_bgra_frame(frame, bounds, x, y), None)
+	}
+}
+
 fn local_rect(m: MonitorRect) -> DisplayPointRect {
 	DisplayPointRect::new(0., 0., m.width.into(), m.height.into())
 }
 
 #[cfg(test)]
 mod sample_changes {
-	use super::*;
+
+	use crate::macos::stream::{self, BgraFrameView, DisplayPointRect};
+
 	#[test]
 	fn detects_changes_in_the_loupe_and_ignores_padding_and_other_pixels() {
 		let first = [0; 84];
 		let src = BgraFrameView { width: 6, height: 3, bytes_per_row: 28, bytes: &first };
+
 		for changed in 0..84 {
 			let mut altered = [0; 84];
+
 			altered[changed] = 1;
+
 			let next = BgraFrameView { bytes: &altered, ..src };
+
 			for (x, y, side) in [(0, 0, 9), (1, 1, 1), (3, 1, 3), (5, 2, 1)] {
 				let bounds = DisplayPointRect::new(0., 0., 6., 3.);
 				let read = |frame| {
@@ -508,7 +540,8 @@ mod sample_changes {
 						side,
 					)
 				};
-				assert_eq!(same_patch(src, next, x, y, side), read(src) == read(next));
+
+				assert_eq!(stream::same_patch(src, next, x, y, side), read(src) == read(next));
 			}
 		}
 	}

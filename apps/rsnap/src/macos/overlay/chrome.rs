@@ -21,30 +21,6 @@ pub(in crate::macos) const HALO: [(f32, u32, u32, f32); 3] = [
 	(3.2, 0xe8fdfff2, 0, 0.),
 ];
 
-// The second row expands away from the selection, or inward from a screen edge
-// when neither side has room for the toolbar.
-fn toolbar_position(
-	top: f32,
-	bottom: f32,
-	height: f32,
-	screen: f32,
-	prefer_top: bool,
-) -> (f32, bool) {
-	let above = top - height - 10. * SCALE;
-	let below = bottom + 10. * SCALE;
-	let limit = (screen - height - 10.).max(10.);
-
-	if above >= 10. && (prefer_top || below > limit) {
-		(above, true)
-	} else if below <= limit {
-		(below, false)
-	} else if prefer_top {
-		(10., false)
-	} else {
-		(limit, true)
-	}
-}
-
 impl Overlay {
 	fn style_tool(&self) -> Option<ToolbarItemKind> {
 		self.core
@@ -491,6 +467,30 @@ pub(super) fn preferences() -> (bool, bool) {
 	)
 }
 
+// The second row expands away from the selection, or inward from a screen edge
+// when neither side has room for the toolbar.
+fn toolbar_position(
+	top: f32,
+	bottom: f32,
+	height: f32,
+	screen: f32,
+	prefer_top: bool,
+) -> (f32, bool) {
+	let above = top - height - 10. * SCALE;
+	let below = bottom + 10. * SCALE;
+	let limit = (screen - height - 10.).max(10.);
+
+	if above >= 10. && (prefer_top || below > limit) {
+		(above, true)
+	} else if below <= limit {
+		(below, false)
+	} else if prefer_top {
+		(10., false)
+	} else {
+		(limit, true)
+	}
+}
+
 fn ink(dark: bool, alpha: u32) -> Rgba {
 	gpui::rgba(if dark { 0xffffff00 | alpha } else { alpha })
 }
@@ -503,7 +503,7 @@ fn color(c: FrozenOverlayEditColor) -> Rgba {
 
 #[cfg(test)]
 mod tests {
-	use super::{SCALE, toolbar_position};
+	use crate::macos::overlay::chrome::{self, SCALE};
 
 	#[test]
 	fn toolbar_prefers_the_configured_side_and_keeps_both_rows_on_screen() {
@@ -513,16 +513,19 @@ mod tests {
 			let above = (140. - height - gap, true);
 			let below = (380. + gap, false);
 
-			assert_eq!(toolbar_position(140., 380., height, 600., true), above);
-			assert_eq!(toolbar_position(140., 380., height, 600., false), below);
-			assert_eq!(toolbar_position(0., 380., height, 600., true), below);
-			assert_eq!(toolbar_position(140., 600., height, 600., false), above);
-			assert_eq!(toolbar_position(0., 600., height, 600., true), (10., false));
-			assert_eq!(toolbar_position(0., 600., height, 600., false), (590. - height, true));
+			assert_eq!(chrome::toolbar_position(140., 380., height, 600., true), above);
+			assert_eq!(chrome::toolbar_position(140., 380., height, 600., false), below);
+			assert_eq!(chrome::toolbar_position(0., 380., height, 600., true), below);
+			assert_eq!(chrome::toolbar_position(140., 600., height, 600., false), above);
+			assert_eq!(chrome::toolbar_position(0., 600., height, 600., true), (10., false));
+			assert_eq!(
+				chrome::toolbar_position(0., 600., height, 600., false),
+				(590. - height, true)
+			);
 		}
 
 		// A single row fits below, but opening the style controls needs the space above.
-		assert_eq!(toolbar_position(140., 550., 30., 600., false), (550. + gap, false));
-		assert_eq!(toolbar_position(140., 550., 60., 600., false), (80. - gap, true));
+		assert_eq!(chrome::toolbar_position(140., 550., 30., 600., false), (550. + gap, false));
+		assert_eq!(chrome::toolbar_position(140., 550., 60., 600., false), (80. - gap, true));
 	}
 }

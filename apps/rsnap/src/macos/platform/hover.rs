@@ -14,11 +14,6 @@ use objc2_quartz_core::CATransaction;
 use crate::macos::overlay::Phase;
 use rsnap_capture_core::MonitorRect;
 
-pub(in crate::macos) fn position(window: &NSWindow, monitor: MonitorRect) -> Point<Pixels> {
-	let point = window.mouseLocationOutsideOfEventStream();
-	gpui::point(gpui::px(point.x as f32), gpui::px(monitor.height as f32 - point.y as f32))
-}
-
 pub(in crate::macos) struct Sampler {
 	observer: CFRetained<CFRunLoopObserver>,
 	motion_timeout: f64,
@@ -45,6 +40,7 @@ impl Sampler {
 		if hz <= 0 {
 			return None;
 		}
+
 		let cursor = Rc::new(Cursor {
 			position: Box::new(position),
 			monitor,
@@ -56,6 +52,7 @@ impl Sampler {
 		let sample = cursor.clone();
 		let block = RcBlock::new(move |_: *mut CFRunLoopObserver, _: CFRunLoopActivity| {
 			let now = CACurrentMediaTime();
+
 			if now > sample.active_until.get() {
 				return;
 			}
@@ -131,10 +128,13 @@ impl Cursor {
 			self.active_until.set(0.);
 			self.submitted.set(None);
 			self.sampled_at.set(0.);
+
 			return Some(point);
 		}
+
 		let idle = now > self.active_until.replace(now + timeout);
 		let mut latest = point;
+
 		if idle
 			&& timestamp > 0.
 			&& timestamp <= now
@@ -143,6 +143,7 @@ impl Cursor {
 			// AppKit can deliver the first move after the device has crossed several pixels.
 			// The observer will flush this position at the next run-loop boundary.
 			self.sampled_at.set(now);
+
 			latest = device;
 		} else if timestamp > 0. && timestamp <= self.sampled_at.get() {
 			return None;
@@ -158,8 +159,8 @@ impl Cursor {
 	}
 	fn changed_position(&self, began: f64) -> Option<Point<Pixels>> {
 		let point = (self.position)();
-		self.motion_since(point, self.device.replace(point))?;
 
+		self.motion_since(point, self.device.replace(point))?;
 		// A move that arrived during the device read can already be newer than this sample.
 		self.sampled_at.set(began);
 
@@ -167,9 +168,15 @@ impl Cursor {
 	}
 }
 
+pub(in crate::macos) fn position(window: &NSWindow, monitor: MonitorRect) -> Point<Pixels> {
+	let point = window.mouseLocationOutsideOfEventStream();
+
+	gpui::point(gpui::px(point.x as f32), gpui::px(monitor.height as f32 - point.y as f32))
+}
+
 #[cfg(test)]
 mod tests {
-	use super::*;
+	use crate::macos::platform::hover::{Cell, Cursor, MonitorRect, Phase, Pixels, Point, Rc};
 
 	fn point(x: f32) -> Point<Pixels> {
 		gpui::point(gpui::px(x), gpui::px(50.5))
@@ -184,7 +191,7 @@ mod tests {
 				origin: Default::default(),
 				width: 480,
 				height: 292,
-				scale_factor_x1000: 2000,
+				scale_factor_x1000: 2_000,
 			},
 			active_until: Cell::new(0.),
 			submitted: Cell::new(None),
@@ -199,17 +206,22 @@ mod tests {
 		let event = |x, phase, at, now| cursor.event_point(point(x), phase, at, now, 2. / 165.);
 
 		device.set(point(25.5));
+
 		assert_eq!(event(16.5, Phase::Move, 1., 1.030), Some(point(25.5)));
+
 		for x in 17..=25 {
 			assert_eq!(event(x as f32 + 0.5, Phase::Move, 1.020, 1.031), None);
 		}
+
 		// Exactly one observer flush for the prepared position.
 		assert_eq!(cursor.changed_position(1.032), Some(point(25.5)));
 		assert_eq!(cursor.changed_position(1.033), None);
 		assert_eq!(event(21.5, Phase::Down, 1.022, 1.034), Some(point(21.5)));
 		assert_eq!(event(23.5, Phase::Drag, 1.025, 1.035), Some(point(23.5)));
 		assert_eq!(event(22.5, Phase::Up, 1.026, 1.036), Some(point(22.5)));
+
 		device.set(point(18.5));
+
 		assert_eq!(event(20.5, Phase::Move, 1.038, 1.040), Some(point(18.5)));
 	}
 
@@ -222,10 +234,14 @@ mod tests {
 		assert_eq!(event(40.5, 1., 1.01), Some(point(40.5)));
 		assert_eq!(cursor.changed_position(1.011), None);
 		assert_eq!(event(41.5, 1.012, 1.013), Some(point(41.5)));
+
 		device.set(point(510.5));
+
 		assert_eq!(event(46.5, 1.029, 1.030), Some(point(46.5)));
 		assert_eq!(cursor.changed_position(1.031), None);
+
 		device.set(point(15.5));
+
 		assert_eq!(cursor.changed_position(1.032), Some(point(15.5)));
 		assert_eq!(event(47.5, 1.028, 1.034), None);
 		assert_eq!(event(48.5, 0., 1.035), Some(point(48.5)));

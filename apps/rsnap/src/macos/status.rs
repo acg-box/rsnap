@@ -97,6 +97,7 @@ impl StatusMenu {
 		capture_error.setEnabled(false);
 		capture_error.setHidden(true);
 		menu.insertItem_atIndex(&capture_error, 0);
+
 		let shortcut_error = unsafe {
 			let entry = NSMenuItem::initWithTitle_action_keyEquivalent(
 				NSMenuItem::alloc(mtm),
@@ -104,9 +105,12 @@ impl StatusMenu {
 				Some(objc2::sel!(rsnapEditShortcuts:)),
 				&NSString::from_str(""),
 			);
+
 			entry.setTarget(Some(&target));
+
 			entry
 		};
+
 		menu.insertItem_atIndex(&shortcut_error, 1);
 
 		let data = NSData::with_bytes(include_bytes!(
@@ -141,21 +145,26 @@ impl StatusMenu {
 	fn update_indicator(&self) {
 		let warning =
 			[&self.capture_error, &self.shortcut_error].into_iter().find(|item| !item.isHidden());
+
 		if let Some(button) =
 			self.item.button(MainThreadMarker::new().expect("status menu on main thread"))
 		{
 			let title = warning.map_or_else(|| NSString::from_str("Rsnap"), |item| item.title());
+
 			button.setToolTip(Some(&title));
 			button.setTitle(&NSString::from_str(if warning.is_some() { "!" } else { "" }));
 		}
 	}
 	pub fn refresh(&self, bindings: &Shortcuts) {
 		let mut unavailable = false;
+
 		for (index, item) in self.shortcuts.iter().enumerate() {
 			let Some(value) = bindings.active_chord(index) else {
 				unavailable = true;
+
 				item.setKeyEquivalent(&NSString::from_str(""));
 				item.setKeyEquivalentModifierMask(NSEventModifierFlags::empty());
+
 				continue;
 			};
 			let mut modifiers = NSEventModifierFlags::empty();
@@ -174,6 +183,7 @@ impl StatusMenu {
 			item.setKeyEquivalent(&NSString::from_str(&equivalent));
 			item.setKeyEquivalentModifierMask(modifiers);
 		}
+
 		self.shortcut_error.setHidden(!unavailable);
 		self.update_indicator();
 	}

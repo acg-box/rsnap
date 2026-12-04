@@ -1,4 +1,6 @@
 //! Replay mouse events through this process's AppKit queue. Only tagged events enter the overlay.
+use std::env;
+use std::process;
 use std::ptr::{self, NonNull};
 use std::sync::{
 	Arc,
@@ -12,8 +14,13 @@ use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSApplication, NSEvent, NSEventMask};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
+use objc2_quartz_core::CACurrentMediaTime;
 
-use crate::macos::{overlay::Overlay, platform};
+use crate::macos::material::window_test::bench::compare::TRACE_Y;
+use crate::macos::{
+	overlay::Overlay,
+	platform::{self, hover::Sampler},
+};
 use rsnap_capture_core::MonitorRect;
 
 const TAG: i64 = 0x52534e4150;
@@ -42,15 +49,16 @@ impl Replay {
 				)
 			})
 			.map_err(Error::msg)?;
+
 		const INITIAL_X: i32 = 14;
-		let point =
-			|x: i32| gpui::point(gpui::px(x as f32 + 0.5), gpui::px(super::compare::TRACE_Y));
+
+		let point = |x: i32| gpui::point(gpui::px(x as f32 + 0.5), gpui::px(TRACE_Y));
 		let device_x = Arc::new(AtomicI32::new(INITIAL_X));
 		let device = device_x.clone();
-		let sampler = (std::env::args().nth(2).as_deref() == Some("startup")
-			|| std::env::args().any(|a| a == "--independent-input"))
+		let sampler = (env::args().nth(2).as_deref() == Some("startup")
+			|| env::args().any(|a| a == "--independent-input"))
 		.then(|| {
-			platform::hover::Sampler::from_device(
+			Sampler::from_device(
 				hz,
 				monitor,
 				point(INITIAL_X),
@@ -83,7 +91,9 @@ impl Replay {
 	}
 	pub fn post(&self, x: f64, y: f64) -> Result<()> {
 		let cg = Self::event(self.monitor, x, y)?;
+
 		stamp(&cg, x.floor() as i32, &self.device_x);
+
 		let event = NSEvent::eventWithCGEvent(&cg).ok_or_eyre("Cannot create AppKit input")?;
 
 		NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"))
@@ -95,10 +105,13 @@ impl Replay {
 	pub fn independent_sender(&self) -> impl Fn(i32) -> Result<f64> + Send + 'static {
 		let monitor = self.monitor;
 		let device = self.device_x.clone();
+
 		move |x| {
-			let cg = Self::event(monitor, f64::from(x) + 0.5, f64::from(super::compare::TRACE_Y))?;
+			let cg = Self::event(monitor, f64::from(x) + 0.5, f64::from(TRACE_Y))?;
 			let sent = stamp(&cg, x, &device);
-			CGEvent::post_to_pid(std::process::id() as i32, Some(&cg));
+
+			CGEvent::post_to_pid(process::id() as i32, Some(&cg));
+
 			Ok(sent)
 		}
 	}
@@ -121,8 +134,11 @@ impl Drop for Replay {
 
 // AppKit must be able to reject a queued event older than the latest device sample.
 fn stamp(event: &CGEvent, x: i32, device: &AtomicI32) -> f64 {
-	let sent = objc2_quartz_core::CACurrentMediaTime();
+	let sent = CACurrentMediaTime();
+
 	CGEvent::set_timestamp(Some(event), (sent * 1e9) as u64);
+
 	device.store(x, Ordering::Release);
+
 	sent
 }

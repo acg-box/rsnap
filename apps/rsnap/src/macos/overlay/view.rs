@@ -24,9 +24,11 @@ use rsnap_capture_core::{
 impl Overlay {
 	fn capture_surface(&self, cx: &mut Context<Self>) -> Stateful<Div> {
 		let live = self.core.scene_model().mode == CaptureMode::Live;
+
 		if let Some(material) = &self.material {
 			material.selection.set_live_hit_region(live);
 		}
+
 		gpui::div()
 			.bg(if live && self.material.is_none() {
 				gpui::rgba(0x00000001)
@@ -174,6 +176,7 @@ impl Overlay {
 					loupe,
 				);
 			}
+
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
 				Some(image) if self.scroll.is_some() => {
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
@@ -198,6 +201,7 @@ impl Overlay {
 				} else {
 					Content::Hud { position: self.coordinates(), rgb, hint: self.hud_hint }
 				};
+
 				mat.foreground.update(mat.foreground_frame(primary), Chrome { content, dark });
 			} else {
 				mat.foreground.hide();
@@ -251,9 +255,11 @@ impl Overlay {
 		let monitor = self.frame.monitor;
 		let (x, y) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let side = loupe.then_some(chrome::Loupe::CELLS);
+
 		if let Some(feed) = &self.live {
 			return feed.pointer_sample(monitor, x, y, side);
 		}
+
 		self.frame
 			.pixels
 			.as_ref()
@@ -277,10 +283,13 @@ impl Overlay {
 
 		CATransaction::begin();
 		CATransaction::setDisableActions(true);
+
 		mat.foreground.sample(rgb);
+
 		if scene.hud.loupe_visible {
 			mat.live_chrome.sample(patch);
 		}
+
 		CATransaction::commit();
 	}
 
@@ -310,6 +319,7 @@ impl Overlay {
 			// Publish the position, glass, text, and sampled pixels in the same transaction.
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
+
 			self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark, false);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
 
