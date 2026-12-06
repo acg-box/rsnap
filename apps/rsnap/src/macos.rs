@@ -65,7 +65,7 @@ enum Command {
 pub fn run() -> color_eyre::eyre::Result<()> {
 	match env::args().nth(1).as_deref() {
 		Some(ARGUMENT) => return ocr::worker(),
-		#[cfg(debug_assertions)]
+		#[cfg(any(debug_assertions, feature = "hud-bench"))]
 		Some("--verify-glass") => return material::verify::run(),
 		#[cfg(feature = "hud-bench")]
 		Some("--bench-hud-window") => return material::window_test::bench::run(),

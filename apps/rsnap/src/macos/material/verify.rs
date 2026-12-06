@@ -3,12 +3,14 @@ use std::ptr;
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use objc2::{MainThreadMarker, MainThreadOnly as _, runtime::AnyClass};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
+use objc2_app_kit::{
+	NSApplication, NSApplicationActivationPolicy, NSView, NSVisualEffectBlendingMode as Blend,
+};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
 };
 
-use crate::macos::material::{LiquidGlass, selection};
+use crate::macos::material::{LiquidGlass, classic::ClassicGlass, selection};
 
 pub(in crate::macos) fn run() -> Result<()> {
 	let mtm = MainThreadMarker::new().ok_or_eyre("AppKit needs the main thread")?;
@@ -41,6 +43,21 @@ pub(in crate::macos) fn run() -> Result<()> {
 		CGBitmapContextCreateImage(Some(&context)).ok_or_eyre("Cannot create seed image")?;
 	let row = selection::rect(40., 210., 310., 30.);
 	let expanded = selection::rect(40., 210., 310., 60.);
+	let grid = selection::rect(40., 35., 110., 110.);
+	let classic = ClassicGlass::new(&parent, &metal, 0.5);
+
+	for (hud, loupe, toolbar, scrolling, blend) in [
+		(Some(row), Some(grid), None, false, Blend::BehindWindow),
+		(None, None, Some(row), false, Blend::WithinWindow),
+		(None, None, Some(expanded), false, Blend::WithinWindow),
+		(None, None, Some(row), true, Blend::BehindWindow),
+	] {
+		classic.place(hud, loupe, toolbar, scrolling);
+
+		eyre::ensure!(classic.verify(hud, loupe, toolbar, blend), "Classic Glass placement");
+	}
+
+	classic.place(None, None, None, false);
 
 	for clear in [true, false] {
 		let glass = LiquidGlass::new(class, &metal, &parent, clear, None, mtm);
@@ -83,9 +100,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 		);
 	}
 
-	println!(
-		"PASS clear and regular glass: HUD, loupe, toolbar resize and retained scroll backdrop (offscreen)"
-	);
+	println!("PASS Classic Glass and Clear/Regular Liquid Glass view transitions (offscreen)");
 
 	Ok(())
 }

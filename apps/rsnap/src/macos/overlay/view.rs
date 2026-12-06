@@ -181,11 +181,11 @@ impl Overlay {
 				Some(image) if self.scroll.is_some() => {
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
 				},
-				Some(image) => Backdrop::Frozen(image),
+				Some(_) => Backdrop::Frozen,
 				None => Backdrop::Live,
 			};
 
-			mat.place(show_primary.then_some(primary), loupe, desktop, dark);
+			mat.place(show_primary.then_some(primary), loupe, desktop);
 
 			if show_primary {
 				let content = if frozen {

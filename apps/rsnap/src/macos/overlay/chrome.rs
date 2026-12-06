@@ -406,10 +406,12 @@ pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hs
 		Some(m) if m.liquid => (m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }), 0.5),
 		Some(m) => {
 			let amount = m.strength * if dark { 0.72 } else { 0.62 };
-			let opacity = if m.enabled && m.blur > 0.01 {
-				0.22_f32.max(m.opacity * 0.42)
+			let opacity = if m.frosted() {
+				m.opacity * 0.32
+			} else if m.enabled {
+				0.42_f32.max(m.opacity * 0.82)
 			} else {
-				if m.enabled { 0.42_f32.max(m.opacity * 0.82) } else { 0.42_f32.max(m.opacity) }
+				0.42_f32.max(m.opacity)
 			};
 
 			radius = 10.;

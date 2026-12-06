@@ -228,7 +228,7 @@ impl Fixture {
 			Scene::Toolbar | Scene::Expanded | Scene::Collapsed => {
 				mat.freeze(&self.pattern);
 
-				Backdrop::Frozen(&self.pattern)
+				Backdrop::Frozen
 			},
 			Scene::Scroll => Backdrop::Scrolling(&self.pattern, None),
 			Scene::Scrolled => Backdrop::Scrolling(&self.pattern, self.pixels.clone()),
@@ -246,7 +246,6 @@ impl Fixture {
 			primary.filter(|_| scene.primary_glass()),
 			loupe.as_ref().map(|l| l.frame),
 			desktop,
-			false,
 		);
 		// Leave the reference stripes inside the selection and both glass panes outside it.
 		mat.selection.update(loupe.as_ref().map(|l| Selection {
