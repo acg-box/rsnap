@@ -384,6 +384,13 @@ impl Overlay {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) {
+		let dragging = self.core.scene_model().live_selection_preview.is_some();
+
+		// The feed keeps its newest pixels for the next visible HUD update.
+		if !change.needs_frame(self.busy, dragging) {
+			return;
+		}
+
 		if let Some(clock) = &self.display_clock {
 			clock.request(change);
 		} else {
