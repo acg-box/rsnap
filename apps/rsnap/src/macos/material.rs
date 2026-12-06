@@ -1,9 +1,10 @@
 //! Native views compose the desktop, selection, and glass under GPUI's input surface.
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) mod verify;
 #[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) mod window_test;
 
+mod classic;
 mod live;
 mod viewport;
 
@@ -12,7 +13,6 @@ use std::ptr;
 
 use gpui::Hsla;
 use gpui::Window;
-use objc2::runtime::AnyObject;
 use objc2::{
 	AnyThread as _, MainThreadMarker, MainThreadOnly,
 	rc::{Allocated, Retained},
@@ -24,8 +24,6 @@ use objc2_app_kit::{
 	NSColorSpace, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle,
 };
 use objc2_core_graphics::{CGImage, CGRectOffset, CGRectUnion};
-use objc2_core_image::{CIContext, CIImage};
-use objc2_foundation::{NSDictionary, NSNumber};
 use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 
 use crate::macos::{
@@ -38,7 +36,7 @@ pub(super) type Frame = (f32, f32, f32, f32);
 
 pub(super) enum Backdrop<'a> {
 	Live,
-	Frozen(&'a CGImage),
+	Frozen,
 	Scrolling(&'a CGImage, Option<ScreenPixels>),
 }
 
@@ -50,8 +48,7 @@ pub(super) struct Material {
 	pub hover: Option<super::hover::Hover>,
 	pub foreground: Retained<super::foreground::Foreground>,
 	glass: Option<LiquidGlass>,
-	classic: Option<Retained<NSImageView>>,
-	pub blur: f64,
+	classic: Option<classic::ClassicGlass>,
 	pub tint: Hsla,
 	pub strength: f32,
 	pub opacity: f32,
@@ -96,27 +93,8 @@ impl Material {
 			LiquidGlass::new(class, metal, &parent, clear, tint.as_deref(), mtm)
 		});
 		let blur = number("hudBlur", 0.503).clamp(0., 1.);
-		let classic = (enabled && class.is_none() && blur > 0.01).then(|| {
-			let view = NSImageView::initWithFrame(NSImageView::alloc(mtm), NSRect::ZERO);
-
-			view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
-			view.setAlphaValue(0.88 + 0.12 * blur);
-			view.setWantsLayer(true);
-
-			if let Some(layer) = view.layer() {
-				layer.setCornerRadius(18.);
-				layer.setMasksToBounds(true);
-			}
-
-			view.setHidden(true);
-			parent.addSubview_positioned_relativeTo(
-				&view,
-				NSWindowOrderingMode::Below,
-				Some(metal),
-			);
-
-			view
-		});
+		let classic = (enabled && class.is_none() && blur > 0.)
+			.then(|| classic::ClassicGlass::new(&parent, metal, blur));
 		let live_chrome = live::LiveChrome::new(&parent, metal, mtm)?;
 		let foreground = super::foreground::Foreground::new(mtm);
 
@@ -131,7 +109,6 @@ impl Material {
 			foreground,
 			glass,
 			classic,
-			blur,
 			tint,
 			strength: t as f32,
 			opacity: number("hudOpacity", 0.5).clamp(0., 1.) as f32,
@@ -201,52 +178,22 @@ impl Material {
 		unsafe { self.foreground.superview() }
 			.map_or(r, |v| v.convertRect_fromView(r, Some(&self.backing)))
 	}
-	pub fn place(
-		&self,
-		primary: Option<Frame>,
-		loupe: Option<Frame>,
-		desktop: Backdrop<'_>,
-		dark: bool,
-	) {
-		let frozen = match &desktop {
-			Backdrop::Live => None,
-			Backdrop::Frozen(image) | Backdrop::Scrolling(image, _) => Some(*image),
-		};
+	pub fn frosted(&self) -> bool {
+		self.classic.is_some()
+	}
+	pub fn place(&self, primary: Option<Frame>, loupe: Option<Frame>, desktop: Backdrop<'_>) {
+		let frozen = !matches!(desktop, Backdrop::Live);
 		let scrolling = matches!(desktop, Backdrop::Scrolling(..));
+		let primary = primary.map(|frame| self.local(frame));
+		let loupe = loupe.map(|frame| self.local(frame));
+		let live = primary.filter(|_| !frozen);
+		let toolbar = primary.filter(|_| frozen);
 
-		if let Some(view) = &self.classic {
-			if let Some((frame, image)) = primary.zip(frozen) {
-				let rect = self.local(frame);
-
-				if view.frame() != rect || view.image().is_none() {
-					let (x, y, w, h) = frame;
-					let scale =
-						CGImage::width(Some(image)) as f64 / self.backing.bounds().size.width;
-					let crop = selection::rect(
-						f64::from(x) * scale,
-						f64::from(y) * scale,
-						f64::from(w) * scale,
-						f64::from(h) * scale,
-					);
-					let patch = CGImage::with_image_in_rect(Some(image), crop)
-						.and_then(|source| self.frozen_glass(&source, dark))
-						.map(|patch| {
-							NSImage::initWithCGImage_size(NSImage::alloc(), &patch, rect.size)
-						});
-
-					view.setImage(patch.as_deref());
-					view.setFrame(rect);
-				}
-
-				view.setHidden(false);
-			} else {
-				view.setHidden(true);
-			}
+		if let Some(classic) = &self.classic {
+			classic.place(live, loupe, toolbar, scrolling);
 		}
 		if let Some(glass) = &self.glass {
-			let frame = primary.map(|p| self.local(p));
-
-			if let (Backdrop::Scrolling(image, pixels), Some(frame)) = (desktop, frame) {
+			if let (Backdrop::Scrolling(image, pixels), Some(frame)) = (desktop, toolbar) {
 				glass.update_backdrop(frame, self.backing.bounds(), image, pixels);
 			} else if !glass.backdrop.isHidden() {
 				glass.backdrop.setHidden(true);
@@ -255,53 +202,15 @@ impl Material {
 			}
 
 			glass.place_live(
-				frame.filter(|_| frozen.is_none()).map(|r| self.live_relative(r)),
-				loupe.map(|p| self.live_relative(self.local(p))),
+				live.map(|r| self.live_relative(r)),
+				loupe.map(|r| self.live_relative(r)),
 			);
 
-			LiquidGlass::place(&glass.toolbar, frame.filter(|_| frozen.is_some()));
+			LiquidGlass::place(&glass.toolbar, toolbar);
 		}
 
 		if scrolling && self.backing.image().is_some() {
 			self.backing.setImage(None);
-		}
-	}
-
-	fn frozen_glass(&self, source: &CGImage, dark: bool) -> Option<Retained<CGImage>> {
-		thread_local! { static CONTEXT: Retained<CIContext> = unsafe { CIContext::contextWithOptions(None) }; }
-		// Clamp before filtering so the toolbar does not acquire transparent edges.
-		unsafe {
-			let input = CIImage::imageWithCGImage(source);
-			let extent = input.extent();
-			let blur = NSDictionary::from_slices(
-				&[&*NSString::from_str("inputRadius")],
-				&[&*NSNumber::new_f64(14. + self.blur * 32.) as &AnyObject],
-			);
-			let colors = NSDictionary::from_slices(
-				&[
-					&*NSString::from_str("inputSaturation"),
-					&*NSString::from_str("inputContrast"),
-					&*NSString::from_str("inputBrightness"),
-				],
-				&[
-					&*NSNumber::new_f64(1.18 + f64::from(self.strength) * 0.42) as &AnyObject,
-					&*NSNumber::new_f64(1.04),
-					&*NSNumber::new_f64(if dark { 0.015 } else { -0.01 }),
-				],
-			);
-			let filtered = input
-				.imageByClampingToExtent()
-				.imageByApplyingFilter_withInputParameters(
-					&NSString::from_str("CIGaussianBlur"),
-					&blur,
-				)
-				.imageByCroppingToRect(extent)
-				.imageByApplyingFilter_withInputParameters(
-					&NSString::from_str("CIColorControls"),
-					&colors,
-				);
-
-			CONTEXT.with(|context| context.createCGImage_fromRect(&filtered, extent))
 		}
 	}
 }

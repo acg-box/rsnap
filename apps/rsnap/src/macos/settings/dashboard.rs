@@ -355,15 +355,18 @@ impl Settings {
 				enabled,
 			));
 		} else {
+			let opacity = "Background opacity";
+			let strength = "Effect strength";
+
 			surface.push(self.row(
-				"Opacity",
+				opacity,
 				"",
-				self.slider("hudOpacity", "Opacity", material::number("hudOpacity", 0.5), enabled),
+				self.slider("hudOpacity", opacity, material::number("hudOpacity", 0.5), enabled),
 			));
 			surface.push(self.row(
-				"Blur",
-				"",
-				self.slider("hudBlur", "Blur", material::number("hudBlur", 0.503), enabled),
+				strength,
+				"0% turns off blur.",
+				self.slider("hudBlur", strength, material::number("hudBlur", 0.503), enabled),
 			));
 		}
 
