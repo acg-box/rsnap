@@ -3,9 +3,8 @@ use std::ptr;
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use objc2::{MainThreadMarker, MainThreadOnly as _, runtime::AnyClass};
-use objc2_app_kit::{
-	NSApplication, NSApplicationActivationPolicy, NSView, NSVisualEffectBlendingMode as Blend,
-};
+use objc2_app_kit::NSVisualEffectBlendingMode;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
 };
@@ -47,10 +46,10 @@ pub(in crate::macos) fn run() -> Result<()> {
 	let classic = ClassicGlass::new(&parent, &metal);
 
 	for (hud, loupe, toolbar, scrolling, blend) in [
-		(Some(row), Some(grid), None, false, Blend::BehindWindow),
-		(None, None, Some(row), false, Blend::WithinWindow),
-		(None, None, Some(expanded), false, Blend::WithinWindow),
-		(None, None, Some(row), true, Blend::BehindWindow),
+		(Some(row), Some(grid), None, false, NSVisualEffectBlendingMode::BehindWindow),
+		(None, None, Some(row), false, NSVisualEffectBlendingMode::WithinWindow),
+		(None, None, Some(expanded), false, NSVisualEffectBlendingMode::WithinWindow),
+		(None, None, Some(row), true, NSVisualEffectBlendingMode::BehindWindow),
 	] {
 		classic.place(hud, loupe, toolbar, scrolling);
 

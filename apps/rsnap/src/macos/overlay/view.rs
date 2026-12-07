@@ -9,8 +9,8 @@ use image::RgbaImage;
 use objc2_quartz_core::CATransaction;
 
 use crate::macos::foreground::{Chrome, Content};
-use crate::macos::material::Backdrop;
 use crate::macos::material::Frame;
+use crate::macos::material::{self, Backdrop};
 use crate::macos::overlay::chrome::{self, HALO};
 use crate::macos::overlay::{Overlay, Phase};
 use crate::macos::platform;
@@ -266,7 +266,6 @@ impl Overlay {
 				.as_ref()
 				.map_or_else(|| (None, None), |feed| direct.sample(feed, (x, y), loupe));
 		}
-
 		#[cfg(feature = "hud-bench")]
 		if let Some(feed) = &self.live {
 			return feed.pointer_sample(monitor, x, y, side);
@@ -374,11 +373,10 @@ impl Overlay {
 				root = root.child(loupe.element(self.material.as_ref(), dark));
 			}
 		}
-
 		if !self.quick {
 			let scale = f64::from(self.frame.monitor.scale_factor());
 
-			for (outer, width, color) in crate::macos::material::sampling_halo_rings(scale) {
+			for (outer, width, color) in material::sampling_halo_rings(scale) {
 				let outer = outer as f32;
 				let frame = (pointer.0 - outer, pointer.1 - outer, 2. * outer, 2. * outer);
 

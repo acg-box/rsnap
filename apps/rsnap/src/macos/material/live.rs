@@ -69,6 +69,7 @@ impl LiveChrome {
 		if let Some((_, scale)) = sampling_halo {
 			halo.setHidden(true);
 			halo.setZPosition(1.);
+
 			paint_sampling_halo(&halo, scale.max(1.));
 		} else {
 			paint_quick_halo(&halo);
@@ -202,64 +203,6 @@ impl LiveChrome {
 	}
 }
 
-/// Inside-out rings described by outer radius, stroke width, and RGBA color.
-pub(in crate::macos) fn sampling_halo_rings(scale: f64) -> [(f64, f64, u32); 3] {
-	const OUTLINE: f64 = 0.6;
-	const BAND: f64 = 1.;
-	const DARK: u32 = 0x071f2de8;
-	// The radius encloses all 81 pixels even when the pointer lies on a pixel boundary.
-	let clear = 8. / scale.max(1.);
-
-	[
-		(clear + OUTLINE, OUTLINE, DARK),
-		(clear + OUTLINE + BAND, BAND, 0x8cefffff),
-		(clear + 2. * OUTLINE + BAND, OUTLINE, DARK),
-	]
-}
-
-fn paint_sampling_halo(halo: &CALayer, scale: f64) {
-	let [(inner, outline, edge), (_, _, fill), (outer, _, _)] = sampling_halo_rings(scale);
-	let extent = (outer * scale).ceil() / scale;
-	let path = CGMutablePath::new();
-
-	for radius in [inner - outline * 0.5, outer - outline * 0.5] {
-		let origin = extent - radius;
-		let ellipse = selection::rect(origin, origin, 2. * radius, 2. * radius);
-
-		unsafe { CGMutablePath::add_ellipse_in_rect(Some(&path), ptr::null(), ellipse) };
-	}
-
-	let ring = CAShapeLayer::layer();
-
-	ring.setFrame(selection::rect(-extent, -extent, 2. * extent, 2. * extent));
-	ring.setContentsScale(scale);
-	ring.setPath(Some(&path));
-	ring.setFillRule(unsafe { kCAFillRuleEvenOdd });
-	ring.setFillColor(Some(&color(gpui::rgba(fill)).CGColor()));
-	ring.setStrokeColor(Some(&color(gpui::rgba(edge)).CGColor()));
-	ring.setLineWidth(outline);
-	halo.addSublayer(&ring);
-}
-
-fn paint_quick_halo(halo: &CALayer) {
-	for (d, fill, shadow, radius) in HALO {
-		let disk = child(halo);
-		let d = f64::from(d);
-
-		disk.setFrame(selection::rect(-d / 2., -d / 2., d, d));
-		disk.setCornerRadius(d / 2.);
-		disk.setBackgroundColor(Some(&color(gpui::rgba(fill)).CGColor()));
-
-		set_shadow(&disk, shadow, f64::from(radius));
-
-		if radius > 0. {
-			let path = unsafe { CGPath::with_ellipse_in_rect(disk.bounds(), ptr::null()) };
-
-			disk.setShadowPath(Some(&path));
-		}
-	}
-}
-
 // Own each patch once. Core Animation can keep any previously submitted content.
 #[derive(Default)]
 struct SampleCache {
@@ -364,6 +307,65 @@ impl SampleContent {
 	}
 }
 
+/// Inside-out rings described by outer radius, stroke width, and RGBA color.
+pub(in crate::macos) fn sampling_halo_rings(scale: f64) -> [(f64, f64, u32); 3] {
+	const OUTLINE: f64 = 0.6;
+	const BAND: f64 = 1.;
+	const DARK: u32 = 0x071f2de8;
+
+	// The radius encloses all 81 pixels even when the pointer lies on a pixel boundary.
+	let clear = 8. / scale.max(1.);
+
+	[
+		(clear + OUTLINE, OUTLINE, DARK),
+		(clear + OUTLINE + BAND, BAND, 0x8cefffff),
+		(clear + 2. * OUTLINE + BAND, OUTLINE, DARK),
+	]
+}
+
+fn paint_sampling_halo(halo: &CALayer, scale: f64) {
+	let [(inner, outline, edge), (_, _, fill), (outer, _, _)] = sampling_halo_rings(scale);
+	let extent = (outer * scale).ceil() / scale;
+	let path = CGMutablePath::new();
+
+	for radius in [inner - outline * 0.5, outer - outline * 0.5] {
+		let origin = extent - radius;
+		let ellipse = selection::rect(origin, origin, 2. * radius, 2. * radius);
+
+		unsafe { CGMutablePath::add_ellipse_in_rect(Some(&path), ptr::null(), ellipse) };
+	}
+
+	let ring = CAShapeLayer::layer();
+
+	ring.setFrame(selection::rect(-extent, -extent, 2. * extent, 2. * extent));
+	ring.setContentsScale(scale);
+	ring.setPath(Some(&path));
+	ring.setFillRule(unsafe { kCAFillRuleEvenOdd });
+	ring.setFillColor(Some(&color(gpui::rgba(fill)).CGColor()));
+	ring.setStrokeColor(Some(&color(gpui::rgba(edge)).CGColor()));
+	ring.setLineWidth(outline);
+	halo.addSublayer(&ring);
+}
+
+fn paint_quick_halo(halo: &CALayer) {
+	for (d, fill, shadow, radius) in HALO {
+		let disk = child(halo);
+		let d = f64::from(d);
+
+		disk.setFrame(selection::rect(-d / 2., -d / 2., d, d));
+		disk.setCornerRadius(d / 2.);
+		disk.setBackgroundColor(Some(&color(gpui::rgba(fill)).CGColor()));
+
+		set_shadow(&disk, shadow, f64::from(radius));
+
+		if radius > 0. {
+			let path = unsafe { CGPath::with_ellipse_in_rect(disk.bounds(), ptr::null()) };
+
+			disk.setShadowPath(Some(&path));
+		}
+	}
+}
+
 // An opaque fill gives the same nearest-neighbor result for a uniform patch.
 fn uniform_rgb(image: &RgbaImage) -> Option<[u8; 3]> {
 	let (first, rest) = image.as_raw().as_chunks::<4>().0.split_first()?;
@@ -382,6 +384,7 @@ fn place(layer: &CALayer, frame: Option<NSRect>) {
 		layer.setFrame(frame);
 	}
 }
+
 fn child(parent: &CALayer) -> Retained<CALayer> {
 	let layer = CALayer::layer();
 
@@ -389,9 +392,11 @@ fn child(parent: &CALayer) -> Retained<CALayer> {
 
 	layer
 }
+
 fn color(c: Rgba) -> Retained<NSColor> {
 	NSColor::colorWithSRGBRed_green_blue_alpha(c.r.into(), c.g.into(), c.b.into(), c.a.into())
 }
+
 fn set_shadow(layer: &CALayer, rgba: u32, radius: f64) {
 	layer.setShadowOpacity(if radius > 0. { (rgba & 255) as f32 / 255. } else { 0. });
 	layer.setShadowColor(Some(&color(gpui::rgba(rgba | 255)).CGColor()));

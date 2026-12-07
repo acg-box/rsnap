@@ -18,9 +18,8 @@ use objc2_screen_capture_kit::{
 	SCStreamFrameInfoStatus,
 };
 
+use crate::macos::stream::{ReadPixels, ScreenPixels, StreamFrame};
 use rsnap_capture_core::MonitorRect;
-
-use super::{ReadPixels, ScreenPixels, StreamFrame};
 
 pub(super) struct Format {
 	screen: CGRect,
@@ -28,7 +27,6 @@ pub(super) struct Format {
 	width: usize,
 	height: usize,
 }
-
 impl Format {
 	pub(super) fn new(monitor: MonitorRect) -> Self {
 		let scale = f64::from(monitor.scale_factor());
@@ -141,29 +139,29 @@ impl Format {
 #[cfg(test)]
 mod tests {
 	use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-	use rsnap_capture_core::{GlobalPoint, MonitorRect};
 
-	use super::Format;
+	use crate::macos::stream::direct::Format;
+	use rsnap_capture_core::{GlobalPoint, MonitorRect};
 
 	#[test]
 	fn rejects_cropped_repositioned_or_resampled_display_frames() {
 		let format = Format::new(MonitorRect {
 			id: 4,
 			origin: GlobalPoint::new(-60, 24),
-			width: 2560,
-			height: 1080,
-			scale_factor_x1000: 2000,
+			width: 2_560,
+			height: 1_080,
+			scale_factor_x1000: 2_000,
 		});
 		let screen = format.screen;
 		let content = CGRect::new(CGPoint::ZERO, screen.size);
 
-		assert_eq!((format.width, format.height), (5120, 2160));
+		assert_eq!((format.width, format.height), (5_120, 2_160));
 		assert!(format.matches_geometry(screen, content, 2., 1.));
 		assert!(!format.matches_geometry(screen, content, 1., 1.));
 		assert!(!format.matches_geometry(screen, content, 2., 0.5));
 		assert!(!format.matches_geometry(content, content, 2., 1.));
 
-		let cropped = CGRect::new(CGPoint::ZERO, CGSize::new(2560., 1079.));
+		let cropped = CGRect::new(CGPoint::ZERO, CGSize::new(2_560., 1_079.));
 		let shifted = CGRect::new(CGPoint::new(0.5, 0.), screen.size);
 
 		assert!(!format.matches_geometry(screen, cropped, 2., 1.));

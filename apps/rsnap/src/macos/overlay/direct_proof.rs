@@ -1,5 +1,6 @@
 //! Admit only pixels clear of Rsnap in the captured scene.
 
+use std::array;
 use std::{
 	collections::VecDeque,
 	hash::{BuildHasher as _, RandomState},
@@ -7,11 +8,11 @@ use std::{
 
 use rsnap_capture_core::{BgraFrameView, RectPoints};
 
-const HISTORY: usize = 32;
-
 pub(in crate::macos) const WITNESS_WIDTH: u32 = 7;
 pub(in crate::macos) const WITNESS_HEIGHT: u32 = 4;
 pub(in crate::macos) const WITNESS_PALETTE: [u8; 4] = [30, 44, 58, 72];
+
+const HISTORY: usize = 32;
 const CELLS: usize = WITNESS_WIDTH as usize * WITNESS_HEIGHT as usize;
 const DIGITS: usize = CELLS - WITNESS_PALETTE.len();
 
@@ -21,7 +22,6 @@ pub(in crate::macos) struct Witness {
 	pub origin: (u32, u32),
 	pub tones: [u8; CELLS],
 }
-
 impl Witness {
 	fn bounds(self) -> RectPoints {
 		RectPoints::new(self.origin.0, self.origin.1, WITNESS_WIDTH, WITNESS_HEIGHT)
@@ -35,20 +35,6 @@ pub(in crate::macos) struct HollowRing {
 	pub center: RectPoints,
 }
 
-/// Screen-space guarantees of one visual transaction, in physical pixels.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Scene {
-	clear: [Option<RectPoints>; 2],
-	blocked: Option<RectPoints>,
-	ring: Option<HollowRing>,
-}
-
-struct Entry {
-	witness: Witness,
-	scene: Scene,
-	word: u64,
-}
-
 /// Keeps recent layer transactions until their exact painted receipt is observed.
 pub(in crate::macos) struct DirectProof {
 	display: RectPoints,
@@ -56,7 +42,6 @@ pub(in crate::macos) struct DirectProof {
 	serial: u64,
 	entries: VecDeque<Entry>,
 }
-
 impl DirectProof {
 	pub fn new(width: u32, height: u32) -> Self {
 		Self {
@@ -77,6 +62,7 @@ impl DirectProof {
 	) -> Option<Witness> {
 		let scene = Scene { clear, blocked, ring };
 		let bounds = RectPoints::new(origin.0, origin.1, WITNESS_WIDTH, WITNESS_HEIGHT);
+
 		if !contains(self.display, bounds)
 			|| clear.into_iter().flatten().chain(blocked).any(|area| !contains(self.display, area))
 			|| scene.ring.is_some_and(|ring| {
@@ -93,6 +79,7 @@ impl DirectProof {
 		}
 
 		self.serial += 1;
+
 		let geometry = |r: RectPoints| (r.x, r.y, r.width, r.height);
 		let word = self.key.hash_one((
 			self.serial,
@@ -101,7 +88,7 @@ impl DirectProof {
 			scene.blocked.map(geometry),
 			scene.ring.map(|ring| (geometry(ring.bounds), geometry(ring.center))),
 		)) & ((1_u64 << (2 * DIGITS)) - 1);
-		let tones = std::array::from_fn(|i| {
+		let tones = array::from_fn(|i| {
 			if i < WITNESS_PALETTE.len() {
 				i as u8
 			} else {
@@ -113,6 +100,7 @@ impl DirectProof {
 		if self.entries.len() == HISTORY {
 			self.entries.pop_front();
 		}
+
 		self.entries.push_back(Entry { witness, scene, word });
 
 		Some(witness)
@@ -131,6 +119,7 @@ impl DirectProof {
 		{
 			return false;
 		}
+
 		let Some(footprint) = sample_footprint((frame.width, frame.height), point, side) else {
 			return false;
 		};
@@ -140,6 +129,7 @@ impl DirectProof {
 		// but continue to reject a buffer with evidence of two different poses.
 		for (index, entry) in self.entries.iter().enumerate().rev() {
 			let bounds = entry.witness.bounds();
+
 			if self
 				.entries
 				.iter()
@@ -148,7 +138,9 @@ impl DirectProof {
 			{
 				continue;
 			}
+
 			let Some(word) = read_word(frame, bounds) else { continue };
+
 			for candidate in &self.entries {
 				if candidate.witness.origin == entry.witness.origin
 					&& candidate.word == word
@@ -163,6 +155,19 @@ impl DirectProof {
 	}
 }
 
+/// Screen-space guarantees of one visual transaction, in physical pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Scene {
+	clear: [Option<RectPoints>; 2],
+	blocked: Option<RectPoints>,
+	ring: Option<HollowRing>,
+}
+
+struct Entry {
+	witness: Witness,
+	scene: Scene,
+	word: u64,
+}
 impl Entry {
 	fn permits(&self, footprint: RectPoints) -> bool {
 		self.scene.clear.iter().flatten().any(|area| contains(*area, footprint))
@@ -223,6 +228,7 @@ fn read_word(frame: BgraFrameView<'_>, bounds: RectPoints) -> Option<u64> {
 		<[u8; 4]>::try_from(frame.bytes.get(offset..offset + 4)?).ok()
 	});
 	let palette = [cells.next()??, cells.next()??, cells.next()??, cells.next()??];
+
 	if !palette.windows(2).all(|pair| {
 		pair[0][3] == 255
 			&& pair[1][3] == 255
@@ -241,11 +247,10 @@ fn read_word(frame: BgraFrameView<'_>, bounds: RectPoints) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-	use rsnap_capture_core::{BgraFrameView, RectPoints};
-
-	use super::{
-		DirectProof, HollowRing, WITNESS_PALETTE, WITNESS_WIDTH, Witness, sample_footprint,
+	use crate::macos::overlay::direct_proof::{
+		self, DirectProof, HollowRing, WITNESS_PALETTE, WITNESS_WIDTH, Witness,
 	};
+	use rsnap_capture_core::{BgraFrameView, RectPoints};
 
 	const WIDTH: u32 = 128;
 	const HEIGHT: u32 = 96;
@@ -276,6 +281,7 @@ mod tests {
 			.expect("first pose");
 		let second = proof.record((59, 25), OPEN, None, None).expect("jump pose");
 		let mut bytes = vec![0; STRIDE * HEIGHT as usize];
+
 		paint(&mut bytes, first);
 
 		assert!(proof.permits(frame(&bytes), (12, 18), 9));
@@ -283,6 +289,7 @@ mod tests {
 		assert!(!proof.permits(frame(&bytes), (66, 35), 9));
 
 		bytes.fill(0);
+
 		paint(&mut bytes, second);
 
 		assert!(proof.permits(frame(&bytes), (74, 35), 9));
@@ -298,11 +305,13 @@ mod tests {
 		];
 
 		for (point, clear) in cases {
-			assert_eq!(sample_footprint((WIDTH, HEIGHT), point, 9), Some(clear));
+			assert_eq!(direct_proof::sample_footprint((WIDTH, HEIGHT), point, 9), Some(clear));
+
 			let mut proof = DirectProof::new(WIDTH, HEIGHT);
 			let witness =
 				proof.record((20, 20), [Some(clear), None], None, None).expect("edge pose");
 			let mut bytes = vec![0; STRIDE * HEIGHT as usize];
+
 			paint(&mut bytes, witness);
 
 			assert!(proof.permits(frame(&bytes), point, 9));
@@ -318,6 +327,7 @@ mod tests {
 		assert_eq!(proof.record((20, 20), clear, None, None), Some(witness));
 
 		let mut bytes = vec![0; STRIDE * HEIGHT as usize];
+
 		paint(&mut bytes, witness);
 
 		assert!(proof.permits(frame(&bytes), (44, 39), 9));
@@ -340,6 +350,7 @@ mod tests {
 			.expect("ring pose");
 		let second = proof.record((40, 20), OPEN, None, None).expect("next pose");
 		let mut bytes = vec![0; STRIDE * HEIGHT as usize];
+
 		paint(&mut bytes, first);
 
 		assert!(proof.permits(frame(&bytes), (50, 50), 9));
@@ -347,8 +358,11 @@ mod tests {
 		assert!(!proof.permits(frame(&bytes), (20, 20), 1));
 
 		paint(&mut bytes, second);
+
 		assert!(!proof.permits(frame(&bytes), (50, 50), 9));
+
 		proof.clear();
+
 		assert!(!proof.permits(frame(&bytes), (50, 50), 9));
 	}
 }

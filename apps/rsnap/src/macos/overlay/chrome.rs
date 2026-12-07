@@ -295,22 +295,6 @@ impl Overlay {
 	}
 }
 
-fn hud_size(monitor: MonitorRect, display_top: f64, hint: bool) -> (f32, f32) {
-	let x = monitor.origin.x;
-	let y = display_top - f64::from(monitor.origin.y);
-	let x_length =
-		coordinate_width(x).max(coordinate_width(x.saturating_add_unsigned(monitor.width)));
-	let y_length = coordinate_width(y.round() as i32)
-		.max(coordinate_width((y - f64::from(monitor.height)).round() as i32));
-
-	// Keep the native glass size stable when the pointer crosses a digit boundary.
-	foreground::reserved_hud_size("x=,y=".len() + x_length + y_length, hint)
-}
-
-fn coordinate_width(value: i32) -> usize {
-	value.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(value < 0)
-}
-
 pub(in crate::macos) struct Loupe {
 	pub frame: Frame,
 	pub(in crate::macos) patch: Option<RgbaImage>,
@@ -474,6 +458,22 @@ pub(super) fn preferences() -> (bool, bool) {
 	)
 }
 
+fn hud_size(monitor: MonitorRect, display_top: f64, hint: bool) -> (f32, f32) {
+	let x = monitor.origin.x;
+	let y = display_top - f64::from(monitor.origin.y);
+	let x_length =
+		coordinate_width(x).max(coordinate_width(x.saturating_add_unsigned(monitor.width)));
+	let y_length = coordinate_width(y.round() as i32)
+		.max(coordinate_width((y - f64::from(monitor.height)).round() as i32));
+
+	// Keep the native glass size stable when the pointer crosses a digit boundary.
+	foreground::reserved_hud_size("x=,y=".len() + x_length + y_length, hint)
+}
+
+fn coordinate_width(value: i32) -> usize {
+	value.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(value < 0)
+}
+
 // The second row expands away from the selection, or inward from a screen edge
 // when neither side has room for the toolbar.
 fn toolbar_position(
@@ -518,14 +518,14 @@ mod tests {
 	fn hud_reserves_space_for_signed_display_coordinates() {
 		let monitor = MonitorRect {
 			id: 1,
-			origin: GlobalPoint::new(-1920, 1080),
-			width: 1920,
-			height: 1200,
-			scale_factor_x1000: 2000,
+			origin: GlobalPoint::new(-1_920, 1_080),
+			width: 1_920,
+			height: 1_200,
+			scale_factor_x1000: 2_000,
 		};
 
 		assert_eq!(
-			chrome::hud_size(monitor, 1080., true),
+			chrome::hud_size(monitor, 1_080., true),
 			foreground::reserved_hud_size("x=-1920,y=-1200".len(), true)
 		);
 	}

@@ -28,6 +28,7 @@ use objc2_app_kit::{
 use objc2_core_graphics::{CGImage, CGRectInset, CGRectOffset, CGRectUnion};
 use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 
+use crate::macos::overlay::direct_sampling::PANEL_GUARD;
 use crate::macos::{
 	platform,
 	selection::{self, SelectionView},
@@ -334,7 +335,7 @@ impl LiquidGlass {
 		};
 		let bounds = loupe.map_or(bounds, |r| CGRectUnion(bounds, r));
 		let bounds = if self.clip_live {
-			let padding = -f64::from(super::overlay::direct_sampling::PANEL_GUARD);
+			let padding = -f64::from(PANEL_GUARD);
 
 			CGRectInset(bounds, padding, padding)
 		} else {
@@ -349,7 +350,6 @@ impl LiquidGlass {
 		if !self.clip_live {
 			host_frame.size.width = previous.size.width.max(bounds.size.width);
 		}
-
 		if previous.size != host_frame.size {
 			self.host.setFrame(host_frame);
 			self.live.setFrameSize(host_frame.size);
@@ -440,13 +440,6 @@ pub(super) fn prefers_liquid_glass() -> bool {
 	platform::preference("hudGlassMode").as_deref() != Some("classic_glass")
 }
 
-fn number(key: &str, default: f64) -> f64 {
-	let prefs = NSUserDefaults::standardUserDefaults();
-	let key = NSString::from_str(key);
-
-	if prefs.objectForKey(&key).is_some() { prefs.doubleForKey(&key) } else { default }
-}
-
 pub(super) fn flag(key: &str, default: bool) -> bool {
 	let prefs = NSUserDefaults::standardUserDefaults();
 	let key = NSString::from_str(key);
@@ -476,4 +469,11 @@ pub(super) fn tint_color(alpha: f64) -> Retained<NSColor> {
 		number("hudTintBrightness", 0.574993),
 		alpha,
 	)
+}
+
+fn number(key: &str, default: f64) -> f64 {
+	let prefs = NSUserDefaults::standardUserDefaults();
+	let key = NSString::from_str(key);
+
+	if prefs.objectForKey(&key).is_some() { prefs.doubleForKey(&key) } else { default }
 }

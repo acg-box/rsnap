@@ -1,8 +1,8 @@
 pub(super) mod chrome;
+pub(super) mod direct_sampling;
 pub(super) mod display_clock;
 
 mod direct_proof;
-pub(super) mod direct_sampling;
 mod pointer;
 mod recovery;
 mod snapshot_window;
@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use async_channel::Receiver;
 use color_eyre::eyre::{self, Result};
 use gpui::AsyncWindowContext;
 use gpui::EntityInputHandler;
@@ -171,6 +172,7 @@ impl Overlay {
 		quick_session: Option<(QuickEscape, Recovery)>,
 	) {
 		self.hud_size.take();
+
 		self.frame = frame;
 		(self.quick_escape, self._recovery) = quick_session.unzip();
 	}
@@ -277,6 +279,7 @@ impl Overlay {
 	) {
 		let id = self.frame.monitor.id;
 		let window_id = self.window_id;
+
 		if matches!(purpose, StreamPurpose::DirectPointer) {
 			self.direct_sample = DirectSampling::new(self.frame.monitor);
 		}
@@ -337,7 +340,7 @@ impl Overlay {
 		Some(cx.spawn_in(w, async move |this, cx| Self::watch_live_samples(wake, this, cx).await))
 	}
 	async fn watch_live_samples(
-		wake: async_channel::Receiver<()>,
+		wake: Receiver<()>,
 		this: WeakEntity<Self>,
 		cx: &mut AsyncWindowContext,
 	) {
