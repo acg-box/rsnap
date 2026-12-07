@@ -36,7 +36,7 @@ impl Recovery {
 					Err(RecvTimeoutError::Timeout) => {
 						// WindowServer releases all of our windows on exit. Running AppKit
 						// or exit handlers here could wait on the stalled main thread.
-						OsLog::new("ink.hack.rsnap", "Capture").error(
+						OsLog::new("box.acg.rsnap", "Capture").error(
 							"Quick Screenshot main loop stopped responding. Releasing its windows.",
 						);
 

@@ -7,6 +7,7 @@ mod foreground;
 mod frame_effect;
 mod hdr;
 mod hover;
+mod identity;
 mod login_item;
 mod material;
 mod ocr;
@@ -18,6 +19,8 @@ mod settings;
 mod status;
 mod stream;
 mod updater;
+
+pub(crate) use identity::production_launch;
 
 use std::cell::RefCell;
 use std::env;
@@ -87,6 +90,7 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 		_ => {},
 	}
 
+	identity::migrate_preferences();
 	// Check the first-launch defaults before AppKit and Sparkle store their own preferences.
 	login_item::initialize();
 

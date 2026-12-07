@@ -6,18 +6,16 @@ use objc2_foundation::{
 };
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
+use crate::macos::identity;
+use crate::startup::BUNDLE_ID;
+
 pub(super) fn initialize() {
-	if cfg!(any(debug_assertions, feature = "hud-bench", test)) {
+	if !identity::production_launch() {
 		return;
 	}
 
 	let bundle = NSBundle::mainBundle();
-	let Some(id) = bundle.bundleIdentifier() else { return };
-
-	if *id != *objc2_foundation::ns_string!("ink.hack.rsnap") {
-		return;
-	}
-
+	let id = NSString::from_str(BUNDLE_ID);
 	let prefs = NSUserDefaults::standardUserDefaults();
 
 	if !claim_default(&prefs, &id, || stable_copy(&bundle.bundleURL())) {
@@ -94,7 +92,7 @@ mod tests {
 
 	#[test]
 	fn first_run_preserves_older_settings_and_runs_once_after_installation() {
-		let id = NSString::from_str(&format!("ink.hack.rsnap.test.login.{}", process::id()));
+		let id = NSString::from_str(&format!("box.acg.rsnap.test.login.{}", process::id()));
 		let prefs = NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&id))
 			.expect("Create isolated login-item preferences");
 
