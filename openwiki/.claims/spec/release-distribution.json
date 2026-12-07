@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0e312b6d3bcf66a2163eb9b36f79ed0e3f7d475e790fb5bfd6aec3cf43cd7cbe",
+  "claims": [
+    {
+      "id": "claim_ff4f07964e874206a246ccd94f6e9e98",
+      "statement": "The release validator requires Rsnap.app metadata to use the bundle identifier box.acg.rsnap and versions that match the release tag.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/release/validate-release-artifacts.py#L22-L30",
+          "version": "repo-lines-v1:sha256:20c23d74dea6980050d4bcc8a34d39809ebc2dffabead4b736a24a759e8f5c9e:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTVlMDIxOWI4MWM3M2VhNTc1YTgzZGY5OTdkNzc4NGMwYjRiY2IxYmIzOTI3YzU2MzA2Mzk4NzkzOTE2OGEzNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFmYmEwNTI3YzM5NTNjNGI2ZTBlNWI1NzM5YmE4MzYxMmY4MDUzYmNkYzk0NjY3MzAxOTNjZDFkNTkwYjQwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDU4M2M5YTdiNTI4M2NkOWU5OTczNWMwNWZkZjIxNzUzNjZmMDkyYmJiMGYwMjUxYjYyM2NmMTJmMDkxYjVhYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTcwMjc4ODYxZjQyZDg4Y2U4OTk0YTFjODBlY2IwZjRmMjUyMzRlMzgwZmIwMTdmODhjMjMzZTVkOGZhMDFhNyJ9"
+        },
+        {
+          "resource": "repo://scripts/release/validate-release-artifacts.py#L95-L111",
+          "version": "repo-lines-v1:sha256:402917d78b19a358885664e600337797dc59d3fd86e24475ef2cd64a95988060:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyN2NjMzRiMzRjY2E3MmQ5NmNiYzkyZGJiNDMxNjE3NGJmNDc0YzE2ZDgxZTViMzM3Y2EzMzZiZWRlZmMyOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjOTYzMGFiYWNkMGVhMzExOGI5MmRjODY2ZTQ5ZWIwYWI5OGZkNTQzOGE0YzdmOWM1ODgyNGU2N2Q4ZjI1ZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkOTVhYWRmNjQxNTEwNTdiOTI2N2EzNzcyZTY4MzYzN2M3N2ZkZjM2NmM3YjA5NDdkNmY1MGZlYTU5NGMxMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzZGYyYWNmMDZlOGMzZjAzYzcxMzVjNmU4YWM1YTljYTU0MzJhYmUwNmE3NGFjYTBmZGQ5YTUzYTAwOGY5ODcifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T09:18:12.953Z"
+  }
+}

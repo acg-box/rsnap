@@ -2,10 +2,16 @@
 title: "Release Distribution Contract"
 description: "Required source, signing, artifact, and publication rules for Rsnap releases."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-11-28
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-07T09:18:12.953Z
+sources:
+  - id: openwiki-source-06b039c0939d79e5aedb6eeb
+    resource: repo://scripts/release/validate-release-artifacts.py
+generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
 ---
 # Release Distribution Contract
 
@@ -49,9 +55,8 @@ Defines:
   `GITHUB_REF`, `GITHUB_REPOSITORY`, and `GITHUB_SHA` values.
 - The release tools use Node.js 26.13.1, npm 12.2.3, and the exact lockfile dependencies in
   `package-lock.json`. Production release tools use only the Node.js standard library.
-- `native/macos-host/Package.swift` and `Package.resolved` must select the official Sparkle 2.10.1
-  source at revision `ab7d71291238df6e0492143b120c9b696a35f603`. Swift release builds disable
-  automatic package resolution.
+- `native/sparkle.json` pins the official Sparkle 2.10.1 archive. The macOS build verifies
+  the archive checksum before staging its framework.
 - The built app `CFBundleVersion` and `CFBundleShortVersionString` match the tag version.
 
 ## Permission contract
@@ -65,7 +70,7 @@ Defines:
 
 - The package job runs on the standard GitHub-hosted ARM64 `macos-26` runner.
 - The job runs the release test surface before it creates release assets.
-- The app bundle name is `Rsnap.app`, and its bundle identifier is `ink.hack.rsnap`.
+- The app bundle name is `Rsnap.app`, and its bundle identifier is `box.acg.rsnap`.
 - The build job runs the release tests and stages the app before the signing step receives credentials.
 - The temporary keychain must contain exactly one usable Developer ID Application identity for team
   `4N949UKQ55`. The signing script checks the authority and team on each signed object.

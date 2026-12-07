@@ -2,10 +2,16 @@
 title: "Telemetry Debugging"
 description: "Executable procedure and verification guidance for Telemetry Debugging."
 type: "Runbook"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-07T09:18:12.953Z
+sources:
+  - id: openwiki-source-5969de5e1165a4557df82a33
+    resource: repo://scripts/telemetry/native-host.sh
+generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
 ---
 # Telemetry Debugging
 
@@ -28,13 +34,11 @@ combined logs, and a compact summary.
 Use the signed release path when testing user-visible native-host behavior:
 
 ```sh
-RSNAP_NATIVE_HOST_FORCE_REBUILD=1 ./scripts/build_and_run.sh run
+./scripts/build_and_run.sh run --release
 ```
 
-`scripts/build_and_run.sh` is the authority for launched native-host builds. It rebuilds
-`rsnap-host-ffi` and removes the cached Swift executable before `swift build` so changed Rust ABI
-or core semantics are relinked into the `.app`; do not validate native-host behavior with a raw
-`swift build` product.
+`scripts/build_and_run.sh` builds the Rust host, stages the signed `Rsnap.app` bundle,
+and starts it. Use that bundle when validating native-host behavior.
 
 Use the streaming mode when you need live logs while reproducing:
 
@@ -42,8 +46,8 @@ Use the streaming mode when you need live logs while reproducing:
 ./scripts/build_and_run.sh --telemetry
 ```
 
-`--telemetry` streams through `scripts/telemetry/native-host.sh`, so it uses the same
-predicate as the collection path below.
+`--telemetry` streams the `box.acg.rsnap` subsystem. The collector below also
+filters for the native-host telemetry schema.
 
 ## Collect An Artifact
 
@@ -61,8 +65,8 @@ target/telemetry/native-host-YYYYMMDD-HHMMSS/
 
 The artifact contains:
 
-- `native-host.oslog`: macOS Unified Logging entries for `ink.hack.rsnap` native-host telemetry
-- `rust/`: filtered Rust rolling log files containing entries inside the selected telemetry window
+- `native-host.oslog`: macOS Unified Logging entries for `box.acg.rsnap` native-host telemetry
+- `rust/`: filtered Rust rolling logs from `~/Library/Application Support/box.acg.rsnap/logs`
 - `all.log`: native-host and Rust logs concatenated for quick grep
 - `summary.txt`: latest run/capture identifiers plus counts grouped by `event`, `metric`,
   `op`, `captureID`, and run id
