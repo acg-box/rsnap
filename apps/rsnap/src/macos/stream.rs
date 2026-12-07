@@ -1,3 +1,5 @@
+mod direct;
+#[cfg(feature = "hud-bench")]
 mod region;
 
 use std::ops::Deref;
@@ -16,7 +18,9 @@ use objc2::{
 	runtime::{NSObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_core_foundation::CFDictionary;
-use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
+use objc2_core_foundation::CFRetained;
+#[cfg(feature = "hud-bench")]
+use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_graphics::CGImage;
 #[cfg(any(debug_assertions, feature = "hud-bench"))]
 use objc2_core_media::CMClock;
@@ -52,20 +56,21 @@ objc2::define_class!(
 		#[unsafe(method(stream:didOutputSampleBuffer:ofType:))]
 		unsafe fn receive(&self,_stream:&SCStream, sample:&CMSampleBuffer,kind:SCStreamOutputType) {
 			if kind==SCStreamOutputType::Screen && let Some(image)=unsafe{sample.image_buffer()} {
-				let frame = if let Some(mapping) = &self.ivars().region {
-					let Some(rect) = mapping.read(sample, &image) else {return};
-					let Some(pixels) = ReadPixels::new(ScreenPixels(image)) else {return};
+				let frame = match &self.ivars().source {
+					Source::Desktop => StreamFrame::Desktop(ScreenPixels(image)),
+					Source::Direct(format) => {
+						let Some(frame) = format.read(sample, ScreenPixels(image)) else { return };
+						frame
+					}
 					#[cfg(feature = "hud-bench")]
-					let pixels = {
-						let mut pixels = pixels;
+					Source::Pointer { mapping, .. } => {
+						let Some(rect) = mapping.read(sample, &image) else { return };
+						let Some(mut pixels) = ReadPixels::new(ScreenPixels(image)) else { return };
 						if self.ivars().timed_frames.get().is_some() {
 							pixels.display_time = display_time(sample);
 						}
-						pixels
-					};
-					StreamFrame::Pointer(Arc::new(pixels), rect)
-				} else {
-					StreamFrame::Desktop(ScreenPixels(image))
+						StreamFrame::Pointer(Arc::new(pixels), rect)
+					}
 				};
 				self.ivars().publish(frame);
 			}
@@ -73,22 +78,48 @@ objc2::define_class!(
 	}
 );
 
+enum Source {
+	Desktop,
+	Direct(direct::Format),
+	#[cfg(feature = "hud-bench")]
+	Pointer {
+		mapping: region::FrameRegion,
+		region: Arc<region::PointerRegion>,
+	},
+}
+
 pub(super) struct Latest {
 	#[cfg(feature = "hud-bench")]
 	timed_frames: std::sync::OnceLock<Sender<()>>,
 	#[cfg(feature = "hud-bench")]
 	received: std::sync::atomic::AtomicU64,
 	frames: Mutex<Frames>,
-	region: Option<region::FrameRegion>,
+	source: Source,
 	wake: Sender<()>,
 }
 impl Latest {
 	fn publish(&self, frame: StreamFrame) {
-		let (previous, interest) = {
+		#[cfg(feature = "hud-bench")]
+		let comparison = frame.clone();
+		let previous = {
 			let mut frames = self.frames.lock().expect("frame mutex poisoned");
 
-			(frames.current.replace(frame.clone()), frames.interest)
+			// Retain the displayed generation when callbacks arrive out of order.
+			if let (Some(StreamFrame::Direct(_, previous)), StreamFrame::Direct(_, tick)) =
+				(&frames.current, &frame)
+				&& tick <= previous
+			{
+				return;
+			}
+
+			let previous = frames.current.replace(frame);
+			#[cfg(feature = "hud-bench")]
+			let previous = (previous, frames.interest);
+
+			previous
 		};
+		#[cfg(not(feature = "hud-bench"))]
+		drop(previous);
 
 		#[cfg(feature = "hud-bench")]
 		self.received.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -98,9 +129,12 @@ impl Latest {
 			let _ = wake.try_send(());
 		}
 
-		if !same_pointer_patch(previous.as_ref(), &frame, interest) {
-			let _ = self.wake.try_send(());
+		#[cfg(feature = "hud-bench")]
+		if same_pointer_patch(previous.0.as_ref(), &comparison, previous.1) {
+			return;
 		}
+
+		let _ = self.wake.try_send(());
 	}
 
 	#[cfg(feature = "hud-bench")]
@@ -165,7 +199,6 @@ unsafe impl Sync for ScreenPixels {}
 
 pub(super) struct LiveFeed {
 	pub hdr_region: Option<HdrRegion>,
-	pointer: Option<Arc<region::PointerRegion>>,
 	stream: Retained<SCStream>,
 	output: Retained<Output>,
 	pub wake: Receiver<()>,
@@ -177,8 +210,18 @@ unsafe impl Send for LiveFeed {}
 
 impl LiveFeed {
 	pub fn start(filter: &SCContentFilter, config: &SCStreamConfiguration) -> Result<Self, String> {
-		Self::open(filter, config, None)
+		Self::open(filter, config, Source::Desktop)
 	}
+	pub fn start_direct(
+		filter: &SCContentFilter,
+		config: &SCStreamConfiguration,
+		monitor: MonitorRect,
+	) -> Result<Self, String> {
+		unsafe { config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero) };
+
+		Self::open(filter, config, Source::Direct(direct::Format::new(monitor)))
+	}
+	#[cfg(feature = "hud-bench")]
 	pub fn start_pointer(
 		filter: &SCContentFilter,
 		config: &SCStreamConfiguration,
@@ -189,12 +232,19 @@ impl LiveFeed {
 
 		region.configure(config, rect);
 
-		Self::open(filter, config, Some((region, rect)))
+		Self::open(
+			filter,
+			config,
+			Source::Pointer {
+				mapping: region::FrameRegion::new(rect, monitor.scale_factor()),
+				region: Arc::new(region),
+			},
+		)
 	}
 	fn open(
 		filter: &SCContentFilter,
 		config: &SCStreamConfiguration,
-		pointer: Option<(region::PointerRegion, CGRect)>,
+		source: Source,
 	) -> Result<Self, String> {
 		unsafe {
 			config.setQueueDepth(3);
@@ -208,9 +258,7 @@ impl LiveFeed {
 			let (tx, wake) = async_channel::bounded(1);
 			let alloc = Output::alloc().set_ivars(Arc::new(Latest {
 				frames: Mutex::default(),
-				region: pointer
-					.as_ref()
-					.map(|(r, rect)| region::FrameRegion::new(*rect, r.monitor.scale_factor())),
+				source,
 				wake: tx,
 				#[cfg(feature = "hud-bench")]
 				received: Default::default(),
@@ -236,17 +284,24 @@ impl LiveFeed {
 
 			stream.startCaptureWithCompletionHandler(Some(&completion));
 
-			Ok(Self {
-				stream,
-				output,
-				wake,
-				started,
-				hdr_region: None,
-				pointer: pointer.map(|(region, _)| Arc::new(region)),
-			})
+			Ok(Self { stream, output, wake, started, hdr_region: None })
 		}
 	}
 
+	/// Expose only a borrowed view of the exact unfiltered generation being verified.
+	pub fn direct_frame<T>(
+		&self,
+		read: impl FnOnce(BgraFrameView<'_>, u64) -> Option<T>,
+	) -> Option<T> {
+		let StreamFrame::Direct(pixels, display_tick) = self.frames.lock().ok()?.current.clone()?
+		else {
+			return None;
+		};
+
+		read(pixels.view()?, display_tick)
+	}
+
+	#[cfg(feature = "hud-bench")]
 	pub fn pointer_sample(
 		&self,
 		monitor: MonitorRect,
@@ -283,8 +338,9 @@ impl LiveFeed {
 		Some((time, frame.sample(monitor, point, Some(side)).1?))
 	}
 
+	#[cfg(feature = "hud-bench")]
 	fn frame_at(&self, point: CGPoint, loupe: Option<u32>) -> Option<StreamFrame> {
-		if let Some(region) = &self.pointer {
+		if let Source::Pointer { region, .. } = &self.output.ivars().source {
 			region.track(point, &self.stream, &self.output.ivars().wake);
 		}
 
@@ -325,6 +381,7 @@ impl Drop for LiveFeed {
 #[derive(Default)]
 struct Frames {
 	current: Option<StreamFrame>,
+	#[cfg(feature = "hud-bench")]
 	interest: Option<(CGPoint, u32)>,
 }
 
@@ -375,8 +432,11 @@ impl Drop for ReadPixels {
 #[derive(Clone)]
 enum StreamFrame {
 	Desktop(ScreenPixels),
+	Direct(Arc<ReadPixels>, u64),
+	#[cfg(feature = "hud-bench")]
 	Pointer(Arc<ReadPixels>, CGRect),
 }
+#[cfg(feature = "hud-bench")]
 impl StreamFrame {
 	fn sample(
 		&self,
@@ -432,6 +492,7 @@ pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
 
 // Always publish the newest buffer for pointer motion. A stationary HUD needs a
 // wake only when the displayed pixels change. A new crop always wakes its reader.
+#[cfg(feature = "hud-bench")]
 fn same_pointer_patch(
 	previous: Option<&StreamFrame>,
 	new: &StreamFrame,
@@ -464,6 +525,7 @@ fn same_pointer_patch(
 	same_patch(a, b, x, y, side)
 }
 
+#[cfg(any(test, feature = "hud-bench"))]
 fn same_patch(a: BgraFrameView<'_>, b: BgraFrameView<'_>, x: usize, y: usize, side: u32) -> bool {
 	let half = (side.max(1) / 2) as usize;
 	let after = side.max(1) as usize - half;
@@ -481,7 +543,7 @@ fn same_patch(a: BgraFrameView<'_>, b: BgraFrameView<'_>, x: usize, y: usize, si
 }
 
 // The sampling core measures y from the bottom. Keep the top row inside its bounds.
-fn core_y(height: f64, top: f64) -> f64 {
+pub(super) fn core_y(height: f64, top: f64) -> f64 {
 	(height - top).min(height.next_down())
 }
 

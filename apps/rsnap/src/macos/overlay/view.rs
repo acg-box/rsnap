@@ -256,6 +256,18 @@ impl Overlay {
 		let (x, y) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let side = loupe.then_some(chrome::Loupe::CELLS);
 
+		if let Some(direct) = &self.direct_sample {
+			if self.busy || self.core.scene_model().status_message.is_some() {
+				return (None, None);
+			}
+
+			return self
+				.live
+				.as_ref()
+				.map_or_else(|| (None, None), |feed| direct.sample(feed, (x, y), loupe));
+		}
+
+		#[cfg(feature = "hud-bench")]
 		if let Some(feed) = &self.live {
 			return feed.pointer_sample(monitor, x, y, side);
 		}
@@ -320,8 +332,23 @@ impl Overlay {
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
 
-			self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark, false);
+			let loupe_frame = loupe.as_ref().map(|l| l.frame);
+
+			self.place_native(primary, loupe_frame, rgb, dark, false);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
+
+			if let Some(direct) = &self.direct_sample {
+				if show_hud && !self.busy && scene.status_message.is_none() {
+					direct.update(
+						mat,
+						pointer,
+						[Some(primary), loupe_frame],
+						scene.highlighted_window.and_then(|w| w.global_rect()),
+					);
+				} else {
+					direct.hide(mat);
+				}
+			}
 
 			CATransaction::commit();
 

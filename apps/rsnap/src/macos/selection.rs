@@ -1,5 +1,5 @@
 //! Draw the selection between the captured desktop and the native glass.
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 
 use objc2::{
 	DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained, runtime::AnyObject,
@@ -11,7 +11,7 @@ use objc2_app_kit::{
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{CGPath, CGRectContainsRect, CGRectInset, CGRectUnion};
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
-use objc2_quartz_core::{CAShapeLayer, CATransaction};
+use objc2_quartz_core::{CAShapeLayer, CATransaction, kCAFillRuleEvenOdd};
 
 use crate::macos::foreground;
 
@@ -199,6 +199,8 @@ impl Selection {
 pub(super) struct SelectionState {
 	selection: RefCell<Option<Selection>>,
 	shade: Retained<CAShapeLayer>,
+	cutout: Cell<Option<NSRect>>,
+	mask: OnceCell<Retained<CAShapeLayer>>,
 }
 
 struct Badge {
@@ -264,8 +266,12 @@ impl SelectionView {
 			&NSColor::colorWithCalibratedWhite_alpha(0., 176. / 255.).CGColor(),
 		));
 
-		let alloc =
-			Self::alloc(mtm).set_ivars(SelectionState { selection: RefCell::default(), shade });
+		let alloc = Self::alloc(mtm).set_ivars(SelectionState {
+			selection: RefCell::default(),
+			shade,
+			cutout: Cell::default(),
+			mask: OnceCell::new(),
+		});
 		let view: Retained<Self> = unsafe { objc2::msg_send![super(alloc),initWithFrame:frame] };
 
 		view.setWantsLayer(true);
@@ -288,6 +294,40 @@ impl SelectionView {
 			layer.setBackgroundColor(color.as_deref());
 
 			CATransaction::commit();
+		}
+	}
+
+	/// Open the sample footprint in the live shade and hover outline only where needed.
+	pub fn set_sample_cutout(&self, cutout: Option<NSRect>) {
+		let state = self.ivars();
+		let old = state.cutout.replace(cutout);
+
+		if old == cutout {
+			return;
+		}
+		let layer = self.layer().expect("layer-backed selection");
+
+		if let Some(cutout) = cutout {
+			let mask = state.mask.get_or_init(|| {
+				let mask = CAShapeLayer::layer();
+
+				mask.setFillRule(unsafe { kCAFillRuleEvenOdd });
+
+				mask
+			});
+			let bounds = self.bounds();
+			let path = NSBezierPath::bezierPathWithRect(bounds);
+
+			path.appendBezierPathWithRect(cutout);
+			mask.setFrame(bounds);
+			mask.setPath(Some(&path.CGPath()));
+
+			if old.is_none() {
+				// The owned mask is never installed as a sublayer.
+				unsafe { layer.setMask(Some(mask)) };
+			}
+		} else {
+			unsafe { layer.setMask(None) };
 		}
 	}
 

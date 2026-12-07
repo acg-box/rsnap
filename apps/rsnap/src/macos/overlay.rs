@@ -1,6 +1,8 @@
 pub(super) mod chrome;
 pub(super) mod display_clock;
 
+mod direct_proof;
+pub(super) mod direct_sampling;
 mod pointer;
 mod recovery;
 mod snapshot_window;
@@ -27,7 +29,6 @@ use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSApplicationActivationOptions, NSPasteboard};
-use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::CGDisplayBounds;
 use objc2_core_graphics::CGMainDisplayID;
 use objc2_foundation::{NSActivityOptions, NSProcessInfo};
@@ -46,6 +47,7 @@ use crate::macos::{
 	capture::{self, DesktopFrame, StreamPurpose},
 	platform::{self, hover},
 };
+use direct_sampling::DirectSampling;
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::ScrollStitchSession;
@@ -67,6 +69,7 @@ pub(super) struct Overlay {
 	previous: Option<Retained<objc2_app_kit::NSRunningApplication>>,
 	live_task: Option<Task<()>>,
 	live: Option<LiveFeed>,
+	direct_sample: Option<DirectSampling>,
 	core: CaptureSessionCore,
 	frame: DesktopFrame,
 	focus: FocusHandle,
@@ -134,6 +137,7 @@ impl Overlay {
 			previous,
 			live_task: None,
 			live: None,
+			direct_sample: None,
 			core,
 			frame,
 			input: None,
@@ -267,17 +271,17 @@ impl Overlay {
 
 	pub(super) fn start_live_samples(
 		&mut self,
-		seed: Option<CGPoint>,
+		purpose: StreamPurpose,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
 		let id = self.frame.monitor.id;
 		let window_id = self.window_id;
-		let open = cx.background_executor().spawn(capture::opened_feed(
-			id,
-			StreamPurpose::Pointer(seed),
-			window_id,
-		));
+		if matches!(purpose, StreamPurpose::DirectPointer) {
+			self.direct_sample = DirectSampling::new(self.frame.monitor);
+		}
+
+		let open = cx.background_executor().spawn(capture::opened_feed(id, purpose, window_id));
 
 		self.live_task = Some(cx.spawn_in(window, async move |this, cx| {
 			let result = open
@@ -361,6 +365,10 @@ impl Overlay {
 		self.material = super::material::Material::new(window, sampling_scale);
 
 		if let Some(mat) = &mut self.material {
+			if self.direct_sample.is_some() {
+				mat.enable_direct_sampling();
+			}
+
 			mat.begin_live(window);
 		}
 
@@ -622,6 +630,7 @@ impl Overlay {
 	fn stop_live_samples(&mut self) {
 		self.live_task.take();
 		self.live.take();
+		self.direct_sample.take();
 	}
 	fn export(&mut self, effect: HostEffectKind, window: &mut Window, cx: &mut Context<Self>) {
 		if self.busy {

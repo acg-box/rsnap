@@ -295,7 +295,7 @@ async fn acquire_overlay(
 	let (native, surface) = handle
 		.update(cx, |overlay, w, cx| {
 			if !quick {
-				overlay.start_live_samples(None, w, cx);
+				overlay.start_live_samples(capture::StreamPurpose::DirectPointer, w, cx);
 			}
 
 			let view = platform::native_view(w)?;

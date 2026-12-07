@@ -91,6 +91,10 @@ impl LiveChrome {
 	pub(super) fn has_sampling_halo(&self) -> bool {
 		self.sampling_halo
 	}
+	pub(super) fn clip_sampling_panels(&self) {
+		self.hud.setMasksToBounds(true);
+		self.loupe.setMasksToBounds(true);
+	}
 	#[cfg(feature = "hud-bench")]
 	pub fn tracking_marks(&self) {
 		for (parent, x, y, rgb) in [
