@@ -267,7 +267,8 @@ dependencies = [
 	"test-release",
 ]
 script = '''
-cargo test --workspace --all-targets --all-features --profile final-release
+# Reserve final-release LTO for the distributable executable.
+cargo test --locked --workspace --all-targets --all-features --release
 '''
 
 [tasks.checks]

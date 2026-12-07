@@ -141,7 +141,7 @@ try {
 	);
 	if (!isRecord(pin) || typeof pin.version !== 'string')
 		throw new Error('Missing Sparkle version');
-	const fw = join(target, 'sparkle', pin.version);
+	const fw = join(root, 'build', 'sparkle', pin.version);
 	if (!existsSync(join(fw, 'Sparkle.framework'))) {
 		execFileSync(join(root, 'scripts/build_and_run.sh'), ['stage'], {
 			cwd: root,

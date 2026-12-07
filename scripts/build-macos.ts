@@ -40,17 +40,23 @@ if (!['smoke', 'stage', 'run', 'verify', 'debug', 'logs', 'telemetry'].includes(
 const pin = validateSparklePin(
 	JSON.parse(await readFile(join(root, 'apps/rsnap/packaging/sparkle.json'), 'utf8')),
 );
-const sparkle = join(target, 'sparkle', pin.version);
+// Cargo cache cleanup can remove executables from its target directory.
+const sparkle = join(root, 'build', 'sparkle', pin.version);
 const checksum = pin.sha256;
 const framework = join(sparkle, 'Sparkle.framework');
-async function prepareSparkle() {
-	const cache = dirname(sparkle);
-	await mkdir(cache, { recursive: true });
+async function hasCachedSparkle() {
 	try {
-		if ((await readFile(join(sparkle, '.archive-sha256'), 'utf8')).trim() === checksum) return;
+		return (await readFile(join(sparkle, '.archive-sha256'), 'utf8')).trim() === checksum;
 	} catch (e) {
 		if (!(isRecord(e) && e.code === 'ENOENT')) throw e;
+		return false;
 	}
+}
+async function prepareSparkle() {
+	if (await hasCachedSparkle()) return;
+
+	const cache = dirname(sparkle);
+	await mkdir(cache, { recursive: true });
 	const tmp = await mkdtemp(join(cache, '.download-'));
 	try {
 		const archive = join(tmp, 'sparkle.tar.xz');
@@ -83,7 +89,11 @@ async function prepareSparkle() {
 		try {
 			await rename(unpacked, sparkle);
 		} catch (e) {
-			if (!(isRecord(e) && e.code === 'ENOTEMPTY')) throw e;
+			if (
+				!(isRecord(e) && (e.code === 'ENOTEMPTY' || e.code === 'EEXIST')) ||
+				!(await hasCachedSparkle())
+			)
+				throw e;
 		}
 	} finally {
 		await rm(tmp, { recursive: true, force: true });
