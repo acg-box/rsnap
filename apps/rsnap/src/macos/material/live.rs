@@ -10,13 +10,13 @@ use image::RgbaImage;
 use objc2::{MainThreadMarker, MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
 use objc2_core_foundation::{CFDictionary, CFNumber, CFPropertyList, CFRetained, CFType, CGSize};
-use objc2_core_graphics::{CGColor, CGColorSpace, CGPath, kCGColorSpaceSRGB};
+use objc2_core_graphics::{CGColor, CGColorSpace, CGMutablePath, CGPath, kCGColorSpaceSRGB};
 use objc2_foundation::NSRect;
 use objc2_io_surface::{
 	IOSurfaceLockOptions, IOSurfaceRef, kIOSurfaceBytesPerElement, kIOSurfaceColorSpace,
 	kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth,
 };
-use objc2_quartz_core::{CALayer, kCAFilterNearest};
+use objc2_quartz_core::{CALayer, CAShapeLayer, kCAFillRuleEvenOdd, kCAFilterNearest};
 
 use crate::macos::material::{Frame, Material};
 use crate::macos::{
@@ -27,6 +27,7 @@ use crate::macos::{
 pub(in crate::macos) struct LiveChrome {
 	pub(super) view: Retained<NSView>,
 	halo: Retained<CALayer>,
+	sampling_halo: bool,
 	hud: Retained<CALayer>,
 	loupe: Retained<CALayer>,
 	pixels: Retained<CALayer>,
@@ -36,7 +37,12 @@ pub(in crate::macos) struct LiveChrome {
 	dark: Cell<Option<bool>>,
 }
 impl LiveChrome {
-	pub fn new(parent: &NSView, metal: &NSView, mtm: MainThreadMarker) -> Option<Self> {
+	pub fn new(
+		parent: &NSView,
+		metal: &NSView,
+		mtm: MainThreadMarker,
+		sampling_halo: Option<(&CALayer, f64)>,
+	) -> Option<Self> {
 		let view = NSView::initWithFrame(NSView::alloc(mtm), metal.frame());
 
 		view.setWantsLayer(true);
@@ -58,28 +64,20 @@ impl LiveChrome {
 			panel.setBorderWidth(1.);
 		}
 
-		let halo = child(&root);
+		let halo = child(sampling_halo.map_or(&*root, |(parent, _)| parent));
 
-		for (d, fill, shadow, radius) in HALO {
-			let disk = child(&halo);
-			let d = f64::from(d);
-
-			disk.setFrame(selection::rect(-d / 2., -d / 2., d, d));
-			disk.setCornerRadius(d / 2.);
-			disk.setBackgroundColor(Some(&color(gpui::rgba(fill)).CGColor()));
-
-			set_shadow(&disk, shadow, f64::from(radius));
-
-			if radius > 0. {
-				let path = unsafe { CGPath::with_ellipse_in_rect(disk.bounds(), ptr::null()) };
-
-				disk.setShadowPath(Some(&path));
-			}
+		if let Some((_, scale)) = sampling_halo {
+			halo.setHidden(true);
+			halo.setZPosition(1.);
+			paint_sampling_halo(&halo, scale.max(1.));
+		} else {
+			paint_quick_halo(&halo);
 		}
 
 		Some(Self {
 			view,
 			halo,
+			sampling_halo: sampling_halo.is_some(),
 			hud,
 			loupe,
 			pixels,
@@ -89,6 +87,9 @@ impl LiveChrome {
 			samples: Default::default(),
 			dark: Cell::new(None),
 		})
+	}
+	pub(super) fn has_sampling_halo(&self) -> bool {
+		self.sampling_halo
 	}
 	#[cfg(feature = "hud-bench")]
 	pub fn tracking_marks(&self) {
@@ -108,6 +109,11 @@ impl LiveChrome {
 	pub fn hide(&self) {
 		if !self.view.isHidden() {
 			self.view.setHidden(true);
+
+			if self.sampling_halo {
+				self.halo.setHidden(true);
+			}
+
 			self.sample(None);
 			self.samples.borrow_mut().entries.clear();
 		}
@@ -122,6 +128,10 @@ impl LiveChrome {
 	) {
 		if self.view.isHidden() {
 			self.view.setHidden(false);
+
+			if self.sampling_halo {
+				self.halo.setHidden(false);
+			}
 		}
 		if self.dark.replace(Some(dark)) != Some(dark) {
 			let (fill, border, shadow) = chrome::surface_style(Some(mat), dark);
@@ -134,14 +144,20 @@ impl LiveChrome {
 			}
 		}
 
-		let halo = selection::rect(
-			f64::from(pointer.0),
-			self.view.bounds().size.height - f64::from(pointer.1),
-			0.,
-			0.,
-		);
+		let position = if self.sampling_halo {
+			mat.local((pointer.0, pointer.1, 0., 0.)).origin
+		} else {
+			let halo = selection::rect(
+				f64::from(pointer.0),
+				self.view.bounds().size.height - f64::from(pointer.1),
+				0.,
+				0.,
+			);
 
-		self.halo.setPosition(mat.live_relative(halo).origin);
+			mat.live_relative(halo).origin
+		};
+
+		self.halo.setPosition(position);
 
 		place(&self.hud, primary.map(|f| mat.live_relative(mat.local(f))));
 		place(&self.loupe, loupe.as_ref().map(|l| mat.live_relative(mat.local(l.frame))));
@@ -178,6 +194,64 @@ impl LiveChrome {
 		}
 		if self.center.isHidden() != samples.current.is_none() {
 			self.center.setHidden(samples.current.is_none());
+		}
+	}
+}
+
+/// Inside-out rings described by outer radius, stroke width, and RGBA color.
+pub(in crate::macos) fn sampling_halo_rings(scale: f64) -> [(f64, f64, u32); 3] {
+	const OUTLINE: f64 = 0.6;
+	const BAND: f64 = 1.;
+	const DARK: u32 = 0x071f2de8;
+	// The radius encloses all 81 pixels even when the pointer lies on a pixel boundary.
+	let clear = 8. / scale.max(1.);
+
+	[
+		(clear + OUTLINE, OUTLINE, DARK),
+		(clear + OUTLINE + BAND, BAND, 0x8cefffff),
+		(clear + 2. * OUTLINE + BAND, OUTLINE, DARK),
+	]
+}
+
+fn paint_sampling_halo(halo: &CALayer, scale: f64) {
+	let [(inner, outline, edge), (_, _, fill), (outer, _, _)] = sampling_halo_rings(scale);
+	let extent = (outer * scale).ceil() / scale;
+	let path = CGMutablePath::new();
+
+	for radius in [inner - outline * 0.5, outer - outline * 0.5] {
+		let origin = extent - radius;
+		let ellipse = selection::rect(origin, origin, 2. * radius, 2. * radius);
+
+		unsafe { CGMutablePath::add_ellipse_in_rect(Some(&path), ptr::null(), ellipse) };
+	}
+
+	let ring = CAShapeLayer::layer();
+
+	ring.setFrame(selection::rect(-extent, -extent, 2. * extent, 2. * extent));
+	ring.setContentsScale(scale);
+	ring.setPath(Some(&path));
+	ring.setFillRule(unsafe { kCAFillRuleEvenOdd });
+	ring.setFillColor(Some(&color(gpui::rgba(fill)).CGColor()));
+	ring.setStrokeColor(Some(&color(gpui::rgba(edge)).CGColor()));
+	ring.setLineWidth(outline);
+	halo.addSublayer(&ring);
+}
+
+fn paint_quick_halo(halo: &CALayer) {
+	for (d, fill, shadow, radius) in HALO {
+		let disk = child(halo);
+		let d = f64::from(d);
+
+		disk.setFrame(selection::rect(-d / 2., -d / 2., d, d));
+		disk.setCornerRadius(d / 2.);
+		disk.setBackgroundColor(Some(&color(gpui::rgba(fill)).CGColor()));
+
+		set_shadow(&disk, shadow, f64::from(radius));
+
+		if radius > 0. {
+			let path = unsafe { CGPath::with_ellipse_in_rect(disk.bounds(), ptr::null()) };
+
+			disk.setShadowPath(Some(&path));
 		}
 	}
 }

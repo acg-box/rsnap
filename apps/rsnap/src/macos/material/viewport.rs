@@ -18,9 +18,10 @@ pub(super) struct Viewport {
 	layer: Retained<CALayer>,
 	translation: Cell<NSPoint>,
 	pointer_y: Cell<Option<f64>>,
+	contains_halo: bool,
 }
 impl Viewport {
-	pub(super) fn new(metal: &NSView, screen: NSRect) -> Option<Self> {
+	pub(super) fn new(metal: &NSView, screen: NSRect, contains_halo: bool) -> Option<Self> {
 		if screen.size.width <= WIDTH && screen.size.height <= HEIGHT {
 			return None;
 		}
@@ -46,15 +47,20 @@ impl Viewport {
 			layer,
 			translation: Cell::default(),
 			pointer_y: Cell::default(),
+			contains_halo,
 		})
 	}
-	pub(super) fn follow(&self, screen: NSRect, pointer: NSRect, panels: [Option<NSRect>; 2]) {
-		// Include the halo shadow and a little clear space around the glass rims.
-		let required = panels
-			.into_iter()
-			.flatten()
-			.fold(CGRectInset(pointer, -18., -18.), |a, b| CGRectUnion(a, b));
-		let required = CGRectIntersection(CGRectInset(required, -8., -8.), screen);
+	pub(super) fn follow(
+		&self,
+		screen: NSRect,
+		pointer: NSRect,
+		panels: [Option<NSRect>; 2],
+	) {
+		let Some(required) =
+			viewport_footprint(screen, self.contains_halo.then_some(pointer), panels)
+		else {
+			return;
+		};
 		let current = self.view.bounds();
 		let moved_vertically = self
 			.pointer_y
@@ -102,6 +108,20 @@ impl Viewport {
 
 		CGRectOffset(frame, -offset.x, -offset.y)
 	}
+}
+
+fn viewport_footprint(
+	screen: NSRect,
+	halo: Option<NSRect>,
+	panels: [Option<NSRect>; 2],
+) -> Option<NSRect> {
+	let bounds = halo
+		.map(|halo| CGRectInset(halo, -18., -18.))
+		.into_iter()
+		.chain(panels.into_iter().flatten())
+		.reduce(|left, right| CGRectUnion(left, right))?;
+
+	Some(CGRectIntersection(CGRectInset(bounds, -8., -8.), screen))
 }
 
 fn viewport_height(
@@ -298,5 +318,21 @@ mod tests {
 			assert!(CGRectContainsRect(viewport, local));
 			assert_eq!(CGRectOffset(local, shift.x, shift.y), required);
 		}
+	}
+
+	#[test]
+	fn independent_halo_needs_no_viewport_space() {
+		let screen = selection::rect(0., 0., 2_560., 1_080.);
+		let hud = selection::rect(1_800., 100., 164., 36.);
+		let loupe = selection::rect(1_800., 143., 120., 120.);
+		let legacy_halo = selection::rect(2_050., 280., 1., 1.);
+		let panels = [Some(hud), Some(loupe)];
+		let required = viewport::viewport_footprint(screen, None, panels).unwrap();
+		let legacy = viewport::viewport_footprint(screen, Some(legacy_halo), panels).unwrap();
+
+		assert!(CGRectContainsRect(required, hud) && CGRectContainsRect(required, loupe));
+		assert!(!CGRectContainsRect(required, legacy_halo));
+		assert!(CGRectContainsRect(legacy, required));
+		assert!(viewport::viewport_footprint(screen, None, [None; 2]).is_none());
 	}
 }
