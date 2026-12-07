@@ -1,4 +1,7 @@
+pub(super) mod text_recognition;
+
 mod files;
+mod getting_started;
 
 use gpui::KeyDownEvent;
 use gpui::Rgba;
@@ -16,6 +19,7 @@ use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 use crate::macos::login_item;
+use crate::macos::ocr::paddle::PREFERENCE;
 use crate::macos::settings::motion::Track;
 use crate::macos::settings::widgets::Change;
 use crate::macos::settings::widgets::Choices;
@@ -35,19 +39,12 @@ const ROW_INSET: f32 = 12.;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum ScreenAccess {
-	NotRequested,
-	NeedsSettings,
+	Required,
 	Allowed,
 }
 impl ScreenAccess {
 	pub(super) fn read() -> Self {
-		if CGPreflightScreenCaptureAccess() {
-			Self::Allowed
-		} else if material::flag("screenRecordingRequested", false) {
-			Self::NeedsSettings
-		} else {
-			Self::NotRequested
-		}
+		if CGPreflightScreenCaptureAccess() { Self::Allowed } else { Self::Required }
 	}
 }
 
@@ -302,6 +299,9 @@ impl Settings {
 					});
 				}
 			},
+			Change::Choice(PREFERENCE, engine) => {
+				bool_pref(PREFERENCE, engine == "paddle");
+			},
 			Change::Choice(key, v) => settings::set(key, v),
 			Change::Refresh => {},
 			Change::Switch("login", on) => {
@@ -468,9 +468,22 @@ impl Settings {
 			],
 		))
 	}
+	fn request_screen_access(&self, cx: &Context<Self>) -> Stateful<Div> {
+		self.button(
+			"request-screen-recording",
+			"Request Access…",
+			|s, _, cx| {
+				CGRequestScreenCaptureAccess();
+
+				s.screen_access = ScreenAccess::read();
+
+				cx.notify();
+			},
+			cx,
+		)
+	}
 	fn screen_recording(&self, cx: &Context<Self>) -> Div {
 		let allowed = self.screen_access == ScreenAccess::Allowed;
-		let needs_settings = self.screen_access == ScreenAccess::NeedsSettings;
 		let (symbol, status, tint) = if allowed {
 			("checkmark.circle.fill", "Allowed", if self.dark { 0x78ca8dff } else { 0x23733cff })
 		} else {
@@ -480,22 +493,12 @@ impl Settings {
 			.gap(gpui::px(5.))
 			.child(self.controls.icon(symbol, tint, 12.))
 			.child(text(status, CAPTION, FontWeight::MEDIUM).text_color(gpui::rgba(tint)));
-		let action = if self.screen_access == ScreenAccess::NotRequested {
-			self.button(
-				"request-screen-recording",
-				"Request Access…",
-				|s, _, cx| {
-					bool_pref("screenRecordingRequested", true);
-					CGRequestScreenCaptureAccess();
-
-					s.screen_access = ScreenAccess::read();
-
-					cx.notify();
-				},
-				cx,
-			)
-		} else {
-			self.button(
+		let actions = line()
+			.gap(gpui::px(6.))
+			.when(!allowed && !self.getting_started, |row| {
+				row.child(self.request_screen_access(cx))
+			})
+			.child(self.button(
 				"privacy",
 				"Open System Settings…",
 				|_, _, cx| {
@@ -504,8 +507,7 @@ impl Settings {
 					)
 				},
 				cx,
-			)
-		};
+			));
 		let header = line()
 			.px(gpui::px(ROW_INSET))
 			.min_h(gpui::px(52.))
@@ -525,12 +527,19 @@ impl Settings {
 					.child(text("Screen Recording", BODY, FontWeight::NORMAL))
 					.child(status),
 			)
-			.child(action);
-		let contents=self.surface().child(header).when(!allowed,|s| {
-            let note=if needs_settings {"In Screen & System Audio Recording, turn on Rsnap. If it is missing, click + and choose Rsnap from Applications."}else{"Allow Rsnap to capture the screen when you take a screenshot."};
-
-            s.child(self.divider()).child(text(note,CAPTION,FontWeight::NORMAL).px(gpui::px(ROW_INSET)).py(gpui::px(9.)).text_color(self.dim()))
-        });
+			.child(actions);
+		let contents = self.surface().child(header).when(!allowed, |panel| {
+			panel.child(self.divider()).child(
+				text(
+					"Turn on Rsnap in Screen & System Audio Recording. If it is missing, click + and select Rsnap from Applications. Reopen Rsnap if macOS asks.",
+					CAPTION,
+					FontWeight::NORMAL,
+				)
+				.px(gpui::px(ROW_INSET))
+				.py(gpui::px(9.))
+				.text_color(self.dim()),
+			)
+		});
 
 		self.section_block("Permissions", contents)
 	}
@@ -554,7 +563,11 @@ impl Settings {
 			self.switch("login", "Open Rsnap at login", on, cx)
 		};
 
-		groups().child(self.screen_recording(cx)).child(self.group("Startup", [startup]))
+		groups()
+			.when(self.getting_started, |general| general.child(self.getting_started(cx)))
+			.child(self.screen_recording(cx))
+			.child(self.group("Startup", [startup]))
+			.child(self.text_recognition(cx))
 	}
 
 	fn about(&self, cx: &Context<Self>) -> Div {
@@ -844,6 +857,9 @@ impl Render for Settings {
 					.flex_1()
 					.items_center()
 					.overflow_y_scroll()
+					.when(self.section == Pane::General, |page| {
+						page.track_scroll(&self.general_scroll)
+					})
 					.bg(gpui::rgb(if self.dark { 0x25262a } else { 0xfdfdfe }))
 					.child(content),
 			)

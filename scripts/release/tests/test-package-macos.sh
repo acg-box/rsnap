@@ -117,7 +117,7 @@ printf "%s\n" shasum >>"$RELEASE_TOOL_LOG"
 printf "%064d  %s\n" 0 "${@: -1}"
 '
 
-PUBLIC_KEY="$(tr -d '\r\n' <"$ROOT_DIR/scripts/release/sparkle-public-ed-key.txt")"
+PUBLIC_KEY="$(tr -d '\r\n' <"$ROOT_DIR/apps/rsnap/packaging/sparkle-public-ed-key.txt")"
 APPLE_IDENTITY_FIXTURE="Developer ID Application: Rsnap Release (4N949UKQ55)"
 export \
 	APPCAST_NAME \

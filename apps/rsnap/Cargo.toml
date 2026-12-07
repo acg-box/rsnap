@@ -27,30 +27,30 @@ tracing-appender   = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-async-channel                = "2"
-block2                       = "0.6"
-global-hotkey                = "0.10"
-gpui                         = { git = "https://github.com/zed-industries/zed", rev = "6bf2ec8c2d547ffc92451c4eb79de12b3b3b0610", default-features = false }
-gpui_platform                = { git = "https://github.com/zed-industries/zed", rev = "6bf2ec8c2d547ffc92451c4eb79de12b3b3b0610", default-features = false, features = ["font-kit"] }
-image.workspace              = true
-libc                         = "0.2"
-objc2                        = "0.6"
-objc2-app-kit                = { version = "0.3.2", default-features = false, features = ["NSAccessibility", "NSActionCell", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSColor", "NSColorPanel", "NSColorSpace", "NSColorWell", "NSControl", "NSCursor", "NSEvent", "NSFont", "NSFontDescriptor", "NSGlassEffectView", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSSegmentedCell", "NSSegmentedControl", "NSSlider", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSSwitch", "NSTextField", "NSTrackingArea", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core", "std"] }
-objc2-core-foundation        = "0.3.2"
-objc2-core-graphics          = "0.3.2"
-objc2-foundation             = { version = "0.3.2", default-features = false, features = ["NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSISO8601DateFormatter", "NSNotification", "NSProcessInfo", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "std"] }
-objc2-io-surface             = { version = "0.3.2", default-features = false, features = ["IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"] }
-objc2-screen-capture-kit     = { version = "0.3.2", default-features = false, features = ["SCScreenshotManager", "SCShareableContent", "SCStream", "block2", "dispatch2", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media", "std"] }
-objc2-vision                 = { version = "0.3.2", default-features = false, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-graphics", "objc2-core-video", "std"] }
-oslog                        = { version = "0.2", default-features = false }
-raw-window-handle            = "0.6"
-rsnap-capture-core.workspace = true
-smol                         = "2"
-tempfile                     = "3"
-
-objc2-core-image = { version = "0.3.2", default-features = false, features = ["CIContext", "CIImage", "objc2-core-foundation", "objc2-core-graphics", "std"] }
-objc2-core-media = { version = "0.3.2", features = ["objc2-core-video"] }
-objc2-core-video = "0.3.2"
-
-objc2-quartz-core        = { version = "0.3.2", default-features = false, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics", "std"] }
-objc2-service-management = { version = "0.3.2", features = ["SMAppService"] }
+async-channel            = { workspace = true }
+block2                   = { workspace = true }
+global-hotkey            = { workspace = true }
+gpui                     = { workspace = true }
+gpui_platform            = { workspace = true, features = ["font-kit"] }
+image                    = { workspace = true }
+libc                     = { workspace = true }
+objc2                    = { workspace = true }
+objc2-app-kit            = { workspace = true, features = ["NSAccessibility", "NSActionCell", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSColor", "NSColorPanel", "NSColorSpace", "NSColorWell", "NSControl", "NSCursor", "NSEvent", "NSFont", "NSFontDescriptor", "NSGlassEffectView", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSSegmentedCell", "NSSegmentedControl", "NSSlider", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSSwitch", "NSTextField", "NSTrackingArea", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core", "std"] }
+objc2-core-foundation    = { workspace = true }
+objc2-core-graphics      = { workspace = true }
+objc2-core-image         = { workspace = true, features = ["CIContext", "CIImage", "objc2-core-foundation", "objc2-core-graphics", "std"] }
+objc2-core-media         = { workspace = true }
+objc2-core-video         = { workspace = true }
+objc2-foundation         = { workspace = true, features = ["NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSISO8601DateFormatter", "NSNotification", "NSProcessInfo", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "std"] }
+objc2-io-surface         = { workspace = true, features = ["IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"] }
+objc2-quartz-core        = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics", "std"] }
+objc2-screen-capture-kit = { workspace = true, features = ["SCScreenshotManager", "SCShareableContent", "SCStream", "block2", "dispatch2", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media", "std"] }
+objc2-service-management = { workspace = true }
+objc2-vision             = { workspace = true, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-graphics", "objc2-core-video", "std"] }
+oslog                    = { workspace = true }
+pure-onnx-ocr            = { workspace = true }
+raw-window-handle        = { workspace = true }
+rsnap-capture-core       = { workspace = true }
+sha2                     = { workspace = true }
+smol                     = { workspace = true }
+tempfile                 = { workspace = true }

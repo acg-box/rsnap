@@ -19,6 +19,7 @@ use objc2_app_kit::{
 	NSApplication, NSApplicationActivationPolicy, NSView, NSWindowStyleMask,
 };
 
+use crate::macos::settings::dashboard::ScreenAccess;
 use crate::macos::updater::Updater;
 use crate::macos::{
 	platform,
@@ -27,6 +28,7 @@ use crate::macos::{
 
 pub(in crate::macos) fn run() -> Result<()> {
 	let dir = env::args_os().nth(2).map(PathBuf::from).ok_or_eyre("Pass an output directory")?;
+	let guide = env::args_os().nth(3).is_some_and(|arg| arg == "--getting-started");
 
 	fs::create_dir_all(&dir)?;
 
@@ -73,6 +75,26 @@ pub(in crate::macos) fn run() -> Result<()> {
 				native.setIgnoresMouseEvents(true);
 				native.orderBack(None);
 
+				let captures = if guide {
+					vec![
+						(
+							Pane::General,
+							Some(ScreenAccess::Required),
+							"getting-started-needs-permission".into(),
+						),
+						(
+							Pane::General,
+							Some(ScreenAccess::Allowed),
+							"getting-started-access-ready".into(),
+						),
+					]
+				} else {
+					Pane::ALL
+						.into_iter()
+						.map(|pane| (pane, None, pane.title().to_ascii_lowercase()))
+						.collect()
+				};
+
 				for (theme, name) in [
 					("light", unsafe { NSAppearanceNameAqua }),
 					("dark", unsafe { NSAppearanceNameDarkAqua }),
@@ -81,19 +103,23 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 					native.setAppearance(appearance.as_deref());
 
-					for pane in Pane::ALL {
+					for (pane, access, name) in &captures {
 						h.update(cx, |view, _, cx| {
-							view.select_pane(pane, cx);
+							if let Some(access) = access {
+								view.show_getting_started(cx);
+
+								view.screen_access = *access;
+							} else {
+								view.select_pane(*pane, cx);
+							}
 						})
 						.map_err(Error::msg)?;
 
-						settle(h, cx, pane).await?;
+						settle(h, cx, *pane).await?;
 
-						let path =
-							dir.join(format!("{theme}-{}.png", pane.title().to_ascii_lowercase()));
 						let status = Command::new("/usr/sbin/screencapture")
 							.args(["-x", "-o", "-l", &native.windowNumber().to_string()])
-							.arg(path)
+							.arg(dir.join(format!("{theme}-{name}.png")))
 							.status()?;
 
 						eyre::ensure!(
