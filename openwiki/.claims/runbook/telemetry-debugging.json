@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:fa7c8ee84d42f6b4b7213b0a090119998825083333cce793be9d10683d1a6fb9",
+  "claims": [
+    {
+      "id": "claim_3fae935882364526a3f5fd45ba578786",
+      "statement": "By default, the telemetry collector selects the box.acg.rsnap unified logging subsystem and reads rolling logs from the box.acg.rsnap application support directory.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/telemetry/native-host.sh#L4-L11",
+          "version": "repo-lines-v1:sha256:972241b5474577197c30505b1e769608fb15f4d84d30de1779fdc579ac6513ad:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWViMzY4NWFlMWEyNTU5MDEzMGI0Zjk3ZTAyOWE3NmRiYjg5ZDM5N2Y4MmQzYzk4ZWE2MTllODM0NTI1NzBjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmUzZGYzNjJkY2JhN2QzZjgxNDYwOWVkZmYxZjY4ZDI1OWQ3MmQzMGE4MWQ4OTQ2OGNjMjMyOTRmY2FjNDMxNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGY4MTdlNWU1ZmQ3NGMxYWYxZDUwMGM2MWFmOGI0MzVlMTllNTYyM2UwN2FjOWMxMGNmNmFhODI4ODNiYTk1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRiNzc3MzhhZDIyNjQzMjM3YTZlNDdiYTg3ZWEzZGFkZmEzZGE4MDE0OTMzMWNlNGFlZGM1MWUxNGNhZjU1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T09:18:12.953Z"
+  }
+}

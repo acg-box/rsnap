@@ -158,7 +158,7 @@ mod tests {
 
 	#[test]
 	fn fresh_preferences_frame_all_screenshot_sources_including_full_screen() {
-		let suite = NSString::from_str(&format!("ink.hack.rsnap.test.frame-{}", process::id()));
+		let suite = NSString::from_str(&format!("box.acg.rsnap.test.frame-{}", process::id()));
 		let prefs =
 			NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&suite)).unwrap();
 		let selected = FramePreferences::from_defaults(&prefs);

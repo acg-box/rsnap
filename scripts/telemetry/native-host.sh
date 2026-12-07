@@ -3,10 +3,10 @@ set -euo pipefail
 
 MODE="${1:-show}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BUNDLE_ID="${RSNAP_TELEMETRY_BUNDLE_ID:-ink.hack.rsnap}"
+BUNDLE_ID="${RSNAP_TELEMETRY_BUNDLE_ID:-box.acg.rsnap}"
 EXECUTABLE_NAME="${RSNAP_TELEMETRY_PROCESS:-RsnapNativeHost}"
 LAST="${RSNAP_TELEMETRY_LAST:-10m}"
-RUST_LOG_DIR="${RSNAP_RUST_LOG_DIR:-$HOME/Library/Application Support/ink.hack.rsnap/logs}"
+RUST_LOG_DIR="${RSNAP_RUST_LOG_DIR:-$HOME/Library/Application Support/box.acg.rsnap/logs}"
 OUT_DIR="${RSNAP_TELEMETRY_OUT_DIR:-$ROOT_DIR/target/telemetry/native-host-$(date +%Y%m%d-%H%M%S)}"
 NATIVE_PREDICATE="${RSNAP_TELEMETRY_PREDICATE:-subsystem == \"$BUNDLE_ID\" AND composedMessage CONTAINS \"schema=rsnap.native_host.telemetry/1\"}"
 

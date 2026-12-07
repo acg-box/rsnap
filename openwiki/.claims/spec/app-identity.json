@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:aed2cefaad69a9fe9f796b8260543600f8034fb9f4ba4c86b83234d0a5071267",
+  "claims": [
+    {
+      "id": "claim_86388270eb9f4871905ff8163af18ba6",
+      "statement": "Rsnap uses box.acg.rsnap as its production bundle identifier, preference domain, and macOS application support directory name, and uses box.acg.rsnap.smoke for interactive smoke tests.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/startup.rs#L147-L155",
+          "version": "repo-lines-v1:sha256:e3e2a5960016d441a71f81c9b31a375f7d43f3940735b94528cd7c6fea23b70d:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzU3N2RhYTA4MDAzNzYzNzY5ZGIwYjRkMjE5MzZkNWY3MmM2ZmZmOTBlMDQyYzI3MDIzODM5YzYxZDU0OThlZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjI5NjQwNzljM2M1YzgxNTIwZWYzM2EyYjlkMmUxNWExYjg0ZDcyODBkYjg1OTBkY2Q2NTc0N2UzZTAxMmE0MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWE1ODU1Njc2ZWY2ZTQ3ZDBlOTg2ZjExN2E2MjMwZTZjNjlmZTJhYmRmMGE5N2FlZmU3OTg3NjAwYjY3NDYwMSJ9"
+        },
+        {
+          "resource": "repo://scripts/build-macos.ts#L132-L139",
+          "version": "repo-lines-v1:sha256:604f4bc144d3da77be1382f87be065018589a8a13f3af8f872e12e2e0c35379c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTUyMzJiYmEwYjczNmEyYmI2YWE4M2E3MmRhNmQ2ZjVmNzhlOTc5ZmQ5YTM1NzE3ZTdjYzEyNTA2NWQzYjU0YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGMyNzY0Njc1NWViMTczMmQ5NmFjYjJkZTMzM2JhNTY5NjgzMWY3ZGFlYzliNjk4Mzc2OWU4NThlNmNjOWVmNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjY3OWVkNjBhMzJmOTRhYjRjNDc3YTYwZDI1MGI3YjljZjEyYTllZTAxNTQ3ODM5NDQ1ZTU5NGFmOWM4OTYwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjI5Zjk1Njc5YzVmODk1ZjBiY2QyYWVjN2U0MTY3Y2E4ODg0Y2ZiZDczMTEyODc2ODYzZGZmMGZkMzU0Nzk2YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_71346d6183de43da969e91ba529e7b29",
+      "statement": "A normal production launch imports known settings from the previous application identity without replacing values already set in the new persistent domain.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/identity.rs#L35-L78",
+          "version": "repo-lines-v1:sha256:b53c4f68083cf13127b55f693b6b192dbc18587f917c25ab375ea43aab310e3f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0NmY1M2EyYzc5MjBjMWYwOWQ3NzZlZTU4ODFiMWRkNDJlMjhiZGIyMDczOWQ0NzViZjdkZDliMjdiYTM1ZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1MGM1ZTVjY2YxNTc3ZGYwN2FjMDI2OTc0NzgxYzliZTRkMTM0YTBhM2U5MmNiZTAyYzMzNzYzN2NjOGIyZjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0MGRlODdmOGI0MTUxYmU5ZjQxMDk3NTM3NjdkZDBmMzYyZGI4OTZiZjQ2NWVjZWU3ODFmODQxNWNmODM3NTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MjE2MDRiMzVmYzQwYWYwMGNiYTRlZWEyZmQ1ZTJjM2FmMTg2M2IzOTExODVkN2JmNGJiMDllNzJkMGM4YjMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T09:18:12.953Z"
+  }
+}

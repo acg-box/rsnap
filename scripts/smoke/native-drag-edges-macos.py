@@ -18,7 +18,7 @@ from lib.png_pixels import png_rgb_rows
 
 
 LIB = Path(__file__).resolve().parent / "lib"
-SMOKE_DOMAIN = "ink.hack.rsnap.smoke"
+SMOKE_DOMAIN = "box.acg.rsnap.smoke"
 
 
 @contextmanager
@@ -153,7 +153,7 @@ def start_session(app, processes, settings, fixture_args, probe, on_fixture=None
     events = Queue()
     log = subprocess.Popen(
         ["/usr/bin/log", "stream", "--level", "info", "--style", "compact", "--predicate",
-         f'processIdentifier == {host.pid} AND subsystem == "ink.hack.rsnap" AND '
+         f'processIdentifier == {host.pid} AND subsystem == "box.acg.rsnap" AND '
          '(eventMessage CONTAINS "event=capture_timing.start_capture " OR '
          'eventMessage CONTAINS "event=capture_timing.frozen_first_display_handoff " OR '
          'eventMessage CONTAINS "event=capture.teardown " OR eventMessage CONTAINS "event=capture.scroll_capture_started ")'],

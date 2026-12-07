@@ -131,7 +131,7 @@ try {
 	run('ditto', [framework, join(contents, 'Frameworks', basename(framework))]);
 	const info = {
 		CFBundleExecutable: exe,
-		CFBundleIdentifier: smoke ? 'ink.hack.rsnap.smoke' : 'ink.hack.rsnap',
+		CFBundleIdentifier: smoke ? 'box.acg.rsnap.smoke' : 'box.acg.rsnap',
 		CFBundleName: 'Rsnap',
 		CFBundleDisplayName: 'Rsnap',
 		CFBundlePackageType: 'APPL',
@@ -197,12 +197,15 @@ if (mode === 'logs' || mode === 'telemetry')
 		'--style',
 		'compact',
 		'--predicate',
-		'subsystem == "ink.hack.rsnap"',
+		'subsystem == "box.acg.rsnap"',
 	]);
 if (mode === 'verify') {
 	run('codesign', ['--verify', '--strict', '--deep', app]);
 	run(join(app, 'Contents', 'MacOS', exe), ['--verify-updater']);
-	const child = spawn(join(app, 'Contents', 'MacOS', exe), [], { stdio: 'inherit' });
+	const child = spawn(join(app, 'Contents', 'MacOS', exe), [], {
+		env: { ...process.env, RSNAP_VERIFY_LAUNCH: '1' },
+		stdio: 'inherit',
+	});
 	const stopped = new Promise<void>((accept, reject) => {
 		child.once('error', reject);
 		child.once('exit', () => accept());

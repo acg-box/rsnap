@@ -23,7 +23,7 @@ ARCHIVE_NAME = "rsnap-aarch64-apple-darwin.zip"
 APPCAST_NAME = "appcast.xml"
 CHECKSUM_NAME = f"{ARCHIVE_NAME}.sha256"
 APP_BUNDLE_NAME = "Rsnap.app"
-BUNDLE_IDENTIFIER = "ink.hack.rsnap"
+BUNDLE_IDENTIFIER = "box.acg.rsnap"
 CANONICAL_REPOSITORY = "acg-box/rsnap"
 SPARKLE_FEED_URL = (
     "https://github.com/acg-box/rsnap/releases/latest/download/appcast.xml"

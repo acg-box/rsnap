@@ -13,6 +13,11 @@ use tracing_subscriber::EnvFilter;
 /// Schema marker emitted by Rust-side telemetry events.
 pub const RUST_TELEMETRY_SCHEMA: &str = "rsnap.rust.telemetry/1";
 
+#[cfg(target_os = "macos")]
+pub(crate) const BUNDLE_ID: &str = "box.acg.rsnap";
+#[cfg(target_os = "macos")]
+pub(crate) const LEGACY_BUNDLE_ID: &str = "ink.hack.rsnap";
+
 /// Build metadata logged during application startup.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StartupBuildInfo {
@@ -49,6 +54,9 @@ pub fn telemetry_run_id() -> &'static str {
 
 /// Initializes file logging when the settings and filesystem allow it.
 pub fn init_logging() -> Option<WorkerGuard> {
+	#[cfg(target_os = "macos")]
+	migrate_legacy_data();
+
 	let filter = default_log_filter();
 	let Some(log_dir) = resolve_log_dir() else {
 		init_console_logging(filter);
@@ -106,7 +114,7 @@ fn default_log_filter() -> EnvFilter {
 }
 
 fn resolve_log_dir() -> Option<PathBuf> {
-	ProjectDirs::from("ink", "hack", "rsnap").map(|dirs| dirs.data_dir().join("logs"))
+	project_dirs().map(|dirs| dirs.data_dir().join("logs"))
 }
 
 fn load_log_filter_from_settings_file() -> Option<EnvFilter> {
@@ -137,9 +145,36 @@ fn load_log_filter_from_settings_file() -> Option<EnvFilter> {
 }
 
 fn launcher_settings_path() -> Option<PathBuf> {
-	let dirs = ProjectDirs::from("ink", "hack", "rsnap")?;
+	let dirs = project_dirs()?;
 
 	Some(dirs.config_dir().join("settings.toml"))
+}
+
+fn project_dirs() -> Option<ProjectDirs> {
+	ProjectDirs::from("box", "acg", "rsnap")
+}
+
+#[cfg(target_os = "macos")]
+fn migrate_legacy_data() {
+	if !crate::macos::production_launch() {
+		return;
+	}
+
+	let (Some(source), Some(target)) =
+		(ProjectDirs::from_path(LEGACY_BUNDLE_ID.into()), project_dirs())
+	else {
+		return;
+	};
+	let from = source.config_dir().join("settings.toml");
+	let to = target.config_dir().join("settings.toml");
+
+	if from.is_file()
+		&& !to.exists()
+		&& let Err(error) =
+			fs::create_dir_all(target.config_dir()).and_then(|()| fs::copy(from, to))
+	{
+		eprintln!("Could not migrate Rsnap log settings: {error}");
+	}
 }
 
 #[cfg(test)]

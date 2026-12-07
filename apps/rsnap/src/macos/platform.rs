@@ -380,7 +380,7 @@ pub(super) fn capture_event(id: u64, event: &str, detail: &str) {
 	let record =
 		format!("runID={} captureID={id} event={event} {detail}", crate::telemetry_run_id());
 
-	LOG.get_or_init(|| oslog::OsLog::new("ink.hack.rsnap", "Capture")).info(&record);
+	LOG.get_or_init(|| oslog::OsLog::new("box.acg.rsnap", "Capture")).info(&record);
 
 	if capture_events_to_stdout() {
 		let _ = writeln!(io::stdout().lock(), "{record}");

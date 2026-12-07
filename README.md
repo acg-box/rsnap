@@ -184,6 +184,9 @@ cd rsnap
 
 ### macOS permissions
 
+When Rsnap moves to its new application identity, it imports your shortcuts and
+settings. macOS can ask you to enable Screen Recording and Open at Login again.
+
 The first screenshot opens Settings → General if Rsnap needs screen access.
 Click **Request Access** under Screen Recording. If access is off,
 click **Open System Settings** and turn on Rsnap. If Rsnap is missing, click **+** and
@@ -237,7 +240,7 @@ Build on a Mac with Xcode, the Metal compiler, CMake, the repository Rust and No
 and an Apple Development identity. The build script compiles the Rust executable,
 checks the pinned Sparkle archive, and signs the app. The default output is
 `target/rsnap-native-host/Rsnap.app`. Set `RSNAP_NATIVE_HOST_STAGE_DIR` to stage a second
-copy. The bundle identifier is `ink.hack.rsnap`.
+copy. The bundle identifier is `box.acg.rsnap`.
 
 ```sh
 npm ci --ignore-scripts
@@ -251,7 +254,7 @@ python3 scripts/smoke/native-drag-edges-macos.py target/rsnap-native-host/Rsnap.
 The edge test drives the staged application on an unlocked desktop. It checks the
 size and the outside pixel of 16 exported PNG files. The Rust desktop fixture runs
 from the Cargo build cache. Desktop smoke hosts use a separate bundle identifier,
-`ink.hack.rsnap.smoke`, for their preferences and macOS permissions. Use
+`box.acg.rsnap.smoke`, for their preferences and macOS permissions. Use
 `./scripts/build_and_run.sh smoke` to stage a reusable test app. When you supply a
 release bundle, the test signs a temporary copy with the smoke identifier.
 
