@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:eb7d777efd4df1d49d682ecc57f199aba09bb1cda0475e2bb55f0c3084eed561",
+  "claims": [
+    {
+      "id": "claim_5f82d4f8371b448d87c8f99c0a3bedff",
+      "statement": "Current capture events use the macOS unified logging subsystem box.acg.rsnap.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/platform.rs#L377-L385",
+          "version": "repo-lines-v1:sha256:bf9b403301d37471d6ba3d3f4fca087b8069b85231b1506661aa5358abacdee7:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2UxYzU3MzM4YTY5NmZjMDAzYTQyMzVjYjVhMTIzZDBkYjYzYTdmYjIwM2RiNDFkNTQzYTJhNmI0Y2UxNmFmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZlNGFiN2ZmN2IzY2IxMzU5YzBhN2E3NzBmNjI4OGYyNzM3ODgzNGI0MjczODczMGEwY2RjMGRkMjdkZGNlOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTUxYTM5ZGU3ODI4N2UxYTlkNmMzYTViYmZjMDU0M2QyOWQwOTY5MmY4ZDQ0NWRhNzUxYTUxM2FlN2I1NWViMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmZjMDM3NDI4NWExZDc1MTRiZjBjYmVlOTRmOTk2NjYzM2U3NzEyNTE4ZWQ0MzM2YjhiNzcwNjQxOGJlYjRiMiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T09:18:12.953Z"
+  }
+}
