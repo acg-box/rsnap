@@ -1,6 +1,8 @@
 pub(super) mod chrome;
+pub(super) mod direct_sampling;
 pub(super) mod display_clock;
 
+mod direct_proof;
 mod pointer;
 mod recovery;
 mod snapshot_window;
@@ -10,23 +12,24 @@ mod view;
 
 pub(super) use recovery::Recovery;
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use async_channel::Receiver;
 use color_eyre::eyre::{self, Result};
+use gpui::AsyncWindowContext;
 use gpui::EntityInputHandler;
 use gpui::FutureExt as _;
-use gpui::Task;
 use gpui::{Context, FocusHandle, KeyDownEvent, Keystroke, Pixels, Point, Window};
+use gpui::{Task, WeakEntity};
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSApplicationActivationOptions, NSPasteboard};
-use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::CGDisplayBounds;
 use objc2_core_graphics::CGMainDisplayID;
 use objc2_foundation::{NSActivityOptions, NSProcessInfo};
@@ -45,6 +48,7 @@ use crate::macos::{
 	capture::{self, DesktopFrame, StreamPurpose},
 	platform::{self, hover},
 };
+use direct_sampling::DirectSampling;
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::ScrollStitchSession;
@@ -64,7 +68,9 @@ pub(super) struct Overlay {
 	displayed: Rc<Cell<Option<CaptureMode>>>,
 	ime: text_input::Composition,
 	previous: Option<Retained<objc2_app_kit::NSRunningApplication>>,
+	live_task: Option<Task<()>>,
 	live: Option<LiveFeed>,
+	direct_sample: Option<DirectSampling>,
 	core: CaptureSessionCore,
 	frame: DesktopFrame,
 	focus: FocusHandle,
@@ -84,7 +90,7 @@ pub(super) struct Overlay {
 	quick_backdrop: Option<snapshot_window::SnapshotWindow>,
 	toolbar_above: bool,
 	hud_hint: bool,
-	hud_label_band: Cell<Option<usize>>,
+	hud_size: OnceCell<(f32, f32)>,
 	display_top: f64,
 	inward_handles: bool,
 	busy: bool,
@@ -130,7 +136,9 @@ impl Overlay {
 			window_id,
 			displayed: Default::default(),
 			previous,
+			live_task: None,
 			live: None,
+			direct_sample: None,
 			core,
 			frame,
 			input: None,
@@ -152,7 +160,7 @@ impl Overlay {
 			toolbar_above,
 			display_top: CGDisplayBounds(CGMainDisplayID()).size.height,
 			hud_hint,
-			hud_label_band: Cell::new(None),
+			hud_size: OnceCell::new(),
 			inward_handles,
 			busy: false,
 			pointer: window.mouse_position(),
@@ -163,6 +171,8 @@ impl Overlay {
 		frame: DesktopFrame,
 		quick_session: Option<(QuickEscape, Recovery)>,
 	) {
+		self.hud_size.take();
+
 		self.frame = frame;
 		(self.quick_escape, self._recovery) = quick_session.unzip();
 	}
@@ -262,37 +272,40 @@ impl Overlay {
 	}
 
 	pub(super) fn start_live_samples(
-		&self,
-		seed: Option<CGPoint>,
+		&mut self,
+		purpose: StreamPurpose,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
 		let id = self.frame.monitor.id;
 		let window_id = self.window_id;
-		let open = cx.background_executor().spawn(capture::opened_feed(
-			id,
-			StreamPurpose::Pointer(seed),
-			window_id,
-		));
 
-		cx.spawn_in(window, async move |this, cx| {
+		if matches!(purpose, StreamPurpose::DirectPointer) {
+			self.direct_sample = DirectSampling::new(self.frame.monitor);
+		}
+
+		let open = cx.background_executor().spawn(capture::opened_feed(id, purpose, window_id));
+
+		self.live_task = Some(cx.spawn_in(window, async move |this, cx| {
 			let result = open
 				.with_timeout(Duration::from_secs(3), cx.background_executor())
 				.await
 				.map_err(|e| e.to_string())
 				.and_then(|r| r);
-			let _ = this.update_in(cx, |this, w, cx| {
+			let wake = this.update_in(cx, |this, w, cx| {
 				if this.core.scene_model().mode != CaptureMode::Live {
-					return;
+					return None;
 				}
 
 				match result {
 					Ok(feed) => {
-						Self::watch_live_samples(&feed, w, cx).detach();
+						let wake = feed.wake.clone();
 
 						this.live = Some(feed);
 
 						this.request_live_frame(display_clock::Change::Sample, w, cx);
+
+						Some(wake)
 					},
 					Err(error) => {
 						tracing::warn!(%error,"Live color stream did not start");
@@ -301,11 +314,16 @@ impl Overlay {
 							message: "Color sampling unavailable. Try again.".into(),
 						});
 						cx.notify();
+
+						None
 					},
 				}
 			});
-		})
-		.detach();
+
+			if let Ok(Some(wake)) = wake {
+				Self::watch_live_samples(wake, this, cx).await;
+			}
+		}));
 	}
 	#[cfg(feature = "hud-bench")]
 	fn trace_path(&self) -> Option<std::ffi::OsString> {
@@ -317,35 +335,43 @@ impl Overlay {
 		w: &Window,
 		cx: &mut Context<Self>,
 	) -> Option<Task<()>> {
-		self.live.as_ref().map(|feed| Self::watch_live_samples(feed, w, cx))
+		let wake = self.live.as_ref()?.wake.clone();
+
+		Some(cx.spawn_in(w, async move |this, cx| Self::watch_live_samples(wake, this, cx).await))
 	}
-	fn watch_live_samples(feed: &LiveFeed, w: &Window, cx: &mut Context<Self>) -> Task<()> {
-		let wake = feed.wake.clone();
+	async fn watch_live_samples(
+		wake: Receiver<()>,
+		this: WeakEntity<Self>,
+		cx: &mut AsyncWindowContext,
+	) {
+		while wake.recv().await.is_ok() {
+			if this
+				.update_in(cx, |this, w, cx| {
+					if this.core.scene_model().mode != CaptureMode::Live {
+						return false;
+					}
 
-		cx.spawn_in(w, async move |this, cx| {
-			while wake.recv().await.is_ok() {
-				if this
-					.update_in(cx, |this, w, cx| {
-						if this.core.scene_model().mode != CaptureMode::Live {
-							return false;
-						}
+					this.request_live_frame(display_clock::Change::Sample, w, cx);
 
-						this.request_live_frame(display_clock::Change::Sample, w, cx);
-
-						true
-					})
-					.ok()
-					!= Some(true)
-				{
-					break;
-				}
+					true
+				})
+				.ok()
+				!= Some(true)
+			{
+				break;
 			}
-		})
+		}
 	}
 	pub fn present(&mut self, window: &Window, cx: &mut Context<Self>) {
-		self.material = super::material::Material::new(window);
+		let sampling_scale = (!self.quick).then(|| f64::from(self.frame.monitor.scale_factor()));
+
+		self.material = super::material::Material::new(window, sampling_scale);
 
 		if let Some(mat) = &mut self.material {
+			if self.direct_sample.is_some() {
+				mat.enable_direct_sampling();
+			}
+
 			mat.begin_live(window);
 		}
 
@@ -383,6 +409,13 @@ impl Overlay {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) {
+		let dragging = self.core.scene_model().live_selection_preview.is_some();
+
+		// The feed keeps its newest pixels for the next visible HUD update.
+		if !change.needs_frame(self.busy, dragging) {
+			return;
+		}
+
 		if let Some(clock) = &self.display_clock {
 			clock.request(change);
 		} else {
@@ -469,7 +502,9 @@ impl Overlay {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
-		if self.quick && matches!(event, HostEvent::ToggleLoupe) {
+		let toggle_loupe = matches!(event, HostEvent::ToggleLoupe);
+
+		if self.quick && toggle_loupe {
 			return;
 		}
 
@@ -480,14 +515,31 @@ impl Overlay {
 				HostRequest::RequestFreezeSnapshot { selection, selection_editable } => {
 					self.freeze(selection, selection_editable, window, cx)
 				},
-				HostRequest::StopLiveCapture => window.remove_window(),
+				HostRequest::StopLiveCapture => {
+					self.stop_live_samples();
+					window.remove_window();
+				},
 				HostRequest::StartScrollCapture => self.start_scroll(window, cx),
 				HostRequest::PerformHostEffect(effect) => self.export(effect, window, cx),
 				_ => {},
 			}
 		}
 
-		cx.notify();
+		let scene = self.core.scene_model();
+
+		// The native update path can move the loupe without a GPUI redraw.
+		if toggle_loupe
+			&& self.displayed.get() == Some(CaptureMode::Live)
+			&& scene.mode == CaptureMode::Live
+			&& self.material.is_some()
+			&& !self.busy
+			&& scene.live_selection_preview.is_none()
+			&& scene.status_message.is_none()
+		{
+			self.update_live(window);
+		} else {
+			cx.notify();
+		}
 	}
 	fn freeze(
 		&mut self,
@@ -566,7 +618,7 @@ impl Overlay {
 	fn commit(&mut self, selection: GlobalRect, editable: bool) {
 		self.activity.take();
 		self.input.take();
-		self.live.take();
+		self.stop_live_samples();
 
 		self.editable = editable;
 
@@ -577,6 +629,11 @@ impl Overlay {
 		self.show_snapshot();
 		self.quick_backdrop.take();
 		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
+	}
+	fn stop_live_samples(&mut self) {
+		self.live_task.take();
+		self.live.take();
+		self.direct_sample.take();
 	}
 	fn export(&mut self, effect: HostEffectKind, window: &mut Window, cx: &mut Context<Self>) {
 		if self.busy {

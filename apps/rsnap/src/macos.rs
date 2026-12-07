@@ -41,6 +41,7 @@ use objc2_core_graphics::CGPreflightScreenCaptureAccess;
 use objc2_foundation::NSString;
 use objc2_foundation::NSURL;
 
+use capture::StreamPurpose;
 use ocr::ARGUMENT;
 use overlay::Overlay;
 use overlay::Recovery;
@@ -65,7 +66,7 @@ enum Command {
 pub fn run() -> color_eyre::eyre::Result<()> {
 	match env::args().nth(1).as_deref() {
 		Some(ARGUMENT) => return ocr::worker(),
-		#[cfg(debug_assertions)]
+		#[cfg(any(debug_assertions, feature = "hud-bench"))]
 		Some("--verify-glass") => return material::verify::run(),
 		#[cfg(feature = "hud-bench")]
 		Some("--bench-hud-window") => return material::window_test::bench::run(),
@@ -295,7 +296,7 @@ async fn acquire_overlay(
 	let (native, surface) = handle
 		.update(cx, |overlay, w, cx| {
 			if !quick {
-				overlay.start_live_samples(None, w, cx);
+				overlay.start_live_samples(StreamPurpose::DirectPointer, w, cx);
 			}
 
 			let view = platform::native_view(w)?;

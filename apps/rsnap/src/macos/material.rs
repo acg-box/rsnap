@@ -1,18 +1,20 @@
 //! Native views compose the desktop, selection, and glass under GPUI's input surface.
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) mod verify;
 #[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) mod window_test;
 
+mod classic;
 mod live;
 mod viewport;
+
+pub(in crate::macos) use live::sampling_halo_rings;
 
 use std::cell::RefCell;
 use std::ptr;
 
 use gpui::Hsla;
 use gpui::Window;
-use objc2::runtime::AnyObject;
 use objc2::{
 	AnyThread as _, MainThreadMarker, MainThreadOnly,
 	rc::{Allocated, Retained},
@@ -23,11 +25,10 @@ use objc2_app_kit::{NSColor, NSImage, NSImageScaling, NSImageView, NSView, NSWin
 use objc2_app_kit::{
 	NSColorSpace, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle,
 };
-use objc2_core_graphics::{CGImage, CGRectOffset, CGRectUnion};
-use objc2_core_image::{CIContext, CIImage};
-use objc2_foundation::{NSDictionary, NSNumber};
+use objc2_core_graphics::{CGImage, CGRectInset, CGRectOffset, CGRectUnion};
 use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 
+use crate::macos::overlay::direct_sampling::PANEL_GUARD;
 use crate::macos::{
 	platform,
 	selection::{self, SelectionView},
@@ -38,7 +39,7 @@ pub(super) type Frame = (f32, f32, f32, f32);
 
 pub(super) enum Backdrop<'a> {
 	Live,
-	Frozen(&'a CGImage),
+	Frozen,
 	Scrolling(&'a CGImage, Option<ScreenPixels>),
 }
 
@@ -50,17 +51,14 @@ pub(super) struct Material {
 	pub hover: Option<super::hover::Hover>,
 	pub foreground: Retained<super::foreground::Foreground>,
 	glass: Option<LiquidGlass>,
-	classic: Option<Retained<NSImageView>>,
-	pub blur: f64,
+	classic: Option<classic::ClassicGlass>,
 	pub tint: Hsla,
 	pub strength: f32,
-	pub opacity: f32,
-	pub enabled: bool,
 	pub clear: bool,
 	pub liquid: bool,
 }
 impl Material {
-	pub fn new(window: &Window) -> Option<Self> {
+	pub fn new(window: &Window, sampling_scale: Option<f64>) -> Option<Self> {
 		let metal = platform::native_view(window)?;
 		let parent = unsafe { metal.superview() }?;
 		let mtm = MainThreadMarker::new()?;
@@ -95,29 +93,16 @@ impl Material {
 
 			LiquidGlass::new(class, metal, &parent, clear, tint.as_deref(), mtm)
 		});
-		let blur = number("hudBlur", 0.503).clamp(0., 1.);
-		let classic = (enabled && class.is_none() && blur > 0.01).then(|| {
-			let view = NSImageView::initWithFrame(NSImageView::alloc(mtm), NSRect::ZERO);
-
-			view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
-			view.setAlphaValue(0.88 + 0.12 * blur);
-			view.setWantsLayer(true);
-
-			if let Some(layer) = view.layer() {
-				layer.setCornerRadius(18.);
-				layer.setMasksToBounds(true);
-			}
-
-			view.setHidden(true);
-			parent.addSubview_positioned_relativeTo(
-				&view,
-				NSWindowOrderingMode::Below,
-				Some(metal),
-			);
-
-			view
-		});
-		let live_chrome = live::LiveChrome::new(&parent, metal, mtm)?;
+		let classic =
+			(enabled && class.is_none()).then(|| classic::ClassicGlass::new(&parent, metal));
+		let sampling_halo =
+			sampling_scale.map(|scale| (selection.layer().expect("layer-backed selection"), scale));
+		let live_chrome = live::LiveChrome::new(
+			&parent,
+			metal,
+			mtm,
+			sampling_halo.as_ref().map(|(layer, scale)| (&**layer, *scale)),
+		)?;
 		let foreground = super::foreground::Foreground::new(mtm);
 
 		metal.addSubview(&foreground);
@@ -131,20 +116,21 @@ impl Material {
 			foreground,
 			glass,
 			classic,
-			blur,
 			tint,
 			strength: t as f32,
-			opacity: number("hudOpacity", 0.5).clamp(0., 1.) as f32,
-			enabled,
 			clear,
 			liquid: enabled && class.is_some(),
 		})
 	}
 	pub fn begin_live(&mut self, window: &Window) {
 		let Some(glass) = &self.glass else { return };
-		let Some(view) = platform::native_view(window)
-			.and_then(|metal| viewport::Viewport::new(metal, self.backing.bounds()))
-		else {
+		let Some(view) = platform::native_view(window).and_then(|metal| {
+			viewport::Viewport::new(
+				metal,
+				self.backing.bounds(),
+				!self.live_chrome.has_sampling_halo(),
+			)
+		}) else {
 			return;
 		};
 
@@ -164,10 +150,24 @@ impl Material {
 		}
 	}
 	pub fn end_live(&mut self) {
+		self.live_chrome.hide();
+		self.selection.set_sample_cutout(None);
+
 		if let Some(v) = self.viewport.take() {
 			v.metal.addSubview(&self.foreground);
 			// Neither of the other live views is used after the editor freezes.
 			v.view.removeFromSuperview();
+		}
+	}
+	pub fn enable_direct_sampling(&mut self) {
+		self.live_chrome.clip_sampling_panels();
+
+		if let Some(glass) = &mut self.glass {
+			glass.clip_live = true;
+
+			if let Some(layer) = glass.host.layer() {
+				layer.setMasksToBounds(true);
+			}
 		}
 	}
 	pub fn freeze(&self, image: &CGImage) {
@@ -201,52 +201,22 @@ impl Material {
 		unsafe { self.foreground.superview() }
 			.map_or(r, |v| v.convertRect_fromView(r, Some(&self.backing)))
 	}
-	pub fn place(
-		&self,
-		primary: Option<Frame>,
-		loupe: Option<Frame>,
-		desktop: Backdrop<'_>,
-		dark: bool,
-	) {
-		let frozen = match &desktop {
-			Backdrop::Live => None,
-			Backdrop::Frozen(image) | Backdrop::Scrolling(image, _) => Some(*image),
-		};
+	pub fn frosted(&self) -> bool {
+		self.classic.is_some()
+	}
+	pub fn place(&self, primary: Option<Frame>, loupe: Option<Frame>, desktop: Backdrop<'_>) {
+		let frozen = !matches!(desktop, Backdrop::Live);
 		let scrolling = matches!(desktop, Backdrop::Scrolling(..));
+		let primary = primary.map(|frame| self.local(frame));
+		let loupe = loupe.map(|frame| self.local(frame));
+		let live = primary.filter(|_| !frozen);
+		let toolbar = primary.filter(|_| frozen);
 
-		if let Some(view) = &self.classic {
-			if let Some((frame, image)) = primary.zip(frozen) {
-				let rect = self.local(frame);
-
-				if view.frame() != rect || view.image().is_none() {
-					let (x, y, w, h) = frame;
-					let scale =
-						CGImage::width(Some(image)) as f64 / self.backing.bounds().size.width;
-					let crop = selection::rect(
-						f64::from(x) * scale,
-						f64::from(y) * scale,
-						f64::from(w) * scale,
-						f64::from(h) * scale,
-					);
-					let patch = CGImage::with_image_in_rect(Some(image), crop)
-						.and_then(|source| self.frozen_glass(&source, dark))
-						.map(|patch| {
-							NSImage::initWithCGImage_size(NSImage::alloc(), &patch, rect.size)
-						});
-
-					view.setImage(patch.as_deref());
-					view.setFrame(rect);
-				}
-
-				view.setHidden(false);
-			} else {
-				view.setHidden(true);
-			}
+		if let Some(classic) = &self.classic {
+			classic.place(live, loupe, toolbar, scrolling);
 		}
 		if let Some(glass) = &self.glass {
-			let frame = primary.map(|p| self.local(p));
-
-			if let (Backdrop::Scrolling(image, pixels), Some(frame)) = (desktop, frame) {
+			if let (Backdrop::Scrolling(image, pixels), Some(frame)) = (desktop, toolbar) {
 				glass.update_backdrop(frame, self.backing.bounds(), image, pixels);
 			} else if !glass.backdrop.isHidden() {
 				glass.backdrop.setHidden(true);
@@ -255,53 +225,15 @@ impl Material {
 			}
 
 			glass.place_live(
-				frame.filter(|_| frozen.is_none()).map(|r| self.live_relative(r)),
-				loupe.map(|p| self.live_relative(self.local(p))),
+				live.map(|r| self.live_relative(r)),
+				loupe.map(|r| self.live_relative(r)),
 			);
 
-			LiquidGlass::place(&glass.toolbar, frame.filter(|_| frozen.is_some()));
+			LiquidGlass::place(&glass.toolbar, toolbar);
 		}
 
 		if scrolling && self.backing.image().is_some() {
 			self.backing.setImage(None);
-		}
-	}
-
-	fn frozen_glass(&self, source: &CGImage, dark: bool) -> Option<Retained<CGImage>> {
-		thread_local! { static CONTEXT: Retained<CIContext> = unsafe { CIContext::contextWithOptions(None) }; }
-		// Clamp before filtering so the toolbar does not acquire transparent edges.
-		unsafe {
-			let input = CIImage::imageWithCGImage(source);
-			let extent = input.extent();
-			let blur = NSDictionary::from_slices(
-				&[&*NSString::from_str("inputRadius")],
-				&[&*NSNumber::new_f64(14. + self.blur * 32.) as &AnyObject],
-			);
-			let colors = NSDictionary::from_slices(
-				&[
-					&*NSString::from_str("inputSaturation"),
-					&*NSString::from_str("inputContrast"),
-					&*NSString::from_str("inputBrightness"),
-				],
-				&[
-					&*NSNumber::new_f64(1.18 + f64::from(self.strength) * 0.42) as &AnyObject,
-					&*NSNumber::new_f64(1.04),
-					&*NSNumber::new_f64(if dark { 0.015 } else { -0.01 }),
-				],
-			);
-			let filtered = input
-				.imageByClampingToExtent()
-				.imageByApplyingFilter_withInputParameters(
-					&NSString::from_str("CIGaussianBlur"),
-					&blur,
-				)
-				.imageByCroppingToRect(extent)
-				.imageByApplyingFilter_withInputParameters(
-					&NSString::from_str("CIColorControls"),
-					&colors,
-				);
-
-			CONTEXT.with(|context| context.createCGImage_fromRect(&filtered, extent))
 		}
 	}
 }
@@ -313,6 +245,7 @@ struct LiquidGlass {
 	loupe: Retained<NSGlassEffectView>,
 	toolbar: Retained<NSGlassEffectView>,
 	backdrop: Retained<NSImageView>,
+	clip_live: bool,
 	source: RefCell<Option<ScreenPixels>>,
 }
 impl LiquidGlass {
@@ -381,7 +314,16 @@ impl LiquidGlass {
 		content.addSubview(&loupe);
 		parent.addSubview_positioned_relativeTo(&toolbar, NSWindowOrderingMode::Below, Some(metal));
 
-		Self { host, live: group, hud, loupe, toolbar, backdrop, source: RefCell::default() }
+		Self {
+			host,
+			live: group,
+			hud,
+			loupe,
+			toolbar,
+			backdrop,
+			clip_live: false,
+			source: RefCell::default(),
+		}
 	}
 	fn place_live(&self, hud: Option<NSRect>, loupe: Option<NSRect>) {
 		let Some(bounds) = hud.or(loupe) else {
@@ -392,14 +334,22 @@ impl LiquidGlass {
 			return;
 		};
 		let bounds = loupe.map_or(bounds, |r| CGRectUnion(bounds, r));
+		let bounds = if self.clip_live {
+			let padding = -f64::from(PANEL_GUARD);
+
+			CGRectInset(bounds, padding, padding)
+		} else {
+			bounds
+		};
 		let local = |r| CGRectOffset(r, -bounds.origin.x, -bounds.origin.y);
 		// Keep the transparent host wide enough for previously seen coordinate labels.
 		// The native material views retain their visible sizes inside it.
 		let previous = self.host.frame();
 		let mut host_frame = bounds;
 
-		host_frame.size.width = previous.size.width.max(bounds.size.width);
-
+		if !self.clip_live {
+			host_frame.size.width = previous.size.width.max(bounds.size.width);
+		}
 		if previous.size != host_frame.size {
 			self.host.setFrame(host_frame);
 			self.live.setFrameSize(host_frame.size);
@@ -490,13 +440,6 @@ pub(super) fn prefers_liquid_glass() -> bool {
 	platform::preference("hudGlassMode").as_deref() != Some("classic_glass")
 }
 
-pub(super) fn number(key: &str, default: f64) -> f64 {
-	let prefs = NSUserDefaults::standardUserDefaults();
-	let key = NSString::from_str(key);
-
-	if prefs.objectForKey(&key).is_some() { prefs.doubleForKey(&key) } else { default }
-}
-
 pub(super) fn flag(key: &str, default: bool) -> bool {
 	let prefs = NSUserDefaults::standardUserDefaults();
 	let key = NSString::from_str(key);
@@ -526,4 +469,11 @@ pub(super) fn tint_color(alpha: f64) -> Retained<NSColor> {
 		number("hudTintBrightness", 0.574993),
 		alpha,
 	)
+}
+
+fn number(key: &str, default: f64) -> f64 {
+	let prefs = NSUserDefaults::standardUserDefaults();
+	let key = NSString::from_str(key);
+
+	if prefs.objectForKey(&key).is_some() { prefs.doubleForKey(&key) } else { default }
 }

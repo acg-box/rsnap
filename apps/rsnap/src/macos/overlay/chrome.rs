@@ -11,7 +11,7 @@ use crate::macos::foreground;
 use crate::macos::material::{self, Frame, Material};
 use crate::macos::overlay::Overlay;
 use crate::macos::platform;
-use rsnap_capture_core::{FrozenOverlayEditColor, GlobalRect, ToolbarItemKind};
+use rsnap_capture_core::{FrozenOverlayEditColor, GlobalRect, MonitorRect, ToolbarItemKind};
 
 pub(super) const SCALE: f32 = 30. / 34.;
 
@@ -73,13 +73,8 @@ impl Overlay {
 		}
 
 		let m = self.frame.monitor;
-		let hint = self.hud_hint;
-		let position = self.coordinates();
-		let digits = |n: i32| {
-			n.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(n < 0)
-		};
-		let length = "x=,y=".len() + digits(position.0) + digits(position.1);
-		let (width, height) = foreground::stable_hud_size(&self.hud_label_band, length, hint);
+		let (width, height) =
+			*self.hud_size.get_or_init(|| hud_size(m, self.display_top, self.hud_hint));
 		let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let mut x = px + 48.;
 
@@ -391,23 +386,19 @@ pub(in crate::macos) fn surface(mat: Option<&Material>, f: Frame, dark: bool) ->
 pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hsla, Rgba, f32) {
 	let base = Hsla::from(gpui::rgb(if dark { 0x1c1c20 } else { 0xe8ecf3 }));
 	let mut radius = 0.;
-	let (fill, opacity) = match mat {
-		Some(m) if m.liquid => (m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }), 0.5),
+	let fill = match mat {
+		Some(m) if m.liquid => m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }),
 		Some(m) => {
 			let amount = m.strength * if dark { 0.72 } else { 0.62 };
-			let opacity = if m.enabled && m.blur > 0.01 {
-				0.22_f32.max(m.opacity * 0.42)
-			} else {
-				if m.enabled { 0.42_f32.max(m.opacity * 0.82) } else { 0.42_f32.max(m.opacity) }
-			};
+			let opacity = if m.frosted() { 0.16 } else { 0.5 };
 
 			radius = 10.;
 
-			(base.blend(m.tint.alpha(amount)).alpha(opacity), m.opacity)
+			base.blend(m.tint.alpha(amount)).alpha(opacity)
 		},
-		None => (base.alpha(0.5), 0.5),
+		None => base.alpha(0.5),
 	};
-	let stroke = if dark { 0.14 + opacity * 0.1 } else { 0.16 + opacity * 0.12 };
+	let stroke = if dark { 0.19 } else { 0.22 };
 
 	(fill, ink(dark, (stroke * 255.) as u32), radius)
 }
@@ -467,6 +458,22 @@ pub(super) fn preferences() -> (bool, bool) {
 	)
 }
 
+fn hud_size(monitor: MonitorRect, display_top: f64, hint: bool) -> (f32, f32) {
+	let x = monitor.origin.x;
+	let y = display_top - f64::from(monitor.origin.y);
+	let x_length =
+		coordinate_width(x).max(coordinate_width(x.saturating_add_unsigned(monitor.width)));
+	let y_length = coordinate_width(y.round() as i32)
+		.max(coordinate_width((y - f64::from(monitor.height)).round() as i32));
+
+	// Keep the native glass size stable when the pointer crosses a digit boundary.
+	foreground::reserved_hud_size("x=,y=".len() + x_length + y_length, hint)
+}
+
+fn coordinate_width(value: i32) -> usize {
+	value.unsigned_abs().checked_ilog10().unwrap_or(0) as usize + 1 + usize::from(value < 0)
+}
+
 // The second row expands away from the selection, or inward from a screen edge
 // when neither side has room for the toolbar.
 fn toolbar_position(
@@ -503,7 +510,25 @@ fn color(c: FrozenOverlayEditColor) -> Rgba {
 
 #[cfg(test)]
 mod tests {
+	use crate::macos::foreground;
 	use crate::macos::overlay::chrome::{self, SCALE};
+	use rsnap_capture_core::{GlobalPoint, MonitorRect};
+
+	#[test]
+	fn hud_reserves_space_for_signed_display_coordinates() {
+		let monitor = MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(-1_920, 1_080),
+			width: 1_920,
+			height: 1_200,
+			scale_factor_x1000: 2_000,
+		};
+
+		assert_eq!(
+			chrome::hud_size(monitor, 1_080., true),
+			foreground::reserved_hud_size("x=-1920,y=-1200".len(), true)
+		);
+	}
 
 	#[test]
 	fn toolbar_prefers_the_configured_side_and_keeps_both_rows_on_screen() {

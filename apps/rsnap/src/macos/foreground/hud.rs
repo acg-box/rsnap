@@ -119,10 +119,7 @@ impl Drop for Hud {
 
 #[cfg(test)]
 mod tests {
-	use std::{
-		cell::Cell,
-		ptr::{self, NonNull},
-	};
+	use std::ptr::{self, NonNull};
 
 	use objc2_app_kit::{NSColor, NSStringDrawing as _};
 	use objc2_core_foundation::{CFRetained, CFType};
@@ -181,7 +178,7 @@ mod tests {
 		for (dark, hint, scale) in [(false, false, 1.), (true, true, 2.)] {
 			let root = CALayer::layer();
 			let mut hud = Hud::new(&root);
-			let band = Cell::new(None);
+			let (w, h) = foreground::reserved_hud_size("x=100,y=-842".len(), hint);
 			let mut previous: Option<CFRetained<CGImage>> = None;
 
 			for (point, rgb) in [
@@ -194,8 +191,6 @@ mod tests {
 				((100, -842), Some(rgb)),
 				((99, -842), Some(rgb)),
 			] {
-				let text = format!("x={},y={}", point.0, point.1);
-				let (w, h) = foreground::stable_hud_size(&band, text.len(), hint);
 				let bounds = selection::rect(0., 0., w.into(), h.into());
 				let chrome = Chrome { dark, content: Content::Hud { position: point, rgb, hint } };
 
