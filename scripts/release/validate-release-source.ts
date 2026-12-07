@@ -171,7 +171,7 @@ async function validateVersions(
 	}
 
 	const pin = validateSparklePin(
-		JSON.parse(await readFile(resolve(repoRoot, 'native/sparkle.json'), 'utf8')),
+		JSON.parse(await readFile(resolve(repoRoot, 'apps/rsnap/packaging/sparkle.json'), 'utf8')),
 	);
 	return { version, sparkleVersion: pin.version, sparkleRevision: pin.revision };
 }

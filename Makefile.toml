@@ -251,7 +251,7 @@ plutil -extract CFBundleIdentifier raw "$APP_PATH/Contents/Info.plist" | grep -q
 plutil -extract SUFeedURL raw "$APP_PATH/Contents/Info.plist" \
   | grep -qx 'https://github.com/acg-box/rsnap/releases/latest/download/appcast.xml'
 test "$(plutil -extract SUPublicEDKey raw "$APP_PATH/Contents/Info.plist")" \
-  = "$(tr -d '\r\n' < scripts/release/sparkle-public-ed-key.txt)"
+  = "$(tr -d '\r\n' < apps/rsnap/packaging/sparkle-public-ed-key.txt)"
 plutil -extract SUEnableAutomaticChecks raw "$APP_PATH/Contents/Info.plist" | grep -qx 'true'
 plutil -extract SUAutomaticallyUpdate raw "$APP_PATH/Contents/Info.plist" | grep -qx 'true'
 plutil -extract SUScheduledCheckInterval raw "$APP_PATH/Contents/Info.plist" | grep -qx '86400'

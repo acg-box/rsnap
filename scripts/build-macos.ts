@@ -38,7 +38,7 @@ const destination = smoke
 if (!['smoke', 'stage', 'run', 'verify', 'debug', 'logs', 'telemetry'].includes(mode))
 	throw new Error('Expected smoke, stage, run, verify, debug, logs, or telemetry.');
 const pin = validateSparklePin(
-	JSON.parse(await readFile(join(root, 'native/sparkle.json'), 'utf8')),
+	JSON.parse(await readFile(join(root, 'apps/rsnap/packaging/sparkle.json'), 'utf8')),
 );
 const sparkle = join(target, 'sparkle', pin.version);
 const checksum = pin.sha256;
@@ -114,7 +114,7 @@ try {
 	await chmod(join(contents, 'MacOS', exe), 0o755);
 	run('xcrun', [
 		'actool',
-		join(root, 'assets/app-icon/composer/AppIcon.icon'),
+		join(root, 'apps/rsnap/assets/app-icon/composer/AppIcon.icon'),
 		'--compile',
 		join(contents, 'Resources'),
 		'--app-icon',
@@ -147,7 +147,7 @@ try {
 		SUPublicEDKey:
 			process.env.RSNAP_SPARKLE_PUBLIC_ED_KEY ||
 			(
-				await readFile(join(root, 'scripts/release/sparkle-public-ed-key.txt'), 'utf8')
+				await readFile(join(root, 'apps/rsnap/packaging/sparkle-public-ed-key.txt'), 'utf8')
 			).trim(),
 		SUEnableAutomaticChecks: !smoke,
 		SUScheduledCheckInterval: 86400,

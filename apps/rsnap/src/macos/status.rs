@@ -33,12 +33,13 @@ objc2::define_class!(
 
 gpui::actions!(rsnap_menu, [Quit, Undo, Redo, Cut, Copy, Paste, SelectAll]);
 
-const ITEMS: [(&str, Command); 6] = [
+const ITEMS: [(&str, Command); 7] = [
 	("New Screenshot", Command::Capture),
 	("Quick Screenshot", Command::Quick),
 	("Open Screenshots Folder", Command::OpenFolder),
 	("Check for Updates…", Command::Update),
 	("Settings…", Command::Settings(None)),
+	("Getting Started…", Command::GettingStarted),
 	("Quit", Command::Quit),
 ];
 
@@ -61,14 +62,14 @@ impl StatusMenu {
 
 		let mut shortcuts = Vec::new();
 
-		for (i, (title, _)) in ITEMS.iter().enumerate() {
-			if [2, 4, 5].contains(&i) {
+		for (i, (title, command)) in ITEMS.iter().enumerate() {
+			if matches!(command, Command::OpenFolder | Command::Settings(_) | Command::Quit) {
 				menu.addItem(&NSMenuItem::separatorItem(mtm));
 			}
 
-			let key = match i {
-				4 => ",",
-				5 => "q",
+			let key = match command {
+				Command::Settings(_) => ",",
+				Command::Quit => "q",
 				_ => "",
 			};
 			let entry = unsafe {
@@ -81,13 +82,13 @@ impl StatusMenu {
 			};
 
 			entry.setTag(i as isize);
-			entry.setEnabled(i != 3 || updates);
+			entry.setEnabled(!matches!(command, Command::Update) || updates);
 			unsafe {
 				entry.setTarget(Some(&target));
 			}
 			menu.addItem(&entry);
 
-			if i < 2 {
+			if matches!(command, Command::Capture | Command::Quick) {
 				shortcuts.push(entry);
 			}
 		}
@@ -114,7 +115,7 @@ impl StatusMenu {
 		menu.insertItem_atIndex(&shortcut_error, 1);
 
 		let data = NSData::with_bytes(include_bytes!(
-			"../../../../assets/tray-icon/generated/tray-icon-template.png"
+			"../../assets/tray-icon/generated/tray-icon-template.png"
 		));
 		let icon = NSImage::initWithData(NSImage::alloc(), &data)
 			.ok_or_else(|| eyre::eyre!("Invalid status icon"))?;

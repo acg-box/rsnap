@@ -103,6 +103,10 @@ pub fn init_logging() -> Option<WorkerGuard> {
 	Some(guard)
 }
 
+pub(crate) fn project_dirs() -> Option<ProjectDirs> {
+	ProjectDirs::from("box", "acg", "rsnap")
+}
+
 fn init_console_logging(filter: EnvFilter) {
 	tracing_subscriber::fmt().with_writer(std::io::stderr).with_env_filter(filter).init();
 }
@@ -148,10 +152,6 @@ fn launcher_settings_path() -> Option<PathBuf> {
 	let dirs = project_dirs()?;
 
 	Some(dirs.config_dir().join("settings.toml"))
-}
-
-fn project_dirs() -> Option<ProjectDirs> {
-	ProjectDirs::from("box", "acg", "rsnap")
 }
 
 #[cfg(target_os = "macos")]

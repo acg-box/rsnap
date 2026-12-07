@@ -11,6 +11,7 @@ mod identity;
 mod login_item;
 mod material;
 mod ocr;
+mod onboarding;
 mod overlay;
 mod platform;
 mod scroll;
@@ -45,7 +46,7 @@ use objc2_foundation::NSString;
 use objc2_foundation::NSURL;
 
 use capture::StreamPurpose;
-use ocr::ARGUMENT;
+use ocr::{ARGUMENT, paddle};
 use overlay::Overlay;
 use overlay::Recovery;
 use settings::Settings;
@@ -59,6 +60,7 @@ enum Command {
 	Capture,
 	Quick,
 	Settings(Option<Pane>),
+	GettingStarted,
 	OpenFolder,
 	ShortcutsChanged,
 	Update,
@@ -69,6 +71,18 @@ enum Command {
 pub fn run() -> color_eyre::eyre::Result<()> {
 	match env::args().nth(1).as_deref() {
 		Some(ARGUMENT) => return ocr::worker(),
+		Some("--paddle-ocr-models") => {
+			return match env::args().nth(2).as_deref() {
+				Some("install") => paddle::install(),
+				Some("remove") => paddle::uninstall(),
+				Some("status") => {
+					println!("PaddleOCR installed: {}", paddle::installed());
+
+					Ok(())
+				},
+				_ => Err(eyre::eyre!("Use install, remove, or status to manage PaddleOCR models.")),
+			};
+		},
 		Some("--verify-local-install") => return identity::verify_local_install(),
 		#[cfg(any(debug_assertions, feature = "hud-bench"))]
 		Some("--verify-glass") => return material::verify::run(),
@@ -91,9 +105,15 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 		_ => {},
 	}
 
+	let new_installation = onboarding::new_installation();
+
 	identity::migrate_preferences();
 	// Check the first-launch defaults before AppKit and Sparkle store their own preferences.
 	login_item::initialize();
+
+	if new_installation {
+		onboarding::set_pending(true);
+	}
 
 	let app = gpui_platform::application();
 	let (tx, rx) = async_channel::unbounded();
@@ -201,12 +221,15 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 						u.check();
 					}
 				},
-				Command::Settings(pane) => {
+				Command::Settings(_) | Command::GettingStarted => {
+					let pane = if let Command::Settings(pane) = command { pane } else { None };
+
 					cx.update(|cx| {
 						settings::show(
 							cx,
 							&mut preferences,
 							pane,
+							matches!(command, Command::GettingStarted),
 							shortcuts.clone(),
 							tx.clone(),
 							updater.clone(),

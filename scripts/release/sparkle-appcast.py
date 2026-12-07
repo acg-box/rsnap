@@ -64,7 +64,7 @@ def resolve_sign_update(repo_root: Path) -> Path:
         )
         return sign_update
 
-    pin = json.loads((repo_root / "native/sparkle.json").read_text())
+    pin = json.loads((repo_root / "apps/rsnap/packaging/sparkle.json").read_text())
     candidate = repo_root / "target" / "sparkle" / pin["version"] / "bin/sign_update"
     if candidate.is_file() and os.access(candidate, os.X_OK):
         return candidate

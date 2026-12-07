@@ -1,4 +1,6 @@
-//! Vision has its own process so an inference failure cannot close the editor.
+//! OCR runs in a separate process so an inference failure cannot close the editor.
+pub(super) mod paddle;
+
 use std::env;
 use std::io::{self, Error, ErrorKind};
 use std::ptr;
@@ -22,6 +24,8 @@ use smol::Timer;
 use smol::future;
 use smol::io::AsyncWriteExt as _;
 
+use crate::macos::{material, ocr::paddle::PREFERENCE};
+
 pub(super) const ARGUMENT: &str = "--recognize-text";
 
 const TIMEOUT_MESSAGE: &str = "Text recognition timed out. Try a smaller selection.";
@@ -36,19 +40,29 @@ pub(super) fn failure_message(error: &Report) -> &'static str {
 
 pub(super) fn worker() -> Result<()> {
 	let mut args = env::args().skip(2);
-	let width = args.next().ok_or_eyre("Missing OCR image width.")?.parse::<usize>()?;
-	let height = args.next().ok_or_eyre("Missing OCR image height.")?.parse::<usize>()?;
-	let stride = width.checked_mul(4).ok_or_eyre("Invalid OCR image width.")?;
+	let width = args.next().ok_or_eyre("Missing OCR image width.")?.parse::<u32>()?;
+	let height = args.next().ok_or_eyre("Missing OCR image height.")?.parse::<u32>()?;
+	let engine = args.next();
+	let stride = width as usize * 4;
 	let mut pixels = Vec::new();
 
 	io::stdin().read_to_end(&mut pixels)?;
 
 	eyre::ensure!(
-		!pixels.is_empty() && stride.checked_mul(height) == Some(pixels.len()),
+		!pixels.is_empty() && stride.checked_mul(height as usize) == Some(pixels.len()),
 		"Invalid OCR image size."
 	);
 
 	if is_solid(&pixels) {
+		return Ok(());
+	}
+	if engine.as_deref() == Some("paddle") {
+		let image = RgbaImage::from_raw(width, height, pixels).ok_or_eyre("Invalid OCR image.")?;
+		let engine = paddle::engine()?;
+		let text = paddle::recognize(&engine, image)?;
+
+		io::stdout().write_all(text.as_bytes())?;
+
 		return Ok(());
 	}
 
@@ -59,8 +73,8 @@ pub(super) fn worker() -> Result<()> {
 	// The provider owns exactly one packed sRGB RGBA buffer of the checked size.
 	let image = unsafe {
 		CGImage::new(
-			width,
-			height,
+			width as usize,
+			height as usize,
 			8,
 			32,
 			stride,
@@ -117,6 +131,10 @@ pub(super) async fn recognize(image: &RgbaImage) -> Result<String> {
 
 	command.arg(ARGUMENT).arg(image.width().to_string()).arg(image.height().to_string());
 
+	if material::flag(PREFERENCE, false) && paddle::installed() {
+		command.arg("paddle");
+	}
+
 	run(&mut command, pixels, Duration::from_secs(12)).await
 }
 
@@ -144,7 +162,7 @@ async fn run(
 
 			let output = child.output().await?;
 
-			eyre::ensure!(output.status.success(), "Vision worker exited with {}", output.status);
+			eyre::ensure!(output.status.success(), "OCR worker exited with {}", output.status);
 
 			Ok(String::from_utf8(output.stdout)?)
 		},

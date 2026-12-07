@@ -18,8 +18,8 @@ const SPARKLE = {
 };
 async function fixture(): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'rsnap-source-test-'));
-	await mkdir(join(root, 'native'));
-	await writeFile(join(root, 'native/sparkle.json'), JSON.stringify(SPARKLE));
+	await mkdir(join(root, 'apps/rsnap/packaging'), { recursive: true });
+	await writeFile(join(root, 'apps/rsnap/packaging/sparkle.json'), JSON.stringify(SPARKLE));
 	return root;
 }
 
@@ -107,7 +107,7 @@ for (const field of ['source', 'version', 'revision', 'sha256']) {
 		const root = await fixture();
 		try {
 			await writeFile(
-				join(root, 'native/sparkle.json'),
+				join(root, 'apps/rsnap/packaging/sparkle.json'),
 				JSON.stringify({ ...SPARKLE, [field]: 'wrong' }),
 			);
 			await assert.rejects(
