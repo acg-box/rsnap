@@ -17,10 +17,11 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use color_eyre::eyre::{self, Result};
+use gpui::AsyncWindowContext;
 use gpui::EntityInputHandler;
 use gpui::FutureExt as _;
-use gpui::Task;
 use gpui::{Context, FocusHandle, KeyDownEvent, Keystroke, Pixels, Point, Window};
+use gpui::{Task, WeakEntity};
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
@@ -64,6 +65,7 @@ pub(super) struct Overlay {
 	displayed: Rc<Cell<Option<CaptureMode>>>,
 	ime: text_input::Composition,
 	previous: Option<Retained<objc2_app_kit::NSRunningApplication>>,
+	live_task: Option<Task<()>>,
 	live: Option<LiveFeed>,
 	core: CaptureSessionCore,
 	frame: DesktopFrame,
@@ -130,6 +132,7 @@ impl Overlay {
 			window_id,
 			displayed: Default::default(),
 			previous,
+			live_task: None,
 			live: None,
 			core,
 			frame,
@@ -263,7 +266,7 @@ impl Overlay {
 	}
 
 	pub(super) fn start_live_samples(
-		&self,
+		&mut self,
 		seed: Option<CGPoint>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
@@ -276,24 +279,26 @@ impl Overlay {
 			window_id,
 		));
 
-		cx.spawn_in(window, async move |this, cx| {
+		self.live_task = Some(cx.spawn_in(window, async move |this, cx| {
 			let result = open
 				.with_timeout(Duration::from_secs(3), cx.background_executor())
 				.await
 				.map_err(|e| e.to_string())
 				.and_then(|r| r);
-			let _ = this.update_in(cx, |this, w, cx| {
+			let wake = this.update_in(cx, |this, w, cx| {
 				if this.core.scene_model().mode != CaptureMode::Live {
-					return;
+					return None;
 				}
 
 				match result {
 					Ok(feed) => {
-						Self::watch_live_samples(&feed, w, cx).detach();
+						let wake = feed.wake.clone();
 
 						this.live = Some(feed);
 
 						this.request_live_frame(display_clock::Change::Sample, w, cx);
+
+						Some(wake)
 					},
 					Err(error) => {
 						tracing::warn!(%error,"Live color stream did not start");
@@ -302,11 +307,16 @@ impl Overlay {
 							message: "Color sampling unavailable. Try again.".into(),
 						});
 						cx.notify();
+
+						None
 					},
 				}
 			});
-		})
-		.detach();
+
+			if let Ok(Some(wake)) = wake {
+				Self::watch_live_samples(wake, this, cx).await;
+			}
+		}));
 	}
 	#[cfg(feature = "hud-bench")]
 	fn trace_path(&self) -> Option<std::ffi::OsString> {
@@ -318,30 +328,32 @@ impl Overlay {
 		w: &Window,
 		cx: &mut Context<Self>,
 	) -> Option<Task<()>> {
-		self.live.as_ref().map(|feed| Self::watch_live_samples(feed, w, cx))
+		let wake = self.live.as_ref()?.wake.clone();
+
+		Some(cx.spawn_in(w, async move |this, cx| Self::watch_live_samples(wake, this, cx).await))
 	}
-	fn watch_live_samples(feed: &LiveFeed, w: &Window, cx: &mut Context<Self>) -> Task<()> {
-		let wake = feed.wake.clone();
+	async fn watch_live_samples(
+		wake: async_channel::Receiver<()>,
+		this: WeakEntity<Self>,
+		cx: &mut AsyncWindowContext,
+	) {
+		while wake.recv().await.is_ok() {
+			if this
+				.update_in(cx, |this, w, cx| {
+					if this.core.scene_model().mode != CaptureMode::Live {
+						return false;
+					}
 
-		cx.spawn_in(w, async move |this, cx| {
-			while wake.recv().await.is_ok() {
-				if this
-					.update_in(cx, |this, w, cx| {
-						if this.core.scene_model().mode != CaptureMode::Live {
-							return false;
-						}
+					this.request_live_frame(display_clock::Change::Sample, w, cx);
 
-						this.request_live_frame(display_clock::Change::Sample, w, cx);
-
-						true
-					})
-					.ok()
-					!= Some(true)
-				{
-					break;
-				}
+					true
+				})
+				.ok()
+				!= Some(true)
+			{
+				break;
 			}
-		})
+		}
 	}
 	pub fn present(&mut self, window: &Window, cx: &mut Context<Self>) {
 		self.material = super::material::Material::new(window);
@@ -488,7 +500,10 @@ impl Overlay {
 				HostRequest::RequestFreezeSnapshot { selection, selection_editable } => {
 					self.freeze(selection, selection_editable, window, cx)
 				},
-				HostRequest::StopLiveCapture => window.remove_window(),
+				HostRequest::StopLiveCapture => {
+					self.stop_live_samples();
+					window.remove_window();
+				},
 				HostRequest::StartScrollCapture => self.start_scroll(window, cx),
 				HostRequest::PerformHostEffect(effect) => self.export(effect, window, cx),
 				_ => {},
@@ -574,7 +589,7 @@ impl Overlay {
 	fn commit(&mut self, selection: GlobalRect, editable: bool) {
 		self.activity.take();
 		self.input.take();
-		self.live.take();
+		self.stop_live_samples();
 
 		self.editable = editable;
 
@@ -585,6 +600,10 @@ impl Overlay {
 		self.show_snapshot();
 		self.quick_backdrop.take();
 		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
+	}
+	fn stop_live_samples(&mut self) {
+		self.live_task.take();
+		self.live.take();
 	}
 	fn export(&mut self, effect: HostEffectKind, window: &mut Window, cx: &mut Context<Self>) {
 		if self.busy {
