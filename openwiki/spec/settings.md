@@ -2,10 +2,24 @@
 title: "Settings and App Shell Contract"
 description: "Normative requirements and invariants for Settings and App Shell Contract."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-08
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-07T16:43:02.397Z
+sources:
+  - id: openwiki-source-6720d39e4143cffb40ffc6c3
+    resource: repo://apps/rsnap/src/macos.rs
+  - id: openwiki-source-83991a16fe7096a599b1e15e
+    resource: repo://apps/rsnap/src/macos/frame_effect.rs
+  - id: openwiki-source-12c4f520be8b536707de26cf
+    resource: repo://apps/rsnap/src/macos/onboarding.rs
+  - id: openwiki-source-31e122e9e10e37e388e47872
+    resource: repo://apps/rsnap/src/macos/settings.rs
+  - id: openwiki-source-adff3d3c8ad4a14fa699fcf3
+    resource: repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs
+generated: { by: "codex", at: "2026-12-07T16:43:02.397Z" }
 ---
 # Settings and App Shell Contract
 
@@ -48,7 +62,7 @@ Defines:
 ## Status Menu
 
 - The status menu must expose New Screenshot, Quick Screenshot, Open Screenshots Folder,
-  Check for Updates, Settings, and Quit.
+  Getting Started, Check for Updates, Settings, and Quit.
 - Open Screenshots Folder must open the configured output directory, creating it first when needed.
 - Check for Updates must invoke the same Sparkle-backed update check flow as the About section.
 - The status menu must not expose Cancel Capture. Capture cancellation is handled in-session by
@@ -89,25 +103,22 @@ Defines:
 
 - Capture shortcut: `Option-X`.
 - Quick screenshot shortcut: `Option-Shift-X`.
-- Open at Login: off, until the user enables the macOS Login Items registration.
+- Open at Login: request macOS Login Items registration on the first production launch from
+  Applications. Keep the previous setting on an existing installation.
 - Output directory: `~/Desktop`.
 - Output filename prefix: `Rsnap`.
 - Output naming: timestamp.
-- Capture frame preset: Off.
-- Capture frame apply-to: window.
+- Capture frame preset: Aurora.
+- Capture frame apply-to: all screenshots.
 - Frozen toolbar placement: bottom.
 - Frozen resize handles: outward.
 - Live HUD hint keycap: enabled.
 - HUD glass: enabled, `liquid_glass`, `clear`.
 - `liquid_glass` resolves to Classic Glass when the native host is running before macOS 26 or
   was built without Liquid Glass API support.
-- HUD opacity: `0.4999747693194925`.
-- HUD blur: `0.5032628676470589`.
-- HUD tint: `0.3034524356617647`.
-- HUD tint hue: `0.6399984993939073`.
-- HUD tint saturation: `0.9915479812300032`.
-- HUD tint brightness: `0.5749928951`.
-- Loupe sample size: small.
+- HUD tint: off for new users.
+- Loupe sample size: 9 × 9 pixels.
+- Text recognition engine: Apple Vision.
 - Sparkle update mode: install in release builds.
 
 ## Output Settings
@@ -121,12 +132,11 @@ Defines:
   visible option labels. Preset growth must preserve swatch size instead of shrinking cards to fit;
   overflow must remain mouse-accessible through lightweight step controls, including click-and-hold
   repeated movement for long preset lists.
-- Wallpaper swatches must not synchronously decode full wallpaper files in Swift. Swift may discover
-  the current wallpaper path and present pixels, but bounded wallpaper thumbnail decoding and caching
-  are Rust-owned.
+- The app uses macOS to find the current wallpaper. The core crate owns bounded wallpaper thumbnail
+  decoding and caching.
 - Apply To must be disabled while Frame Preset is Off.
-- Capture frame effects may apply to drag-region captures, window captures, or both. Scroll capture
-  follows drag-region applicability, and fullscreen captures are excluded from this setting.
+- The default frame scope covers all known capture sources, including display and scroll capture.
+  The file settings also offer narrower scopes for users who want them.
 
 ## Permission Settings
 
@@ -140,19 +150,26 @@ Defines:
   platform refuses that event tap, Quick Screenshot must fail closed and emit diagnostic telemetry;
   Settings must not present event-tap access as a required capture permission unless a dedicated
   recovery flow exists.
-- The Open at Login control must live at the bottom of the Permissions section so OS-owned app
-  access controls remain first.
-- When Screen Recording is missing at launch or at capture start, Rsnap must open the macOS Screen
-  Recording privacy page and present a small Rsnap-owned floating drag guide near System Settings.
-- Permission recovery should provide a visible drag-the-app affordance for adding Rsnap to System
-  Settings where macOS allows that workflow, including a directional guide from the floating window
-  toward System Settings and an Open System Settings fallback.
+- General Settings shows Open Rsnap at login and the current Screen Recording status.
+- To recover permission, choose **Open System Settings…**. In **Screen & System Audio Recording**,
+  turn on Rsnap. If Rsnap is missing, use **+** to select `Rsnap.app` from Applications. Reopen the
+  app if macOS requests it.
 - Permission status refresh must be available without restarting Rsnap.
+
+## Getting Started and Text Recognition
+
+- A clean installation shows Getting Started when the user first opens General Settings or when
+  the first capture needs permission. The status menu can open the guide again. Existing
+  installations keep their preferences and can open the guide from the menu.
+- **Install and use** downloads and verifies the official PP-OCRv6 Small models before it selects
+  PaddleOCR. The download is about 31 MB. The recognition engines process the image on the Mac.
+- The engine control can switch to Apple Vision with the models still installed. **Remove models**
+  deletes the model files and selects Apple Vision again.
 
 ## About Settings
 
 - Settings must include an About section.
-- The About section must identify Yvette Cipher as the creator and describe Rsnap as an
+- The About section must identify Yvette Carlisle as the creator and describe Rsnap as an
   open-source macOS capture tool.
 - The About section must include external links to `https://github.com/acg-box/rsnap` and
   `https://x.com/hackink`.

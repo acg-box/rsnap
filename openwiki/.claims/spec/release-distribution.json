@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0e312b6d3bcf66a2163eb9b36f79ed0e3f7d475e790fb5bfd6aec3cf43cd7cbe",
+  "pageVersion": "sha256:be9ca09a6596f5617ce630ace3c77e24d2a507806eb9bfd0de516952d75fd813",
   "claims": [
     {
       "id": "claim_ff4f07964e874206a246ccd94f6e9e98",
@@ -11,14 +11,46 @@
           "version": "repo-lines-v1:sha256:20c23d74dea6980050d4bcc8a34d39809ebc2dffabead4b736a24a759e8f5c9e:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTVlMDIxOWI4MWM3M2VhNTc1YTgzZGY5OTdkNzc4NGMwYjRiY2IxYmIzOTI3YzU2MzA2Mzk4NzkzOTE2OGEzNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFmYmEwNTI3YzM5NTNjNGI2ZTBlNWI1NzM5YmE4MzYxMmY4MDUzYmNkYzk0NjY3MzAxOTNjZDFkNTkwYjQwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDU4M2M5YTdiNTI4M2NkOWU5OTczNWMwNWZkZjIxNzUzNjZmMDkyYmJiMGYwMjUxYjYyM2NmMTJmMDkxYjVhYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTcwMjc4ODYxZjQyZDg4Y2U4OTk0YTFjODBlY2IwZjRmMjUyMzRlMzgwZmIwMTdmODhjMjMzZTVkOGZhMDFhNyJ9"
         },
         {
-          "resource": "repo://scripts/release/validate-release-artifacts.py#L95-L111",
+          "resource": "repo://scripts/release/validate-release-artifacts.py#L97-L113",
           "version": "repo-lines-v1:sha256:402917d78b19a358885664e600337797dc59d3fd86e24475ef2cd64a95988060:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyN2NjMzRiMzRjY2E3MmQ5NmNiYzkyZGJiNDMxNjE3NGJmNDc0YzE2ZDgxZTViMzM3Y2EzMzZiZWRlZmMyOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjOTYzMGFiYWNkMGVhMzExOGI5MmRjODY2ZTQ5ZWIwYWI5OGZkNTQzOGE0YzdmOWM1ODgyNGU2N2Q4ZjI1ZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkOTVhYWRmNjQxNTEwNTdiOTI2N2EzNzcyZTY4MzYzN2M3N2ZkZjM2NmM3YjA5NDdkNmY1MGZlYTU5NGMxMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzZGYyYWNmMDZlOGMzZjAzYzcxMzVjNmU4YWM1YTljYTU0MzJhYmUwNmE3NGFjYTBmZGQ5YTUzYTAwOGY5ODcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f0902f624605492e95821b7ab2611859",
+      "statement": "Release packaging runs on the ARM64 xcode-27 runner with Xcode 27.2. The release-mode workspace tests finish before signing and notarization.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L61-L129",
+          "version": "repo-lines-v1:sha256:8fd8278141d96c8623d1940afe830984acfa97d97b4425b3b347991dd8aa7be0:eyJzZWxlY3RlZExpbmVDb3VudCI6NjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2ZTczNzBjNGY3YzQ4NjNhZjhmZTljZjg1NjYxNzE3MGNlM2Q0MmFmMWY3ZDZmNTg1MzdlMGMzNWQwMDk4OGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOWM4MmI5YWU2NGJhMWM5Mjk1OGNmMmFiYmQxMGNmMjZjYjM4ZjI4NGQyZjFjMDhkZTQxNjJiMzE0NTY5NTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MzJhNDg2OTA2MmRkNmJlOWM0ZGE3YTk3ZWE3YjcyNzhjZGNiNThmNjY4M2ExYjVhZTU3NTI2ZmU5ZWI1NjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkZWY4ZTI5NTFkZjYwZThkYjY4Mjg5NTdlYWQ2N2RlZjFjYmE5YjBjMzQwNjdlNTI1YzJjNzQ1ODBjODcyMjEifQ"
+        },
+        {
+          "resource": "repo://Makefile.toml#L264-L271",
+          "version": "repo-lines-v1:sha256:129a3026be226e6011b62718ff2acd189c11dd6fb5cceb7b003b78f8bcd307b8:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTlhNjU5ZWE1NmRlNWFmY2Q0YTIwMmQyMjQ5YjQzOTRhYmI3OTdkZjNmMDgzNzAwZWJjYTc3MzdkYTNiNzVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjQ1NDI1MGZlZGEyZjBlYTk1OTMyMzI2ZWZmZTMxN2M5NDU3ZmYzZDhlMGMwMzQ0N2RjNTBhYjNhY2JmM2MzNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODQ1Mjk4OGQzMGVmNmM2MDQwNmFiNGRlYWU2OWVhZWQ1MGMxYzhkNDU1YmNjMDdmOGFlZGJhYzFiYzc3ZWQ0YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDIyZjg4ZGEzMzVkMzk2OTI5YTM1NTYyOTYyZjBhNjgzNjVhOWI4YjA3YmIyYjAwMzUyNTU0ODNlZWVkMzYwZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b0c66eaab8374d8286d7265f4d26c6e4",
+      "statement": "The app packaging directory contains the source pin and checksum for Sparkle. The release workflow validates the source before the macOS build stages the framework.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L49-L76",
+          "version": "repo-lines-v1:sha256:dc76f3562dde0e706169e619d9d90356700cad7f68955e1caf774db2ec589594:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkMTYwNDNkZGVhNWYxODkyYzViMjM4OWRlNTg2ODlkNWQ3NWQ3MjFiZTZlOWU4MDdkOWQxOWEzYmQ5MWE5M2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4OTk5MTEwM2Y2YmE4ODhlM2RlNzY1MWM1YTMwNWM3N2U1NTQ3Njc3M2FiYTgzOTU5MWVjYzViZDBmMmFiMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1ZDU3ZDJjYjVjYjE3NGM5ZTY0NTMzYzU5YWZiYjlhNjhiMGFhMzUyODk1MjE3ODE0MmIyNTkyZGNhNGE3ZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYxYzBmNTU0MWMzNmFiNjcwMmVjN2Q0NzZkMGE2YjMxNmJlNjAxZWVlY2Y3MWYyM2JhZWVjYjllODZkZjk2MGQifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/packaging/sparkle.json",
+          "version": "repo-file-v1:sha256:126ae9e9f80e8e0ad43129bcc74c6912114f939c78c490211c49d1061146ae3e"
+        },
+        {
+          "resource": "repo://scripts/build-macos.ts",
+          "version": "repo-file-v1:sha256:f711b53109447dc41d4be729f256cbe46846762ee3033a4fe1bf4fd6a095f9db"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-07T09:18:12.953Z"
+    "at": "2026-12-07T16:43:02.397Z"
   }
 }

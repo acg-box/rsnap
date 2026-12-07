@@ -7,11 +7,19 @@ owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T09:18:12.953Z
+    at: 2026-12-07T16:43:02.397Z
 sources:
+  - id: openwiki-source-4d1d392666be6dfdd7a91a2e
+    resource: repo://.github/workflows/release.yml
+  - id: openwiki-source-113264ea52f17b4fc8076aee
+    resource: repo://apps/rsnap/packaging/sparkle.json
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+  - id: openwiki-source-cab15c5ddc9fa1b90859d34e
+    resource: repo://scripts/build-macos.ts
   - id: openwiki-source-06b039c0939d79e5aedb6eeb
     resource: repo://scripts/release/validate-release-artifacts.py
-generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
+generated: { by: "codex", at: "2026-12-07T16:43:02.397Z" }
 ---
 # Release Distribution Contract
 
@@ -38,8 +46,8 @@ Defines:
 
 - Normal CI runs Rust, TOML, TypeScript, and release-contract checks on Ubuntu for pull requests,
   `main`, and merge queues.
-- Swift/AppKit format, lint, build, and test checks remain local development gates. A formal tag
-  release runs the release-mode native tests and build on macOS before it can package or publish.
+- The app uses Rust and GPUI with macOS frameworks for native operations. The tag workflow runs
+  the release-mode Rust tests and builds the macOS app before signing and notarization.
 - A formal release starts only when an authorized operator pushes a stable `vX.Y.Z` tag.
 - The repository does not use a release-preparation, dry-run, or manual-dispatch release workflow.
 - The release workflow must not create a tag.
@@ -55,7 +63,7 @@ Defines:
   `GITHUB_REF`, `GITHUB_REPOSITORY`, and `GITHUB_SHA` values.
 - The release tools use Node.js 26.13.1, npm 12.2.3, and the exact lockfile dependencies in
   `package-lock.json`. Production release tools use only the Node.js standard library.
-- `native/sparkle.json` pins the official Sparkle 2.10.1 archive. The macOS build verifies
+- `apps/rsnap/packaging/sparkle.json` pins the official Sparkle 2.10.1 archive. The macOS build verifies
   the archive checksum before staging its framework.
 - The built app `CFBundleVersion` and `CFBundleShortVersionString` match the tag version.
 
@@ -68,7 +76,7 @@ Defines:
 
 ## macOS package contract
 
-- The package job runs on the standard GitHub-hosted ARM64 `macos-26` runner.
+- The package job runs on the `xcode-27` ARM64 runner with Xcode 27.2 and the Metal toolchain.
 - The job runs the release test surface before it creates release assets.
 - The app bundle name is `Rsnap.app`, and its bundle identifier is `box.acg.rsnap`.
 - The build job runs the release tests and stages the app before the signing step receives credentials.

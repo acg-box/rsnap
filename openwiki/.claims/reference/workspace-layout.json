@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:77b10ad94159956b7dc00d380eb5a1d088cc63176d40823f3167ddbf15f59e62",
+  "claims": [
+    {
+      "id": "claim_f090b001ae3e4cd08feeeaf05952f3ca",
+      "statement": "The Cargo workspace contains the Rsnap macOS app, the shared capture core, and the developer performance tool, with the performance executable under tools/rsnap-perf.",
+      "evidence": [
+        {
+          "resource": "repo://Cargo.toml#L1-L3",
+          "version": "repo-lines-v1:sha256:c3a2dd74ce580ba0db16d451841ec64f6fa7a36e5d77bfa508f15150170316fb:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGNiMTAzMjhkZDUyNTUzODJkNTAzYWNkZmJlNDFmYTFjMzVlODc1MWI5MGMwOTVjMmYwNGM4ZmQ3NzM5ZDc4YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/Cargo.toml",
+          "version": "repo-file-v1:sha256:562720989b5d0851586f60c51b8744e054746b11b4df0118f3012ed71a7700c2"
+        },
+        {
+          "resource": "repo://tools/rsnap-perf/Cargo.toml",
+          "version": "repo-file-v1:sha256:4e251acaeae32d017acab9fc6fcf10af21fd9c270acfc42a074ec8f3ba35f7f8"
+        }
+      ]
+    },
+    {
+      "id": "claim_79a71d9f3e544fda8879b810e7c895b6",
+      "statement": "The macOS app owns the GPUI runtime and uses the portable capture crate for state and image operations.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs",
+          "version": "repo-file-v1:sha256:9f8feb2e2996a9e504111624ec6fbb9e6b8b5ddba5c4386ca709be2080eaac95"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/lib.rs",
+          "version": "repo-file-v1:sha256:dea2e07ff5d6fcd75229f523433aa54820a80140b765d696eeff8df7a7be30b6"
+        }
+      ]
+    },
+    {
+      "id": "claim_4cba8e11fd1a4d32a73283c02b9738de",
+      "statement": "The app owns the icon preview used by the website and keeps its Sparkle release pin with the app's packaging configuration.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/pages.yml#L39-L62",
+          "version": "repo-lines-v1:sha256:84c9bfd988f98f170be39fb7e3c555371e3250e27bfd657b104c2a0a44aca643:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTU1YWFhNDE4OGQ3YjRjMzJlNDlkYTE2NzZhNThiZmRmMjUyOTQ3YWUzYmEwMDkxZDg2OTlkYWE4ZWFhZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1N2E2OGFjNGQ0N2JlNGI3N2UzMjg5YTViYTEwNDQ2ZDc5NGYzYmViZmViOTc3MDVlY2FjNmUzNDNlMjUzZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYWMyZTc2NWFlZjlhMDEzNjBlYTQzNzcwMmEyOGYwZGNkMmJiZTc4YjZlYThhMDkzMzc1YzA0NmM4OWU3ZmUifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/packaging/sparkle.json",
+          "version": "repo-file-v1:sha256:126ae9e9f80e8e0ad43129bcc74c6912114f939c78c490211c49d1061146ae3e"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T17:00:20.991Z"
+  }
+}

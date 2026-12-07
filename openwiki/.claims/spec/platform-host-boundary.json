@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:8412500d4ea7c60654e3cd1394f28520340e4b85f4b8627ff51b15bb9049f70e",
+  "claims": [
+    {
+      "id": "claim_2da39019825d4cee8409a267fdd9387d",
+      "statement": "The Rust macOS app is the authority for macOS-facing state and calls the portable capture library directly through Rust types.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/Cargo.toml",
+          "version": "repo-file-v1:sha256:562720989b5d0851586f60c51b8744e054746b11b4df0118f3012ed71a7700c2"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs#L71-L124",
+          "version": "repo-lines-v1:sha256:95adacb4ce526d1b59332872a72473a82243c2d9ef54c5e735f6fca04938fc6d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxNmE5MDc3YWJlNGFlM2NlNDQ4ZjhlNGQwOTQ5MDg4YTZkMGM1NGRjYjQ5NGE2YzdlNGFhOGFmZTRkMGE3NWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhNzM0OTJkODk0NmIxZDBmOWQ5YzA0YjcwNGE5MjBmMjRmODllZjdjN2Y3MzExYTg1OTlkMTBjN2Y2MzU4ZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0MzM3ZjliZTFkZDQ3ZmE2MDk1OGUxNTBkNGNjMTdhZWNhNjUyZjY4YjA4YzA5ZDI1NTcyNzIzYjczNzUyZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBiNmUxZmEzZDllMGVlMWExM2I2ZDc1MmNiOTY4OTU3YWQwNjVhMzI5NGUwM2JmZWIzOWE5OThmNjdkNzE2NzAifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/editor.rs#L98-L141",
+          "version": "repo-lines-v1:sha256:2d3202239e91865721d9ac39f7f212c55ec88c59a7e3d4b35715f75894ae7051:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxNjU3NmQwNzFlMDJiN2NjMTRiZTM0MDVlZDM2MDdkNzEyYjNkYjVkMTg0N2I5NzVhYjBmNDM2ZTkyOTYyYjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZjBjMDI0ZTEyZjZhOWUxNWUzNGM3ZWY2OWYxZTZlNDBlYWMwMjJjMzBjMzMwNDBiYjY0NGNjODJiNTBiZmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzY2FiOWU4YmFiMmFhNzFiYmZiY2E3OTY1NDJlNDFkMGNiMGU0ZjY3NjZiZDQyYzA1NzI2ZTBjMWU3MWIxZTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjllMDg4MTZlNDRkMTJiNzg0NTJhNDQyY2QyODc4NzBiNGJiMDlkNTM2YWUwMWI1YjAyZGU4OTIwMTBlMWQ3MDcifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/lib.rs",
+          "version": "repo-file-v1:sha256:dea2e07ff5d6fcd75229f523433aa54820a80140b765d696eeff8df7a7be30b6"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T17:00:20.991Z"
+  }
+}

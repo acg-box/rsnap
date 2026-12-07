@@ -2,15 +2,27 @@
 title: "Platform Host Boundary"
 description: "Normative requirements and invariants for Platform Host Boundary."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-07
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-07T17:00:20.991Z
+sources:
+  - id: openwiki-source-46da2df92a0a43251439750a
+    resource: repo://apps/rsnap/Cargo.toml
+  - id: openwiki-source-6720d39e4143cffb40ffc6c3
+    resource: repo://apps/rsnap/src/macos.rs
+  - id: openwiki-source-780f5575b9e81cd6c89beaa0
+    resource: repo://apps/rsnap/src/macos/editor.rs
+  - id: openwiki-source-c268937dc71d74b13e678071
+    resource: repo://packages/rsnap-capture-core/src/lib.rs
+generated: { by: "codex", at: "2026-12-07T17:00:20.991Z" }
 ---
 # Platform Host Boundary
 
-Purpose: Define the normative ownership boundary between native platform hosts and the Rust core
-for the Rsnap architecture reset.
+Purpose: Define the responsibility boundary between the Rust and GPUI macOS app and the portable
+Rust capture core.
 
 Status: normative
 
@@ -24,7 +36,7 @@ architecture rationale.
 
 Defines:
 - which responsibilities belong to native platform hosts versus the Rust core
-- the allowed protocol shape between host and core
+- the allowed API between host and core
 - prohibited mixed-ownership patterns
 - the portability rule for future platforms
 
@@ -35,8 +47,8 @@ Rsnap must be organized around:
 - native platform hosts that own operating-system semantics
 - a Rust core that owns cross-platform product semantics
 
-No supported platform may depend on a mixed-ownership design where both the native host and the
-Rust core simultaneously act as the authority for the same OS-facing concern.
+On macOS, `apps/rsnap` owns the GPUI application and calls macOS frameworks. It uses
+`rsnap-capture-core` directly as a Rust library. The app is the only authority for OS-facing state.
 
 ## Native platform host ownership
 
@@ -54,12 +66,9 @@ The native platform host owns:
 - clipboard, save-panel, notification, sound, and similar host-side effects
 - presenting rendered pixels returned by the core inside native windows and controls
 
-Host-owned cursor and input acquisition may differ by capture entry path as long as the product
-contract is preserved. For example, the ordinary macOS capture path may let a focused AppKit
-overlay view own cursor rects and pointer delivery, while the quick screenshot path must keep its
-overlay non-key, non-activating, and mouse-transparent so transient target UI remains visible. In
-that quick path, the native host owns event interception through a session event tap and renders
-pointer feedback through overlay layers rather than mutating the system cursor.
+The app can use different presentation and input paths for ordinary and Quick Screenshot as
+long as both honor the capture contract. Quick selection keeps the source app in focus so that
+transient menus remain visible. The app owns event routing and pointer feedback for each path.
 
 ## Rust core ownership
 
@@ -77,9 +86,10 @@ The Rust core owns:
 - deterministic tests, fixtures, and product-level validation logic
 - cross-platform product data models and behavior contracts
 
-## Allowed host/core protocol
+## Allowed host/core API
 
-The host/core boundary must be expressed through explicit protocol messages.
+Use Rust types and explicit operations at this boundary. Commands and results must identify the
+data and behavior that the caller needs. Keep window, input, and OS framework types in the app.
 
 Host to core messages include:
 
@@ -112,8 +122,7 @@ The following are out of bounds for new architecture work:
 - allowing Rust session code to directly own top-level platform window focus or activation policy
 - coupling product correctness to a legacy fallback-heavy lifecycle when that concern belongs in a
   host capability adapter
-- reimplementing Rust-owned image planning, export, geometry, or analysis algorithms in Swift after
-  an FFI entrypoint exists for that responsibility
+- duplicating the portable image, geometry, and analysis algorithms in the macOS application
 
 ## Portability rule
 
