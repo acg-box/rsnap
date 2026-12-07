@@ -1,11 +1,10 @@
 //! Native frosted glass for live HUDs and the frozen toolbar.
-use block2::RcBlock;
-use objc2::{MainThreadOnly as _, rc::Retained, runtime::Bool};
+use objc2::{MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{
-	NSColor, NSImage, NSRectFill, NSView, NSVisualEffectBlendingMode as Blend,
-	NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
+	NSView, NSVisualEffectBlendingMode as Blend, NSVisualEffectMaterial, NSVisualEffectState,
+	NSVisualEffectView, NSWindowOrderingMode,
 };
-use objc2_foundation::{NSRect, NSSize};
+use objc2_foundation::NSRect;
 
 pub(super) struct ClassicGlass {
 	hud: Retained<NSVisualEffectView>,
@@ -13,19 +12,7 @@ pub(super) struct ClassicGlass {
 	toolbar: Retained<NSVisualEffectView>,
 }
 impl ClassicGlass {
-	pub(super) fn new(parent: &NSView, metal: &NSView, strength: f64) -> Self {
-		// Use the mask to adjust the material without fading the foreground content.
-		let mask = (strength < 1.).then(|| {
-			let alpha = strength.sqrt();
-			let draw = RcBlock::new(move |rect: NSRect| {
-				NSColor::colorWithCalibratedWhite_alpha(1., alpha).setFill();
-				NSRectFill(rect);
-
-				Bool::YES
-			});
-
-			NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(1., 1.), false, &draw)
-		});
+	pub(super) fn new(parent: &NSView, metal: &NSView) -> Self {
 		let make = || {
 			let view = NSVisualEffectView::initWithFrame(
 				NSVisualEffectView::alloc(parent.mtm()),
@@ -35,7 +22,6 @@ impl ClassicGlass {
 			view.setMaterial(NSVisualEffectMaterial::Popover);
 			view.setState(NSVisualEffectState::Active);
 			view.setBlendingMode(Blend::BehindWindow);
-			view.setMaskImage(mask.as_deref());
 			view.setWantsLayer(true);
 			view.setHidden(true);
 

@@ -53,8 +53,6 @@ pub(super) struct Material {
 	classic: Option<classic::ClassicGlass>,
 	pub tint: Hsla,
 	pub strength: f32,
-	pub opacity: f32,
-	pub enabled: bool,
 	pub clear: bool,
 	pub liquid: bool,
 }
@@ -94,9 +92,8 @@ impl Material {
 
 			LiquidGlass::new(class, metal, &parent, clear, tint.as_deref(), mtm)
 		});
-		let blur = number("hudBlur", 0.503).clamp(0., 1.);
-		let classic = (enabled && class.is_none() && blur > 0.)
-			.then(|| classic::ClassicGlass::new(&parent, metal, blur));
+		let classic =
+			(enabled && class.is_none()).then(|| classic::ClassicGlass::new(&parent, metal));
 		let sampling_halo =
 			sampling_scale.map(|scale| (selection.layer().expect("layer-backed selection"), scale));
 		let live_chrome = live::LiveChrome::new(
@@ -120,8 +117,6 @@ impl Material {
 			classic,
 			tint,
 			strength: t as f32,
-			opacity: number("hudOpacity", 0.5).clamp(0., 1.) as f32,
-			enabled,
 			clear,
 			liquid: enabled && class.is_some(),
 		})
@@ -445,7 +440,7 @@ pub(super) fn prefers_liquid_glass() -> bool {
 	platform::preference("hudGlassMode").as_deref() != Some("classic_glass")
 }
 
-pub(super) fn number(key: &str, default: f64) -> f64 {
+fn number(key: &str, default: f64) -> f64 {
 	let prefs = NSUserDefaults::standardUserDefaults();
 	let key = NSString::from_str(key);
 
