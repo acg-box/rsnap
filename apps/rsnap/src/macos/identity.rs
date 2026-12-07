@@ -1,7 +1,10 @@
 //! Migrate user preferences when the production bundle identifier changes.
 use std::env;
 
+use color_eyre::eyre::{self, OptionExt as _, Result};
+use objc2_core_graphics::CGPreflightScreenCaptureAccess;
 use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
+use objc2_service_management::SMAppService;
 
 use crate::startup::{BUNDLE_ID, LEGACY_BUNDLE_ID};
 
@@ -49,6 +52,18 @@ pub(super) fn migrate_preferences() {
 			&NSString::from_str(BUNDLE_ID),
 		);
 	}
+}
+
+pub(super) fn verify_local_install() -> Result<()> {
+	let id = NSBundle::mainBundle().bundleIdentifier().ok_or_eyre("Missing app identity.")?;
+
+	eyre::ensure!(id == NSString::from_str(BUNDLE_ID), "Unexpected app identity {id}.");
+
+	println!("Bundle identifier: {id}");
+	println!("Screen Recording: {}", CGPreflightScreenCaptureAccess());
+	println!("Open at Login: {:?}", unsafe { SMAppService::mainAppService().status() });
+
+	Ok(())
 }
 
 fn migrate_domain(prefs: &NSUserDefaults, source: &NSString, target: &NSString) {
