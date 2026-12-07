@@ -127,7 +127,9 @@ impl HdrRegion {
 
 #[derive(Clone, Copy)]
 pub(super) enum StreamPurpose {
+	DirectPointer,
 	/// A display-local seed, or the current system pointer when the stream opens.
+	#[cfg(feature = "hud-bench")]
 	Pointer(Option<CGPoint>),
 	Scroll(Option<RectPoints>),
 }
@@ -395,9 +397,15 @@ fn start_live(
 		let result = (unsafe { content.as_ref() })
 			.ok_or_else(|| error_message(error, "Cannot start the live sample stream."))
 			.and_then(|content| {
+				let excluded =
+					(!matches!(purpose, StreamPurpose::DirectPointer)).then_some(overlay);
 				let (filter, config, monitor) =
-					capture_target(content, display, Some(overlay), ScreenshotFormat::Sdr)?;
+					capture_target(content, display, excluded, ScreenshotFormat::Sdr)?;
 				let mut feed = match purpose {
+					StreamPurpose::DirectPointer => {
+						LiveFeed::start_direct(&filter, &config, monitor)?
+					},
+					#[cfg(feature = "hud-bench")]
 					StreamPurpose::Pointer(seed) => {
 						let point = seed.unwrap_or_else(|| {
 							let location = CGEvent::location(CGEvent::new(None).as_deref());
@@ -463,8 +471,8 @@ fn capture_filter(
 	overlay: Option<u32>,
 ) -> Result<Retained<SCContentFilter>, String> {
 	unsafe {
-		// Initial snapshots precede the overlay. Live capture and scrolling share
-		// one overlay window. All other app windows are valid screenshot subjects.
+		// Direct pointer frames include the overlay so WindowServer can supply the
+		// composed display. The pointer reader verifies the sampled footprint.
 		let excluded = if let Some(id) = overlay {
 			let window = content
 				.windows()
@@ -502,7 +510,7 @@ fn request_on_screen_windows(callback: &ContentCallback) {
 }
 
 fn request_capture_window(callback: &ContentCallback) {
-	// Live capture and freeze need the selected display and our own overlay ID.
+	// The selected display and our own overlay are sufficient for capture.
 	unsafe {
 		if objc2::available!(macos = 14.4) {
 			SCShareableContent::getCurrentProcessShareableContentWithCompletionHandler(callback);

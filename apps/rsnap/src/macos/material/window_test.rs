@@ -152,9 +152,13 @@ struct Fixture {
 }
 impl Fixture {
 	fn present(&mut self, window: &Window) -> Result<()> {
-		let mat = Material::new(window, None).ok_or_eyre("Cannot attach native material")?;
+		let mut mat = Material::new(window, None).ok_or_eyre("Cannot attach native material")?;
 
 		eyre::ensure!(mat.liquid, "Select Liquid Glass for the fixture");
+
+		if std::env::args_os().any(|arg| arg == "--direct-sampling") {
+			mat.enable_direct_sampling();
+		}
 
 		let mtm = MainThreadMarker::new().ok_or_eyre("Expected the main thread")?;
 		let source = NSImageView::initWithFrame(NSImageView::alloc(mtm), mat.backing.frame());

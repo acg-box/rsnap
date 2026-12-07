@@ -187,7 +187,7 @@ fn present_overlay(
 	let (native, surface, layer) = overlay
 		.update(cx, |v, w, cx| {
 			if start_samples {
-				v.start_live_samples(None, w, cx);
+				v.start_live_samples(crate::macos::capture::StreamPurpose::Pointer(None), w, cx);
 			}
 
 			let view = platform::native_view(w)?;

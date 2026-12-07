@@ -111,7 +111,11 @@ async fn measure_startup(
 	// Replay moves its own pointer. Its first crop must follow that same input device.
 	let seed = CGPoint::new(f64::from(INITIAL_X) + 0.5, f64::from(TRACE_Y));
 
-	overlay.update(cx, |v, w, cx| v.start_live_samples(Some(seed), w, cx)).map_err(Error::msg)?;
+	overlay
+		.update(cx, |v, w, cx| {
+			v.start_live_samples(capture::StreamPurpose::Pointer(Some(seed)), w, cx)
+		})
+		.map_err(Error::msg)?;
 
 	let frame = prepare.await.map_err(Error::msg)?;
 	let ready = CACurrentMediaTime();
