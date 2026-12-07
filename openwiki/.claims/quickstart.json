@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0dde536d94d9ddbbd4c04e49cfd82859fbdd9214282cc07013959ec479b4d2df",
+  "claims": [
+    {
+      "id": "claim_20111b237d93444597ef4ba33bdaa6d4",
+      "statement": "The shipping Rsnap runtime is a Rust and GPUI macOS app with a portable Rust capture core and a separate developer performance tool.",
+      "evidence": [
+        {
+          "resource": "repo://Cargo.toml#L1-L3",
+          "version": "repo-lines-v1:sha256:c3a2dd74ce580ba0db16d451841ec64f6fa7a36e5d77bfa508f15150170316fb:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGNiMTAzMjhkZDUyNTUzODJkNTAzYWNkZmJlNDFmYTFjMzVlODc1MWI5MGMwOTVjMmYwNGM4ZmQ3NzM5ZDc4YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/Cargo.toml",
+          "version": "repo-file-v1:sha256:562720989b5d0851586f60c51b8744e054746b11b4df0118f3012ed71a7700c2"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs#L71-L124",
+          "version": "repo-lines-v1:sha256:95adacb4ce526d1b59332872a72473a82243c2d9ef54c5e735f6fca04938fc6d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxNmE5MDc3YWJlNGFlM2NlNDQ4ZjhlNGQwOTQ5MDg4YTZkMGM1NGRjYjQ5NGE2YzdlNGFhOGFmZTRkMGE3NWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhNzM0OTJkODk0NmIxZDBmOWQ5YzA0YjcwNGE5MjBmMjRmODllZjdjN2Y3MzExYTg1OTlkMTBjN2Y2MzU4ZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0MzM3ZjliZTFkZDQ3ZmE2MDk1OGUxNTBkNGNjMTdhZWNhNjUyZjY4YjA4YzA5ZDI1NTcyNzIzYjczNzUyZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBiNmUxZmEzZDllMGVlMWExM2I2ZDc1MmNiOTY4OTU3YWQwNjVhMzI5NGUwM2JmZWIzOWE5OThmNjdkNzE2NzAifQ"
+        },
+        {
+          "resource": "repo://tools/rsnap-perf/Cargo.toml",
+          "version": "repo-file-v1:sha256:4e251acaeae32d017acab9fc6fcf10af21fd9c270acfc42a074ec8f3ba35f7f8"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T17:00:20.991Z"
+  }
+}

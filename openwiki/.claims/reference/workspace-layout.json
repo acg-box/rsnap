@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e15e3b8be112cab90630e6e93dfdbf88d1dcc2ae1120114184e97b8ebb266026",
+  "pageVersion": "sha256:77b10ad94159956b7dc00d380eb5a1d088cc63176d40823f3167ddbf15f59e62",
   "claims": [
     {
       "id": "claim_f090b001ae3e4cd08feeeaf05952f3ca",
@@ -39,8 +39,8 @@
       "statement": "The app owns the icon preview used by the website and keeps its Sparkle release pin with the app's packaging configuration.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/pages.yml#L39-L60",
-          "version": "repo-lines-v1:sha256:8a499fa8351970af6d59b692a04a6bfbb40bd90383b732e6124f517d9ffd5877:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTU1YWFhNDE4OGQ3YjRjMzJlNDlkYTE2NzZhNThiZmRmMjUyOTQ3YWUzYmEwMDkxZDg2OTlkYWE4ZWFhZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1N2E2OGFjNGQ0N2JlNGI3N2UzMjg5YTViYTEwNDQ2ZDc5NGYzYmViZmViOTc3MDVlY2FjNmUzNDNlMjUzZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYWMyZTc2NWFlZjlhMDEzNjBlYTQzNzcwMmEyOGYwZGNkMmJiZTc4YjZlYThhMDkzMzc1YzA0NmM4OWU3ZmUifQ"
+          "resource": "repo://.github/workflows/pages.yml#L39-L62",
+          "version": "repo-lines-v1:sha256:84c9bfd988f98f170be39fb7e3c555371e3250e27bfd657b104c2a0a44aca643:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTU1YWFhNDE4OGQ3YjRjMzJlNDlkYTE2NzZhNThiZmRmMjUyOTQ3YWUzYmEwMDkxZDg2OTlkYWE4ZWFhZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1N2E2OGFjNGQ0N2JlNGI3N2UzMjg5YTViYTEwNDQ2ZDc5NGYzYmViZmViOTc3MDVlY2FjNmUzNDNlMjUzZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYWMyZTc2NWFlZjlhMDEzNjBlYTQzNzcwMmEyOGYwZGNkMmJiZTc4YjZlYThhMDkzMzc1YzA0NmM4OWU3ZmUifQ"
         },
         {
           "resource": "repo://apps/rsnap/packaging/sparkle.json",
@@ -51,6 +51,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-07T16:43:02.397Z"
+    "at": "2026-12-07T17:00:20.991Z"
   }
 }
