@@ -24,8 +24,10 @@ pub(super) fn initialize() {
 
 	let service = unsafe { SMAppService::mainAppService() };
 
-	if unsafe { service.status() } == SMAppServiceStatus::NotRegistered
-		&& let Err(error) = unsafe { service.registerAndReturnError() }
+	if matches!(
+		unsafe { service.status() },
+		SMAppServiceStatus::NotRegistered | SMAppServiceStatus::NotFound
+	) && let Err(error) = unsafe { service.registerAndReturnError() }
 	{
 		tracing::warn!(error=%error.localizedDescription(), "Could not register the login item");
 	}

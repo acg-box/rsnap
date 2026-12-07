@@ -165,26 +165,13 @@ fn migrate_legacy_data() {
 	else {
 		return;
 	};
-	let source = source.data_dir();
-	let target = target.data_dir();
-
-	if !source.is_dir() {
-		return;
-	}
-	if !target.exists() {
-		if let Err(error) = fs::rename(source, target) {
-			eprintln!("Could not migrate Rsnap application data: {error}");
-		}
-
-		return;
-	}
-
-	let from = source.join("settings.toml");
-	let to = target.join("settings.toml");
+	let from = source.config_dir().join("settings.toml");
+	let to = target.config_dir().join("settings.toml");
 
 	if from.is_file()
 		&& !to.exists()
-		&& let Err(error) = fs::copy(from, to)
+		&& let Err(error) =
+			fs::create_dir_all(target.config_dir()).and_then(|()| fs::copy(from, to))
 	{
 		eprintln!("Could not migrate Rsnap log settings: {error}");
 	}
