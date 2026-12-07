@@ -489,7 +489,9 @@ impl Overlay {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
-		if self.quick && matches!(event, HostEvent::ToggleLoupe) {
+		let toggle_loupe = matches!(event, HostEvent::ToggleLoupe);
+
+		if self.quick && toggle_loupe {
 			return;
 		}
 
@@ -510,7 +512,21 @@ impl Overlay {
 			}
 		}
 
-		cx.notify();
+		let scene = self.core.scene_model();
+
+		// The native update path can move the loupe without a GPUI redraw.
+		if toggle_loupe
+			&& self.displayed.get() == Some(CaptureMode::Live)
+			&& scene.mode == CaptureMode::Live
+			&& self.material.is_some()
+			&& !self.busy
+			&& scene.live_selection_preview.is_none()
+			&& scene.status_message.is_none()
+		{
+			self.update_live(window);
+		} else {
+			cx.notify();
+		}
 	}
 	fn freeze(
 		&mut self,
