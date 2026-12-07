@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0bf09813cb130b714d4dde2191ab47e52a77fa0b196236811ddb93a850e35c44",
+  "claims": [
+    {
+      "id": "claim_7302f37d3a0c43ecbe49883b4bb709b9",
+      "statement": "Getting Started appears during first use of a fresh production installation. An existing preference domain prevents it from being treated as fresh.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs#L110-L121",
+          "version": "repo-lines-v1:sha256:beabb3945778360cf181cf284a03113b527860c66c746a31dfdad2a8229afec4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4ZDBjYTZmMmI2ZDQ1Zjg4ZmNlNGJkYjkwYTBkY2U0YzJlNGU4OWQxY2IzNmRiNzMzMDlmNzE5YzQ1ZWVmYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFjZDY1ZWQ0MjE2ZDk2MDBhYzNmYzBmMjRjNzJiNDZmOTg4ODZmYzZhYjdiZjQzYWFiZTUyODVlYmVjNmUyOTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlYTI1YjQxN2E2M2VhOWI5ZWJkZTRiN2Q0MmRlZTA4OTNlMzU5NGM2NDhjY2QzMzFjMmRhYjFhY2JjNjNhNWUifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/onboarding.rs#L16-L36",
+          "version": "repo-lines-v1:sha256:0fe6c2a6fbf577bc7c597d6ece60e929094cbc35b64e4b2415a24c1b70b075f9:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MDQ2OWMwZDQ3ZDVmNmM0YTBhNjM0ZGY0ZTMwMzljZGIxZTBjNWFmNjJlYzViMzU1ZWI0OGY1MGY2NTQ2YWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3YWVhZTM2ZjcxNWM3ZGM1ZGE3YjdhMjhhZTM2MmFkMjBkYWM4NzVjODYwMTNmZmU1NGM3MGExZjFlMzQ2NGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiYzk4ZDZiMGRjNDkyYzUwMTZkZjEwODA1YTNhNTRlYjljMTg0YTVhNjEzN2U3ZjRiZWNmYTBjMjIwNTUwZDAifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings.rs#L330-L350",
+          "version": "repo-lines-v1:sha256:9d1c7f3c10e4707cefc35c01da978aae7533cd4b96ce2cbe04ebb289ef4af544:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkYzc2MDIwYmFlNzA1NzdlNjRiMzMwZGNhODNmZGYyNGYzZDc1OTNhMDE1NGQ4YWJlYzZkYzYzZjU4OTdmZDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjNGJkNDVlNmViZDJkMTRiNGUzNTIwZTE0MjIxZmY2Y2Y0ZDFlYjI2MzA1MDc4OTQzOWE3MTliMDZmODEyOTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA4MTg4YzQ5MTAxZmM2ODQyMTQ4YmFhMzQyMTZkODAzNTEyMDUwOGUzZDNkZDE1NGI0OWFhNWE1MGE3ZDkzZTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e27a49416c644a42b5ef3c8204df5d74",
+      "statement": "The text recognition settings use Apple Vision by default. A successful Install and use operation selects PaddleOCR, and a successful Remove models operation removes the files and selects Vision.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs#L22-L47",
+          "version": "repo-lines-v1:sha256:44832681c7efb2b634b2045a50fb0024cc16e4bffd59b65305089f383fa5ae36:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMTU3Y2IzMGFhMTdiZGEyYjVlYjE5YWYzZWUwMGFmNDk4ZjBlNzllYzc4ZGEwZTQ0NTY3ODY4ZmQwMGRmZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2MGI4OGEwNWQ1YjUzODQ3NjAyMjliZTYwNTcyZmU2MmIxYzI5Y2RjNTdlZGI1ZTY5NTFkYWE0ZmQ0NmM4MDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMzIxYzg2MDU3YWVlODMyMzU2NjA5YTMxYThkNWIxYmQ5NDAxYjM4ZWRlYzBkNGEyZGNmODlkYWY2OGM0MzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NWM0ZWE3NzRkMWVmMTAzZGJiODJjZDFiMzcwZDAxNTEzYjMwMTc1MGRhZWE4NzIwYjQ4ODBkMWM2ZjIzMWUifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs#L62-L115",
+          "version": "repo-lines-v1:sha256:89177152bb465d68cb71bada1151607daf2dbbe84d81502a546c0cbcc3685e59:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxOWNmNjIxYTZhMzkxOWE3NWZhYWY0OTM1YmY2NTlmZWZlMmFjZTVkNzRjZDhmZDE0MjAyNjg0YjZlYWQ3NDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2ZjliNGI0OTc5ZWVhZTk1YmQxYzk1ZjExMjY1ZDczNTQ1ZWY3YjA1MTYyNjM0MjQxMDIyNjJiZTU5MDY0OGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhZDE5ZWE2MjY3Y2U3MTU2YTg4MWEwZGZjNmE3NzAxMzc5ZjI0ZDYyNGVlZThlNjBlZWJlOWI2MGExZDcxNjgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5273d54494a742c2af5fcd7696c8d6b4",
+      "statement": "Fresh frame preferences select Aurora for all recognized capture sources, including full-display and scroll captures.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/frame_effect.rs#L38-L75",
+          "version": "repo-lines-v1:sha256:ca50bed440c57d98225fdfa4635161f41376261a24c359a4bbfb2c324c68c006:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2OTcwMmMwZTNkZjE0NjM4NGY0ZmRkYmQyYTVmMDBhNGEwM2MxY2YyNzcxYjQ4NmNiOTNhYTMxM2U3ZDcwYmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxNDc3NjgwOTk1ZjUzN2EwZjk4NGMzMGNhZjRjNGVmYjMyYzQxN2RiYTEwMjY3YzNlYmIyMmM5Nzg3MDlkNGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwNTg0OWE5MWY0OTJlZTFiOTUyNTMzODliMGU2ZDM4ODljZjM2MTFlN2YwMzFiZDI1OTUwMjk5NmZmZDBmNDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T16:43:02.397Z"
+  }
+}

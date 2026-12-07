@@ -1,14 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:aed2cefaad69a9fe9f796b8260543600f8034fb9f4ba4c86b83234d0a5071267",
+  "pageVersion": "sha256:c3cfbd0089c1b51f2c93478067543b2daa9de744b0d0ee440d99341c85f2bf72",
   "claims": [
     {
       "id": "claim_86388270eb9f4871905ff8163af18ba6",
       "statement": "Rsnap uses box.acg.rsnap as its production bundle identifier, preference domain, and macOS application support directory name, and uses box.acg.rsnap.smoke for interactive smoke tests.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/startup.rs#L147-L155",
-          "version": "repo-lines-v1:sha256:e3e2a5960016d441a71f81c9b31a375f7d43f3940735b94528cd7c6fea23b70d:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzU3N2RhYTA4MDAzNzYzNzY5ZGIwYjRkMjE5MzZkNWY3MmM2ZmZmOTBlMDQyYzI3MDIzODM5YzYxZDU0OThlZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjI5NjQwNzljM2M1YzgxNTIwZWYzM2EyYjlkMmUxNWExYjg0ZDcyODBkYjg1OTBkY2Q2NTc0N2UzZTAxMmE0MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWE1ODU1Njc2ZWY2ZTQ3ZDBlOTg2ZjExN2E2MjMwZTZjNjlmZTJhYmRmMGE5N2FlZmU3OTg3NjAwYjY3NDYwMSJ9"
+          "resource": "repo://apps/rsnap/src/startup.rs#L105-L108",
+          "version": "repo-lines-v1:sha256:24ea17fb1175aa25cc5a742fcad7de4d3eb0485015d775a08ddbf44b77333386:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWYzODY5NjA0NDdiZjY2NmQ0MWI0MzNmZmNmY2YwNWE4MjBhZTg4ZWZkMjJlZjE0ODBkZmVkYzc0YTM0Y2JhNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzVhZTY5NTg0NGNlM2Y3YjJkZWYyYzVhOWRmYTVjZWFmYWI4NmRhYTQxOGFmZDE2NDUzMzU5ZmQ1Y2UzOGEzMSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/startup.rs#L16-L19",
+          "version": "repo-lines-v1:sha256:eeb39943985427313881aa70c5aebd04e82ae099d7673bccbb242e5e7d04be4a:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzY2OGFlYWNhNTg5ZDEzYzZlNzViMGE5NjI0MGRkNjExYzRkODIwNzdlNzM3MGZiMjgwMmI0YTI3MTVkMTA2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWNmMWY2ZTkwZmUzZGRlY2IxZDk2ZmI3YzEyMmI4NDU0MzE5MDc4MDM5Yjg2NTU3MTYwZTQzNWE2MGRiZTg2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDVlM2NiNGI4ZDA2Nzc5YTViOWU5ZWNhMWQ5YjVjMzAyMzRiMDkyYjg5MWZjNWZmODAzZGM2OTliMDEwODI2MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTQwNjdjNTE0MGQ1Y2U1MzZmMmEwNjM3ZDZlMDQ4ZjhlMjg0OTVhYzIyMDgyY2VmMGEwZjNmNDc4YzU0YmZhNiJ9"
         },
         {
           "resource": "repo://scripts/build-macos.ts#L132-L139",
@@ -21,14 +25,28 @@
       "statement": "A normal production launch imports known settings from the previous application identity without replacing values already set in the new persistent domain.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/identity.rs#L35-L78",
-          "version": "repo-lines-v1:sha256:b53c4f68083cf13127b55f693b6b192dbc18587f917c25ab375ea43aab310e3f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0NmY1M2EyYzc5MjBjMWYwOWQ3NzZlZTU4ODFiMWRkNDJlMjhiZGIyMDczOWQ0NzViZjdkZDliMjdiYTM1ZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1MGM1ZTVjY2YxNTc3ZGYwN2FjMDI2OTc0NzgxYzliZTRkMTM0YTBhM2U5MmNiZTAyYzMzNzYzN2NjOGIyZjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0MGRlODdmOGI0MTUxYmU5ZjQxMDk3NTM3NjdkZDBmMzYyZGI4OTZiZjQ2NWVjZWU3ODFmODQxNWNmODM3NTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MjE2MDRiMzVmYzQwYWYwMGNiYTRlZWEyZmQ1ZTJjM2FmMTg2M2IzOTExODVkN2JmNGJiMDllNzJkMGM4YjMifQ"
+          "resource": "repo://apps/rsnap/src/macos/identity.rs#L38-L55",
+          "version": "repo-lines-v1:sha256:6428c00beb615ad20eea289a34e35621ee04de8ee3a5e22f0b0b7745780e816c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0NmY1M2EyYzc5MjBjMWYwOWQ3NzZlZTU4ODFiMWRkNDJlMjhiZGIyMDczOWQ0NzViZjdkZDliMjdiYTM1ZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0MGRlODdmOGI0MTUxYmU5ZjQxMDk3NTM3NjdkZDBmMzYyZGI4OTZiZjQ2NWVjZWU3ODFmODQxNWNmODM3NTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExMmNhZWIzNjNiNTMyNjY5ZGFjNjUyMmU0YTk2ZGY1NmMxMjMyNjdiMDMwYzkwMzU2NzE1YzU3MjViMDA1NmIifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/identity.rs#L69-L94",
+          "version": "repo-lines-v1:sha256:d8220ca8ac7c496ad665ac46d9f410486ed11ff62195b652cc1b3cd9724566b5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkN2M1ZDNiN2I1ZTJhMTZlYmEzZTRhYTUzMzA5NjAwMGJlNTBmMTE3MmM1MGE4NWVmM2QzZDViNzlkZTYyYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxYmUzNWQzZWU5ZGFiM2Y3ZGFhOTkxY2RkN2ViYzNjYmJjYjQzYzIxYTFiNTE0ZmM3MDQ5NDNiZTFjOTY3ZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiYzk4ZDZiMGRjNDkyYzUwMTZkZjEwODA1YTNhNTRlYjljMTg0YTVhNjEzN2U3ZjRiZWNmYTBjMjIwNTUwZDAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_034559632d4f4deaa621247eabbe1816",
+      "statement": "The optional PaddleOCR engine stores its models in the paddleocr-v6-small subdirectory of Rsnap's application data directory.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/ocr/paddle.rs#L98-L102",
+          "version": "repo-lines-v1:sha256:6cecd5ec3fbf0477e05e35887ee5b0b94ef2f69db006622ad0d5d6adb1fa2b89:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGUxMDY4NjA4Y2JiYWFiY2NlNTRmODMyN2I2MjliODlhNTgwYTBlMDFkY2RmY2JkYjA3ODJlNTZmN2NjNTE5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjZmYjJiNjhhYWJhMDhlOTUxYWNjNjkwZWVmMWJiNWVkYTdiZmI2NjE0NzVlMThiNWViZmY5OTQzOGFhMDQwNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODdiYTMwNTIxZmM5NDBjZmM5ZjkwYjM5Y2Y5YTNkNWRmNzI1M2I5NmI4ZTVmOGIyZDk5OGY3ZTMyMzQ3MWUzYSJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-07T09:18:12.953Z"
+    "at": "2026-12-07T16:43:02.397Z"
   }
 }

@@ -1,6 +1,8 @@
 {
-  "updatedAt": "2026-08-03T06:41:14.437Z",
+  "updatedAt": "2026-12-07T16:49:32.673Z",
   "command": "update",
-  "gitHead": "edb7a7f465ee9e458b4e33421610bd4038e5fae9",
-  "model": "gpt-5.6-sol-nosystem"
+  "gitHead": "441a7b863b022270c04ca1acf81730626a3b6eba",
+  "model": "host-agent/codex",
+  "status": "complete",
+  "language": "en"
 }

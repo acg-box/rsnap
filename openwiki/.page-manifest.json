@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/reference/smoke-perf-validation-surface.md": {
+      "pageVersion": "sha256:69a1c7810dac32209af35c098b59068f0f4b46938161c2b15cbd5d9ac4fe6dd1",
+      "completedBy": "codex",
+      "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078",
+      "gitHead": "441a7b863b022270c04ca1acf81730626a3b6eba",
+      "sourceFingerprint": "sha256:ee67403ceaf11172188a092b8997dfcb980ddc53df9ba0955d03715823c13f4b"
+    },
+    "/openwiki/reference/workspace-layout.md": {
+      "pageVersion": "sha256:e15e3b8be112cab90630e6e93dfdbf88d1dcc2ae1120114184e97b8ebb266026",
+      "completedBy": "codex",
+      "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078",
+      "gitHead": "441a7b863b022270c04ca1acf81730626a3b6eba",
+      "sourceFingerprint": "sha256:ee67403ceaf11172188a092b8997dfcb980ddc53df9ba0955d03715823c13f4b"
+    },
+    "/openwiki/runbook/telemetry-debugging.md": {
+      "gitHead": "edb7a7f465ee9e458b4e33421610bd4038e5fae9",
+      "pageVersion": "sha256:fa7c8ee84d42f6b4b7213b0a090119998825083333cce793be9d10683d1a6fb9"
+    },
+    "/openwiki/spec/app-identity.md": {
+      "pageVersion": "sha256:c3cfbd0089c1b51f2c93478067543b2daa9de744b0d0ee440d99341c85f2bf72",
+      "completedBy": "codex",
+      "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078",
+      "gitHead": "441a7b863b022270c04ca1acf81730626a3b6eba",
+      "sourceFingerprint": "sha256:ee67403ceaf11172188a092b8997dfcb980ddc53df9ba0955d03715823c13f4b"
+    },
+    "/openwiki/spec/release-distribution.md": {
+      "pageVersion": "sha256:be9ca09a6596f5617ce630ace3c77e24d2a507806eb9bfd0de516952d75fd813",
+      "completedBy": "codex",
+      "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078",
+      "gitHead": "441a7b863b022270c04ca1acf81730626a3b6eba",
+      "sourceFingerprint": "sha256:ee67403ceaf11172188a092b8997dfcb980ddc53df9ba0955d03715823c13f4b"
+    },
+    "/openwiki/spec/settings.md": {
+      "pageVersion": "sha256:0bf09813cb130b714d4dde2191ab47e52a77fa0b196236811ddb93a850e35c44",
+      "completedBy": "codex",
+      "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078",
+      "gitHead": "441a7b863b022270c04ca1acf81730626a3b6eba",
+      "sourceFingerprint": "sha256:ee67403ceaf11172188a092b8997dfcb980ddc53df9ba0955d03715823c13f4b"
+    },
+    "/openwiki/spec/telemetry.md": {
+      "gitHead": "edb7a7f465ee9e458b4e33421610bd4038e5fae9",
+      "pageVersion": "sha256:eb7d777efd4df1d49d682ecc57f199aba09bb1cda0475e2bb55f0c3084eed561"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:69a1c7810dac32209af35c098b59068f0f4b46938161c2b15cbd5d9ac4fe6dd1",
+  "claims": [
+    {
+      "id": "claim_f0163ab703494f0eb37d8f8ccf8d153b",
+      "statement": "The deterministic performance executable runs fixed export and scroll capture cases and rejects results that exceed their timing budgets.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/perf/local.sh",
+          "version": "repo-file-v1:sha256:47b5a21091bf6ab4e7b13be0227bf8ead582a9cb04399c857c4e397005ba3c9a"
+        },
+        {
+          "resource": "repo://tools/rsnap-perf/src/main.rs#L20-L35",
+          "version": "repo-lines-v1:sha256:44c67db2f9ee70a1e4810e1238919bed5b798fb1099d639b4ae4d2218a7b0c00:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZDRkNjlkMTEwNDNjNmNkOTNjNGJjNmE5YWQ1YjRlODExZDgyNzdkOTI0NTVlZTZkMWU2NjY0MGU5ZWI1M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMTIyNGQzOTRmMDEzNjNjYzA1YmIyN2YwMTRmNmVkZTE3Y2NiZDNiMGZiMDdmNWVmY2M3YWUwMDFjNWU0Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3MjdlMTRkYmJmNDU4NDFkNjVhYjJmMDg3MDE0YThiZWVmMjJlZmQyM2NmYmQ5MjYxZDRkNjhkZDk1ODkzZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVjOTc4MjU3Zjc4ZWI3YTNjNWQyNTQwZDI2YmY4NGY1YTY5MDZhYjQ5MDk1NWFlYTllYmY1MDJkYmI4YWZlMmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_106f4ff562934047a46b6e2734956891",
+      "statement": "The macOS smoke aggregator checks native glass before running capture-edge, editor and scroll tests in a managed desktop session.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/smoke/macos.sh",
+          "version": "repo-file-v1:sha256:86700019864b57846eb96677e9053d251224a5bfb7e1e3b8dbce5688710eb812"
+        }
+      ]
+    },
+    {
+      "id": "claim_2d45082eb21f4e5db2a47e7a70514625",
+      "statement": "The Rust HUD acceptance suite checks Quick Screenshot, live capture, the expanded loupe, and both Liquid Glass styles using app test windows.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/compare-hud-macos.ts#L39-L73",
+          "version": "repo-lines-v1:sha256:0fa0e3d53fda82b295d4a8d1a7aa08956ee41754b088c24e386c7f8a954f6023:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1YjQ1ZjZlYjYzMjViZmEwNzIxYWFmNDU4ZTMyZTEwMGUyZGRhZTM3YjJiOTgyMjc3MDdjZjRmYWE2NmQwZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1OWU1ODA5OGZhYTBkZGMxOWVhNTIyYjQwMDk0ODJmMzI5NzlmZGE5MTZjNTgyOTEyZTlhMTlhYTJjOWI1M2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxOGQ1MjA4MmYyMGYzNjE0YjJhYjdkMGY3NWQ0Zjk3YTA1ZTUwZjQ5NTc0NjZiNzY2NDE5NWU1ZGRlZWQ4YjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzNWM1ODcyOTNiYTI4NjRhYTQwYzZiMzRkOTA4NTY3NGZkMWFiODY5MjBiMGJiNDBlOGVhNzMxZjNiNDRlNDUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-07T16:43:02.397Z"
+  }
+}

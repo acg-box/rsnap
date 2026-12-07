@@ -7,15 +7,17 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T09:18:12.953Z
+    at: 2026-12-07T16:43:02.397Z
 sources:
   - id: openwiki-source-3ec4a0012465b6f222219516
     resource: repo://apps/rsnap/src/macos/identity.rs
+  - id: openwiki-source-c0f71b5577e2b7d9122d0e47
+    resource: repo://apps/rsnap/src/macos/ocr/paddle.rs
   - id: openwiki-source-62ec192f130ea6de1edd9124
     resource: repo://apps/rsnap/src/startup.rs
   - id: openwiki-source-cab15c5ddc9fa1b90859d34e
     resource: repo://scripts/build-macos.ts
-generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
+generated: { by: "codex", at: "2026-12-07T16:43:02.397Z" }
 ---
 # Rsnap App Identity Contract
 
@@ -64,7 +66,8 @@ contract:
 - Environment variables and build-time constants such as `RSNAP_NATIVE_HOST_STAGE_DIR`.
 - Production bundle identifier and preference domain: `box.acg.rsnap`.
 - Interactive smoke bundle identifier and preference domain: `box.acg.rsnap.smoke`.
-- macOS application support: `~/Library/Application Support/box.acg.rsnap/`.
+- macOS application support: `~/Library/Application Support/box.acg.rsnap/`. The optional PaddleOCR
+  model files are in its `paddleocr-v6-small` subdirectory.
 - Telemetry schemas and log predicates such as `rsnap.native_host.telemetry/1` and
   `rsnap.rust.telemetry/1`.
 - Local build directories such as `target/rsnap-native-host/`.
