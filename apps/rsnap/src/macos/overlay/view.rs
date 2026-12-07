@@ -348,6 +348,24 @@ impl Overlay {
 			}
 		}
 
+		if !self.quick {
+			let scale = f64::from(self.frame.monitor.scale_factor());
+
+			for (outer, width, color) in crate::macos::material::sampling_halo_rings(scale) {
+				let outer = outer as f32;
+				let frame = (pointer.0 - outer, pointer.1 - outer, 2. * outer, 2. * outer);
+
+				root = root.child(
+					chrome::frame(frame)
+						.rounded_full()
+						.border(gpui::px(width as f32))
+						.border_color(gpui::rgba(color)),
+				);
+			}
+
+			return root;
+		}
+
 		for (diameter, color, shadow, blur) in HALO {
 			root = root.child(
 				chrome::frame((

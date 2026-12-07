@@ -356,7 +356,9 @@ impl Overlay {
 		}
 	}
 	pub fn present(&mut self, window: &Window, cx: &mut Context<Self>) {
-		self.material = super::material::Material::new(window);
+		let sampling_scale = (!self.quick).then(|| f64::from(self.frame.monitor.scale_factor()));
+
+		self.material = super::material::Material::new(window, sampling_scale);
 
 		if let Some(mat) = &mut self.material {
 			mat.begin_live(window);

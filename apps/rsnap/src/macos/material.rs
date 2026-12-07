@@ -8,6 +8,8 @@ mod classic;
 mod live;
 mod viewport;
 
+pub(in crate::macos) use live::sampling_halo_rings;
+
 use std::cell::RefCell;
 use std::ptr;
 
@@ -57,7 +59,7 @@ pub(super) struct Material {
 	pub liquid: bool,
 }
 impl Material {
-	pub fn new(window: &Window) -> Option<Self> {
+	pub fn new(window: &Window, sampling_scale: Option<f64>) -> Option<Self> {
 		let metal = platform::native_view(window)?;
 		let parent = unsafe { metal.superview() }?;
 		let mtm = MainThreadMarker::new()?;
@@ -95,7 +97,14 @@ impl Material {
 		let blur = number("hudBlur", 0.503).clamp(0., 1.);
 		let classic = (enabled && class.is_none() && blur > 0.)
 			.then(|| classic::ClassicGlass::new(&parent, metal, blur));
-		let live_chrome = live::LiveChrome::new(&parent, metal, mtm)?;
+		let sampling_halo =
+			sampling_scale.map(|scale| (selection.layer().expect("layer-backed selection"), scale));
+		let live_chrome = live::LiveChrome::new(
+			&parent,
+			metal,
+			mtm,
+			sampling_halo.as_ref().map(|(layer, scale)| (&**layer, *scale)),
+		)?;
 		let foreground = super::foreground::Foreground::new(mtm);
 
 		metal.addSubview(&foreground);
@@ -119,9 +128,13 @@ impl Material {
 	}
 	pub fn begin_live(&mut self, window: &Window) {
 		let Some(glass) = &self.glass else { return };
-		let Some(view) = platform::native_view(window)
-			.and_then(|metal| viewport::Viewport::new(metal, self.backing.bounds()))
-		else {
+		let Some(view) = platform::native_view(window).and_then(|metal| {
+			viewport::Viewport::new(
+				metal,
+				self.backing.bounds(),
+				!self.live_chrome.has_sampling_halo(),
+			)
+		}) else {
 			return;
 		};
 
@@ -141,6 +154,8 @@ impl Material {
 		}
 	}
 	pub fn end_live(&mut self) {
+		self.live_chrome.hide();
+
 		if let Some(v) = self.viewport.take() {
 			v.metal.addSubview(&self.foreground);
 			// Neither of the other live views is used after the editor freezes.

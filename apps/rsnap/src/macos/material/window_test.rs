@@ -152,7 +152,7 @@ struct Fixture {
 }
 impl Fixture {
 	fn present(&mut self, window: &Window) -> Result<()> {
-		let mat = Material::new(window).ok_or_eyre("Cannot attach native material")?;
+		let mat = Material::new(window, None).ok_or_eyre("Cannot attach native material")?;
 
 		eyre::ensure!(mat.liquid, "Select Liquid Glass for the fixture");
 
