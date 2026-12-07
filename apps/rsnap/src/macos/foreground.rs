@@ -351,8 +351,8 @@ impl Foreground {
 
 pub fn register_fonts() -> Result<()> {
 	for bytes in [
-		include_bytes!("../../../../assets/toolbar/Phosphor.ttf").as_slice(),
-		include_bytes!("../../../../assets/toolbar/Phosphor-Fill.ttf").as_slice(),
+		include_bytes!("../../assets/toolbar/Phosphor.ttf").as_slice(),
+		include_bytes!("../../assets/toolbar/Phosphor-Fill.ttf").as_slice(),
 	] {
 		let data = CFData::from_bytes(bytes);
 		let font = CGDataProvider::with_cf_data(Some(&data))

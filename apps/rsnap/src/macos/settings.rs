@@ -22,8 +22,8 @@ use global_hotkey::{
 use gpui::TitlebarOptions;
 use gpui::WindowBackgroundAppearance;
 use gpui::{
-	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, Window, WindowBounds,
-	WindowHandle, WindowOptions,
+	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, Point, ScrollHandle, Window,
+	WindowBounds, WindowHandle, WindowOptions,
 };
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
@@ -33,8 +33,9 @@ use objc2_foundation::{NSString, NSURL, NSUserDefaults};
 
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::updater::Updater;
-use crate::macos::{Command, platform};
+use crate::macos::{Command, onboarding, platform};
 use controls::Controls;
+use dashboard::text_recognition;
 use motion::Motion;
 use rsnap_capture_core::PngCompression;
 use swatches::Swatches;
@@ -160,6 +161,8 @@ pub(super) struct Settings {
 	focus: FocusHandle,
 	message: Option<String>,
 	section: Pane,
+	getting_started: bool,
+	general_scroll: ScrollHandle,
 	screen_access: dashboard::ScreenAccess,
 	controls: Controls,
 	widgets: widgets::Widgets,
@@ -171,6 +174,19 @@ pub(super) struct Settings {
 	dark: bool,
 }
 impl Settings {
+	fn show_getting_started(&mut self, cx: &mut Context<Self>) {
+		self.getting_started = true;
+
+		self.general_scroll.set_offset(Point::default());
+		self.select_pane(Pane::General, cx);
+	}
+	fn dismiss_getting_started(&mut self) {
+		if self.getting_started {
+			self.getting_started = false;
+
+			onboarding::set_pending(false);
+		}
+	}
 	// macOS sends a registered chord to the global handler before the recorder.
 	pub fn record_registered(&mut self, id: u32, cx: &mut Context<Self>) -> bool {
 		let Some(index) = self.recording else { return false };
@@ -190,6 +206,7 @@ impl Settings {
 		let k = &e.keystroke;
 		let Some(index) = self.recording else {
 			if k.modifiers.platform && k.key == "w" {
+				self.dismiss_getting_started();
 				w.remove_window();
 			}
 
@@ -315,14 +332,20 @@ pub(super) fn show(
 	cx: &mut App,
 	existing: &mut Option<WindowHandle<Settings>>,
 	pane: Option<Pane>,
+	force_guide: bool,
 	shortcuts: Rc<RefCell<Shortcuts>>,
 	commands: Sender<Command>,
 	updater: Option<Updater>,
 ) {
+	let guide =
+		force_guide || pane.is_none_or(|pane| pane == Pane::General) && onboarding::pending();
+
 	if let Some(handle) = existing
 		&& handle
 			.update(cx, |settings, w, cx| {
-				if let Some(pane) = pane {
+				if guide {
+					settings.show_getting_started(cx);
+				} else if let Some(pane) = pane {
 					settings.select_pane(pane, cx);
 				}
 
@@ -339,15 +362,16 @@ pub(super) fn show(
 			.setActivationPolicy(NSApplicationActivationPolicy::Regular);
 	}
 
-	match open_settings(
-		cx,
-		shortcuts,
-		commands,
-		updater,
-		pane.unwrap_or_else(Pane::last_selected),
-		true,
-	) {
-		Ok(handle) => *existing = Some(handle),
+	let section = if guide { Pane::General } else { pane.unwrap_or_else(Pane::last_selected) };
+
+	match open_settings(cx, shortcuts, commands, updater, section, true) {
+		Ok(handle) => {
+			if guide {
+				let _ = handle.update(cx, |settings, _, cx| settings.show_getting_started(cx));
+			}
+
+			*existing = Some(handle);
+		},
 		Err(e) => tracing::error!(%e,"Cannot open settings"),
 	}
 
@@ -394,6 +418,17 @@ fn open_settings(
 			cx.new(|cx| {
 				let focus = cx.focus_handle();
 				let (tx, rx) = async_channel::unbounded();
+				let settings = cx.weak_entity();
+
+				w.on_window_should_close(cx, move |_, cx| {
+					let _ = settings.update(cx, |settings: &mut Settings, _| {
+						settings.dismiss_getting_started();
+					});
+
+					true
+				});
+
+				text_recognition::observe(cx);
 
 				cx.spawn(async move |this, cx| {
 					while let Ok(change) = rx.recv().await {
@@ -436,6 +471,8 @@ fn open_settings(
 					focus,
 					message: None,
 					section,
+					getting_started: false,
+					general_scroll: ScrollHandle::new(),
 					screen_access: dashboard::ScreenAccess::read(),
 					controls: Controls::new(tx.clone()),
 					example_timestamp: platform::filename_timestamp(),

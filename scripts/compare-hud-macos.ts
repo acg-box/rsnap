@@ -136,7 +136,9 @@ try {
 		'-p',
 		'rsnap-host-ffi',
 	]);
-	const pin: unknown = JSON.parse(readFileSync(join(root, 'native/sparkle.json'), 'utf8'));
+	const pin: unknown = JSON.parse(
+		readFileSync(join(root, 'apps/rsnap/packaging/sparkle.json'), 'utf8'),
+	);
 	if (!isRecord(pin) || typeof pin.version !== 'string')
 		throw new Error('Missing Sparkle version');
 	const fw = join(target, 'sparkle', pin.version);

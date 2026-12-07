@@ -29,7 +29,9 @@ SPARKLE_FEED_URL = (
     "https://github.com/acg-box/rsnap/releases/latest/download/appcast.xml"
 )
 SPARKLE_PUBLIC_ED_KEY = (
-    pathlib.Path(__file__).with_name("sparkle-public-ed-key.txt").read_text().strip()
+    (pathlib.Path(__file__).resolve().parents[2] / "apps/rsnap/packaging/sparkle-public-ed-key.txt")
+    .read_text()
+    .strip()
 )
 SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 SEMVER_PATTERN = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")

@@ -227,7 +227,7 @@ impl Drop for Native {
 }
 fn app_icon() -> Option<RgbaImage> {
 	const ICON: &[u8] =
-		include_bytes!("../../../../../assets/app-icon/generated/app-icon-default-preview.png");
+		include_bytes!("../../../assets/app-icon/generated/app-icon-default-preview.png");
 
 	image::load_from_memory_with_format(ICON, ImageFormat::Png).ok().map(|image| image.into_rgba8())
 }
