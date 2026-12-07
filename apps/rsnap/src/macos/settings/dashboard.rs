@@ -354,20 +354,6 @@ impl Settings {
 				"clear",
 				enabled,
 			));
-		} else {
-			let opacity = "Background opacity";
-			let strength = "Effect strength";
-
-			surface.push(self.row(
-				opacity,
-				"",
-				self.slider("hudOpacity", opacity, material::number("hudOpacity", 0.5), enabled),
-			));
-			surface.push(self.row(
-				strength,
-				"0% turns off blur.",
-				self.slider("hudBlur", strength, material::number("hudBlur", 0.503), enabled),
-			));
 		}
 
 		groups().child(self.group("Screenshot overlay", surface)).child(self.group(
@@ -675,8 +661,6 @@ impl Settings {
 			Pane::Appearance => &[
 				"hudGlassEnabled",
 				"hudGlassMode",
-				"hudBlur",
-				"hudOpacity",
 				"hudTint",
 				"hudTintHue",
 				"hudTintSaturation",

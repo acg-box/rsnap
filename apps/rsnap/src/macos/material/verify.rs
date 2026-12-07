@@ -44,7 +44,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 	let row = selection::rect(40., 210., 310., 30.);
 	let expanded = selection::rect(40., 210., 310., 60.);
 	let grid = selection::rect(40., 35., 110., 110.);
-	let classic = ClassicGlass::new(&parent, &metal, 0.5);
+	let classic = ClassicGlass::new(&parent, &metal);
 
 	for (hud, loupe, toolbar, scrolling, blend) in [
 		(Some(row), Some(grid), None, false, Blend::BehindWindow),
@@ -62,22 +62,25 @@ pub(in crate::macos) fn run() -> Result<()> {
 	for clear in [true, false] {
 		let glass = LiquidGlass::new(class, &metal, &parent, clear, None, mtm);
 
-		LiquidGlass::place(&glass.hud, Some(row));
-		LiquidGlass::place(&glass.loupe, Some(selection::rect(40., 35., 150., 150.)));
+		for loupe in [Some(grid), Some(grid), None, Some(grid)] {
+			glass.place_live(Some(row), loupe);
 
-		eyre::ensure!(
-			!glass.hud.isHidden() && !glass.loupe.isHidden() && glass.toolbar.isHidden(),
-			"Live surface visibility"
-		);
+			eyre::ensure!(
+				!glass.live.isHidden()
+					&& !glass.hud.isHidden()
+					&& glass.loupe.isHidden() == loupe.is_none()
+					&& glass.toolbar.isHidden(),
+				"Live surface visibility"
+			);
+		}
 
-		LiquidGlass::place(&glass.hud, None);
-		LiquidGlass::place(&glass.loupe, None);
+		glass.place_live(None, None);
 
 		for frame in [row, expanded, row, expanded, row] {
 			LiquidGlass::place(&glass.toolbar, Some(frame));
 
 			eyre::ensure!(
-				glass.hud.isHidden() && glass.loupe.isHidden() && !glass.toolbar.isHidden(),
+				glass.live.isHidden() && !glass.toolbar.isHidden(),
 				"Frozen surface visibility"
 			);
 			eyre::ensure!(

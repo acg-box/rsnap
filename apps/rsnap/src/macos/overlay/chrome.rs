@@ -402,25 +402,19 @@ pub(in crate::macos) fn surface(mat: Option<&Material>, f: Frame, dark: bool) ->
 pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hsla, Rgba, f32) {
 	let base = Hsla::from(gpui::rgb(if dark { 0x1c1c20 } else { 0xe8ecf3 }));
 	let mut radius = 0.;
-	let (fill, opacity) = match mat {
-		Some(m) if m.liquid => (m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }), 0.5),
+	let fill = match mat {
+		Some(m) if m.liquid => m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }),
 		Some(m) => {
 			let amount = m.strength * if dark { 0.72 } else { 0.62 };
-			let opacity = if m.frosted() {
-				m.opacity * 0.32
-			} else if m.enabled {
-				0.42_f32.max(m.opacity * 0.82)
-			} else {
-				0.42_f32.max(m.opacity)
-			};
+			let opacity = if m.frosted() { 0.16 } else { 0.5 };
 
 			radius = 10.;
 
-			(base.blend(m.tint.alpha(amount)).alpha(opacity), m.opacity)
+			base.blend(m.tint.alpha(amount)).alpha(opacity)
 		},
-		None => (base.alpha(0.5), 0.5),
+		None => base.alpha(0.5),
 	};
-	let stroke = if dark { 0.14 + opacity * 0.1 } else { 0.16 + opacity * 0.12 };
+	let stroke = if dark { 0.19 } else { 0.22 };
 
 	(fill, ink(dark, (stroke * 255.) as u32), radius)
 }
