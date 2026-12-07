@@ -1,16 +1,22 @@
 //! Vision has its own process so an inference failure cannot close the editor.
 use std::env;
 use std::io::{self, Error, ErrorKind};
+use std::ptr;
 use std::{
 	io::{Read as _, Write as _},
 	process::Stdio,
 	time::Duration,
 };
 
-use color_eyre::eyre::{self, Report, Result};
-use image::ImageFormat;
+use color_eyre::eyre::{self, OptionExt as _, Report, Result};
+use image::RgbaImage;
 use objc2::{AnyThread as _, ClassType as _};
-use objc2_foundation::{NSArray, NSData, NSDictionary};
+use objc2_core_foundation::CFData;
+use objc2_core_graphics::{
+	CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+	kCGColorSpaceSRGB,
+};
+use objc2_foundation::{NSArray, NSDictionary};
 use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest};
 use smol::Timer;
 use smol::future;
@@ -29,16 +35,51 @@ pub(super) fn failure_message(error: &Report) -> &'static str {
 }
 
 pub(super) fn worker() -> Result<()> {
-	let mut png = Vec::new();
+	let mut args = env::args().skip(2);
+	let width = args.next().ok_or_eyre("Missing OCR image width.")?.parse::<usize>()?;
+	let height = args.next().ok_or_eyre("Missing OCR image height.")?.parse::<usize>()?;
+	let stride = width.checked_mul(4).ok_or_eyre("Invalid OCR image width.")?;
+	let mut pixels = Vec::new();
 
-	io::stdin().read_to_end(&mut png)?;
+	io::stdin().read_to_end(&mut pixels)?;
 
-	let data = NSData::with_bytes(&png);
-	let handler = VNImageRequestHandler::initWithData_options(
-		VNImageRequestHandler::alloc(),
-		&data,
-		&NSDictionary::new(),
+	eyre::ensure!(
+		!pixels.is_empty() && stride.checked_mul(height) == Some(pixels.len()),
+		"Invalid OCR image size."
 	);
+
+	if is_solid(&pixels) {
+		return Ok(());
+	}
+
+	let provider = CGDataProvider::with_cf_data(Some(&CFData::from_bytes(&pixels)))
+		.ok_or_eyre("Could not read OCR pixels.")?;
+	let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+		.ok_or_eyre("Could not create OCR color space.")?;
+	// The provider owns exactly one packed sRGB RGBA buffer of the checked size.
+	let image = unsafe {
+		CGImage::new(
+			width,
+			height,
+			8,
+			32,
+			stride,
+			Some(&space),
+			CGBitmapInfo(CGImageAlphaInfo::Last.0),
+			Some(&provider),
+			ptr::null(),
+			false,
+			CGColorRenderingIntent::RenderingIntentDefault,
+		)
+	}
+	.ok_or_eyre("Could not prepare OCR image.")?;
+	let handler = unsafe {
+		VNImageRequestHandler::initWithCGImage_options(
+			VNImageRequestHandler::alloc(),
+			&image,
+			&NSDictionary::new(),
+		)
+	};
 	let request = VNRecognizeTextRequest::new();
 
 	request.setUsesLanguageCorrection(true);
@@ -46,15 +87,9 @@ pub(super) fn worker() -> Result<()> {
 
 	let requests = NSArray::from_slice(&[request.as_super().as_super()]);
 
-	if let Err(error) = handler.performRequests_error(&requests) {
-		// Vision can fail on a blank selection. Decode only on the error path
-		// and never discard a recognition failure for a nonuniform image.
-		if is_solid_png(&png) {
-			return Ok(());
-		}
-
-		return Err(eyre::eyre!("{}", error.localizedDescription()));
-	}
+	handler
+		.performRequests_error(&requests)
+		.map_err(|error| eyre::eyre!("{}", error.localizedDescription()))?;
 
 	let mut lines = Vec::new();
 
@@ -71,26 +106,29 @@ pub(super) fn worker() -> Result<()> {
 	Ok(())
 }
 
-pub(super) async fn recognize(png: &[u8]) -> Result<String> {
+pub(super) async fn recognize(image: &RgbaImage) -> Result<String> {
+	let pixels = image.as_raw();
+
+	if is_solid(pixels) {
+		return Ok(String::new());
+	}
+
 	let mut command = smol::process::Command::new(env::current_exe()?);
 
-	command.arg(ARGUMENT);
+	command.arg(ARGUMENT).arg(image.width().to_string()).arg(image.height().to_string());
 
-	run(&mut command, png, Duration::from_secs(12)).await
+	run(&mut command, pixels, Duration::from_secs(12)).await
 }
 
-fn is_solid_png(png: &[u8]) -> bool {
-	let Ok(image) = image::load_from_memory_with_format(png, ImageFormat::Png) else {
-		return false;
-	};
-	let mut pixels = image.as_bytes().chunks_exact(usize::from(image.color().bytes_per_pixel()));
+fn is_solid(pixels: &[u8]) -> bool {
+	let (pixels, _) = pixels.as_chunks::<4>();
 
-	pixels.next().is_some_and(|first| pixels.all(|pixel| pixel == first))
+	pixels.split_first().is_some_and(|(first, rest)| rest.iter().all(|pixel| pixel == first))
 }
 
 async fn run(
 	command: &mut smol::process::Command,
-	png: &[u8],
+	pixels: &[u8],
 	deadline: Duration,
 ) -> Result<String> {
 	let mut child =
@@ -100,7 +138,7 @@ async fn run(
 		async move {
 			let mut input = child.stdin.take().expect("piped worker stdin");
 
-			input.write_all(png).await?;
+			input.write_all(pixels).await?;
 
 			drop(input);
 
@@ -121,27 +159,20 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
-	use std::io::Cursor;
+	use image::RgbaImage;
 
-	use image::{ImageFormat, RgbaImage};
+	use crate::macos::ocr;
 
 	#[test]
 	fn solid_detection_keeps_even_one_changed_pixel() {
 		let mut image = RgbaImage::from_pixel(20, 12, image::Rgba([26, 40, 100, 255]));
-		let encode = |image: &RgbaImage| {
-			let mut png = Cursor::new(Vec::new());
 
-			image.write_to(&mut png, ImageFormat::Png).expect("encode PNG");
-
-			png.into_inner()
-		};
-
-		assert!(super::is_solid_png(&encode(&image)));
+		assert!(ocr::is_solid(image.as_raw()));
 
 		image.get_pixel_mut(19, 11)[0] += 1;
 
-		assert!(!super::is_solid_png(&encode(&image)));
-		assert!(!super::is_solid_png(b"invalid PNG"));
+		assert!(!ocr::is_solid(image.as_raw()));
+		assert!(!ocr::is_solid(&[]));
 	}
 
 	#[test]
@@ -150,13 +181,13 @@ mod tests {
 
 		command.arg("60");
 
-		let error = smol::block_on(super::run(
+		let error = smol::block_on(ocr::run(
 			&mut command,
 			&vec![0; 1_024 * 1_024],
 			std::time::Duration::from_millis(100),
 		))
 		.expect_err("deadline");
 
-		assert_eq!(error.to_string(), super::TIMEOUT_MESSAGE);
+		assert_eq!(error.to_string(), ocr::TIMEOUT_MESSAGE);
 	}
 }
