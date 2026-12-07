@@ -388,6 +388,10 @@ fn start_live(
 ) -> Receiver<Result<LiveFeed, String>> {
 	let (tx, rx) = async_channel::bounded(1);
 	let callback = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
+		if tx.is_closed() {
+			return;
+		}
+
 		let result = (unsafe { content.as_ref() })
 			.ok_or_else(|| error_message(error, "Cannot start the live sample stream."))
 			.and_then(|content| {
