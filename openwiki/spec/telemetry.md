@@ -2,10 +2,16 @@
 title: "Telemetry Schema"
 description: "Normative requirements and invariants for Telemetry Schema."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-29
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-07T09:18:12.953Z
+sources:
+  - id: openwiki-source-524f05cd36d21b9a28db22b6
+    resource: repo://apps/rsnap/src/macos/platform.rs
+generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
 ---
 # Telemetry Schema
 
@@ -77,7 +83,7 @@ diagnostics through `NativeHostTelemetry`.
 Collection scripts must default to schema-qualified native-host OSLog entries:
 
 ```text
-subsystem == "ink.hack.rsnap" AND composedMessage CONTAINS "schema=rsnap.native_host.telemetry/1"
+subsystem == "box.acg.rsnap" AND composedMessage CONTAINS "schema=rsnap.native_host.telemetry/1"
 ```
 
 Use an explicit predicate override only when investigating legacy or non-telemetry OSLog

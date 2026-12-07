@@ -51,13 +51,13 @@ use crate::macos::{
 use direct_sampling::DirectSampling;
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
+use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::ScrollStitchSession;
 use rsnap_capture_core::SessionConfig;
 use rsnap_capture_core::{
 	CaptureMode, CaptureSessionCore, DisplayPointRect, FrozenSelectionTransformInput, GlobalPoint,
 	GlobalRect, HostEffectKind, HostEvent, HostReport, HostRequest, ToolbarItemKind,
 };
-use rsnap_capture_core::{PngCompression, RectPoints};
 
 pub(super) struct Overlay {
 	activity: Option<CaptureActivity>,
@@ -641,10 +641,20 @@ impl Overlay {
 		}
 
 		let Some(rect) = self.core.scene_model().frozen_selection else { return };
+		let recognizing = effect == HostEffectKind::RecognizeText;
 
 		self.busy = true;
 
-		if matches!(effect, HostEffectKind::RecognizeText) {
+		let notice = if recognizing {
+			platform::native_view(window)
+				.and_then(|view| view.window())
+				.and_then(|parent| toast::Location::hide_capture(&parent))
+		} else {
+			None
+		};
+		let progress = notice.as_ref().map(|notice| notice.present("Recognizing text…"));
+
+		if recognizing && progress.is_none() {
 			self.core.handle_host_report(HostReport::StatusMessage {
 				message: "Recognizing text…".into(),
 			});
@@ -665,14 +675,8 @@ impl Overlay {
 		} else {
 			CaptureFrameSourceKind::Window
 		};
-		let framing = (!matches!(effect, HostEffectKind::RecognizeText))
-			.then(|| FrameEffect::for_export(source, window))
-			.flatten();
-		let compression = if matches!(effect, HostEffectKind::RecognizeText) {
-			PngCompression::Original
-		} else {
-			settings::png_compression()
-		};
+		let framing = (!recognizing).then(|| FrameEffect::for_export(source, window)).flatten();
+		let compression = settings::png_compression();
 		let task = cx.background_executor().spawn(async move {
 			if frame.format == ScreenshotFormat::Hdr && effect != HostEffectKind::RecognizeText {
 				let source = if let Some(scroll) = &scroll {
@@ -709,23 +713,36 @@ impl Overlay {
 						.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?,
 				)
 			};
-			let image =
-				if let Some(framing) = framing { framing.render(image, scale)? } else { image };
-			let bytes = compression.encode_with_screen_scale(image.as_image(), scale)?;
 
 			match effect {
-				HostEffectKind::CopyCapture => Ok(Export::Png(bytes)),
-				HostEffectKind::SaveCapture => {
-					platform::save_image(ScreenshotFormat::Sdr, &bytes).map(|_| Export::Saved)
+				HostEffectKind::RecognizeText => {
+					ocr::recognize(image.as_image()).await.map(Export::Text)
 				},
-				HostEffectKind::RecognizeText => ocr::recognize(&bytes).await.map(Export::Text),
+				HostEffectKind::CopyCapture | HostEffectKind::SaveCapture => {
+					let image = if let Some(framing) = framing {
+						framing.render(image, scale)?
+					} else {
+						image
+					};
+					let bytes = compression.encode_with_screen_scale(image.as_image(), scale)?;
+
+					if effect == HostEffectKind::CopyCapture {
+						Ok(Export::Png(bytes))
+					} else {
+						platform::save_image(ScreenshotFormat::Sdr, &bytes).map(|_| Export::Saved)
+					}
+				},
 			}
 		});
 
 		cx.spawn_in(window, async move |this, cx| {
 			let output = task.await;
-			let _ = this
-				.update_in(cx, |this, window, cx| this.finish_export(effect, output, window, cx));
+
+			drop(progress);
+
+			let _ = this.update_in(cx, |this, window, cx| {
+				this.finish_export(effect, output, notice.as_ref(), window, cx);
+			});
 		})
 		.detach();
 	}
@@ -733,6 +750,7 @@ impl Overlay {
 		&mut self,
 		effect: HostEffectKind,
 		output: Result<Export>,
+		notice: Option<&toast::Location>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
@@ -747,7 +765,9 @@ impl Overlay {
 				window.remove_window();
 			},
 			Ok(Delivery::NoText) => {
-				toast::show("No text found in this selection.", window, cx);
+				if let Some(notice) = notice {
+					notice.show("No text found in this selection.", cx);
+				}
 
 				window.remove_window();
 			},
@@ -756,7 +776,9 @@ impl Overlay {
 
 				match effect {
 					HostEffectKind::RecognizeText => {
-						toast::show(ocr::failure_message(&error), window, cx);
+						if let Some(notice) = notice {
+							notice.show(ocr::failure_message(&error), cx);
+						}
 
 						window.remove_window();
 					},

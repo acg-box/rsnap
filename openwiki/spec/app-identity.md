@@ -2,10 +2,20 @@
 title: "Rsnap App Identity Contract"
 description: "Normative requirements and invariants for Rsnap App Identity Contract."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-07T09:18:12.953Z
+sources:
+  - id: openwiki-source-3ec4a0012465b6f222219516
+    resource: repo://apps/rsnap/src/macos/identity.rs
+  - id: openwiki-source-62ec192f130ea6de1edd9124
+    resource: repo://apps/rsnap/src/startup.rs
+  - id: openwiki-source-cab15c5ddc9fa1b90859d34e
+    resource: repo://scripts/build-macos.ts
+generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
 ---
 # Rsnap App Identity Contract
 
@@ -38,8 +48,7 @@ Defines:
 - The macOS app bundle is `Rsnap.app`.
 - `CFBundleName` and `CFBundleDisplayName` must resolve to `Rsnap` for the staged native host
   bundle.
-- Permission recovery drag chips and other UI affordances that represent the dragged bundle must
-  show `Rsnap.app`.
+- Permission instructions refer to `Rsnap.app` when the user chooses the application bundle.
 - User-facing Settings, permission, onboarding, README, and runtime error text should use
   `Rsnap` when referring to the app or product.
 - The default saved-capture filename prefix is `Rsnap`.
@@ -51,12 +60,13 @@ contract:
 
 - Repository slug and URLs: `acg-box/rsnap`.
 - Cargo package names, crate names, binary package selectors, and source paths such as
-  `rsnap`, `rsnap-capture-core`, `rsnap-host-ffi`, and `apps/rsnap/`.
+  `rsnap`, `rsnap-capture-core`, and `apps/rsnap/`.
 - Environment variables and build-time constants such as `RSNAP_NATIVE_HOST_STAGE_DIR`.
-- Bundle identifier and preference domain: `ink.hack.rsnap`.
+- Production bundle identifier and preference domain: `box.acg.rsnap`.
+- Interactive smoke bundle identifier and preference domain: `box.acg.rsnap.smoke`.
+- macOS application support: `~/Library/Application Support/box.acg.rsnap/`.
 - Telemetry schemas and log predicates such as `rsnap.native_host.telemetry/1` and
   `rsnap.rust.telemetry/1`.
-- C ABI symbols, headers, and Swift module bridge names containing `rsnap` or `Rsnap`.
 - Local build directories such as `target/rsnap-native-host/`.
 
 ## Packaging invariant
@@ -64,3 +74,10 @@ contract:
 Local staging, release packaging, and launcher fallback lookup must all use
 `target/rsnap-native-host/Rsnap.app` unless `RSNAP_NATIVE_HOST_STAGE_DIR` overrides only the stage
 directory. The override must still contain `Rsnap.app`, not `rsnap.app`.
+
+## Upgrade from the previous identity
+
+The first normal production launch imports known shortcuts and preferences into
+the new domain. The new domain takes precedence when a value already exists.
+Privacy approvals and login-item registration are managed by macOS for the new
+identity. Smoke and verification launches skip first-run migration.
