@@ -1,161 +1,299 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Rsnap - macOS-first screenshot capture</title>
-    <meta
-      name="description"
-      content="Rsnap is a macOS-first screenshot tool for frozen regions, pixel inspection, OCR, and annotation."
-    />
-    <meta name="theme-color" content="#050506" />
-    <meta property="og:title" content="Rsnap" />
-    <meta
-      property="og:description"
-      content="Capture, annotate, and copy screenshots on macOS."
-    />
-    <meta property="og:type" content="website" />
-    <link rel="icon" href="./assets/app-icon/generated/app-icon-default-preview.png" />
-    <link rel="apple-touch-icon" href="./assets/app-icon/generated/app-icon-default-preview.png" />
-    <link rel="stylesheet" href="./site/styles.css" />
-  </head>
-  <body>
-    <canvas id="capture-field" aria-hidden="true"></canvas>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Rsnap — Screenshots for macOS</title>
+		<meta
+			name="description"
+			content="Capture windows and scrolling pages, add annotations, and copy text with on-device OCR in Rsnap, a free and open-source macOS app."
+		/>
+		<meta name="theme-color" content="#181f2a" />
+		<meta property="og:title" content="Rsnap — Screenshots for macOS" />
+		<meta
+			property="og:description"
+			content="Capture windows and scrolling pages, add annotations, and copy text with on-device OCR."
+		/>
+		<link rel="canonical" href="https://acg-box.github.io/rsnap/" />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content="https://acg-box.github.io/rsnap/" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta
+			property="og:image"
+			content="https://acg-box.github.io/rsnap/site/media/rsnap-demo-poster.webp"
+		/>
+		<meta property="og:image:width" content="1440" />
+		<meta property="og:image:height" content="810" />
+		<meta property="og:image:alt" content="Rsnap’s color magnifier sampling the Kyoto demo image." />
+		<link rel="icon" href="./apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png" />
+		<link
+			rel="apple-touch-icon"
+			href="./apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
+		/>
+		<link rel="stylesheet" href="./site/styles.css" />
+	</head>
+	<body>
+		<a class="skip-link" href="#main">Skip to content</a>
 
-    <header class="site-header" aria-label="Primary">
-      <a class="brand-lockup" href="#top" aria-label="Rsnap home">
-        <img src="./assets/app-icon/generated/app-icon-default-preview.png" alt="" />
-        <span>Rsnap</span>
-      </a>
-      <nav class="nav-links" aria-label="Site">
-        <a href="https://github.com/acg-box/rsnap" rel="noreferrer">GitHub</a>
-      </nav>
-    </header>
+		<header class="site-header">
+			<div class="rail header-content">
+				<a class="brand" href="./">
+					<img
+						alt=""
+						src="./apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
+						width="42"
+						height="42"
+					/>
+					<span>Rsnap</span>
+				</a>
+				<nav class="site-nav" aria-label="Main">
+					<a href="#features">Features</a>
+					<a href="#getting-started">Getting started</a>
+					<a href="https://github.com/acg-box/rsnap">GitHub</a>
+				</nav>
+			</div>
+		</header>
 
-    <main id="top">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow">Screenshots for macOS</p>
-          <h1 id="hero-title">Rsnap</h1>
-          <p class="hero-line">Capture, annotate, and copy.</p>
-          <p class="hero-text">
-            Press ⌥X to select an area, or ⌥⇧X to freeze the screen before selecting.
-          </p>
-          <div class="hero-actions" aria-label="Primary actions">
-            <a
-              class="button button-primary"
-              href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip"
-            >
-              Download for macOS
-            </a>
-            <a class="button button-secondary" href="https://x.com/acgbox" rel="noreferrer">
-              Follow @acgbox on X
-            </a>
-          </div>
-        </div>
-      </section>
+		<main id="main" tabindex="-1">
+			<section class="hero" aria-labelledby="hero-title">
+				<div class="rail hero-content">
+					<div class="hero-copy">
+						<h1 id="hero-title">
+							Screenshots with<br class="hero-break" />
+							a lighter touch.
+						</h1>
+						<p class="hero-summary">
+							Capture an area, a window, or a scrolling page. Mark it up and copy the image or its text.
+						</p>
+						<div class="actions">
+							<a
+								class="button button-primary"
+								href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip"
+							>
+								Download for macOS
+							</a>
+							<a class="button button-secondary" href="#demo">Watch the demo</a>
+						</div>
+						<p class="compatibility">
+							<span>Free and open source</span>
+							<span class="compatibility-divider" aria-hidden="true">·</span>
+							<span>Apple silicon</span>
+							<span class="compatibility-divider" aria-hidden="true">·</span>
+							<span>macOS 14+</span>
+						</p>
+					</div>
+				</div>
+				<div class="hero-art" aria-hidden="true">
+					<canvas id="capture-field"></canvas>
+				</div>
+			</section>
 
-      <section class="intro-band" aria-labelledby="intro-title">
-        <div class="section-inner intro-grid">
-          <p class="section-number">01</p>
-          <h2 id="intro-title">Capture windows and selected areas</h2>
-          <p>
-            Start from the menu bar or a keyboard shortcut. Copy a screenshot, save a PNG, or copy text from a selection.
-          </p>
-        </div>
-      </section>
+			<section class="demo" id="demo" aria-labelledby="demo-title">
+				<div class="rail">
+					<h2 id="demo-title">Rsnap in action</h2>
+				</div>
+				<video
+					controls
+					playsinline
+					preload="none"
+					width="2560"
+					height="1440"
+					poster="./site/media/rsnap-demo-poster.webp"
+					aria-labelledby="demo-title"
+					aria-describedby="demo-note"
+				>
+					<source src="./site/media/rsnap-demo.mp4" type="video/mp4" />
+					<track
+						kind="captions"
+						label="English"
+						srclang="en"
+						src="./site/media/rsnap-demo-en.vtt"
+						default
+					/>
+					<track
+						kind="chapters"
+						label="Chapters"
+						srclang="en"
+						src="./site/media/rsnap-demo-chapters-en.vtt"
+					/>
+					<a href="./site/media/rsnap-demo.mp4">Open the video</a>
+				</video>
+				<div class="rail">
+					<nav class="demo-chapters" aria-labelledby="demo-chapters-title" hidden>
+						<h3 id="demo-chapters-title">Chapters</h3>
+						<ol role="list"></ol>
+					</nav>
+					<p class="media-note" id="demo-note">The narration and Kyoto scene were generated with AI.</p>
+				</div>
+			</section>
 
-      <section class="flow-section" id="flow" aria-labelledby="flow-title">
-        <div class="section-inner">
-          <p class="section-number">02</p>
-          <h2 id="flow-title">How to take a screenshot</h2>
-          <div class="flow-steps">
-            <article>
-              <span>01</span>
-              <h3>Start a screenshot</h3>
-              <p>Press ⌥X to capture the live screen.</p>
-            </article>
-            <article>
-              <span>02</span>
-              <h3>Select an area</h3>
-              <p>Drag to select an area or click a window.</p>
-            </article>
-            <article>
-              <span>03</span>
-              <h3>Copy or save</h3>
-            <p>Press Space to copy the image, ⌘S to save it, or R to copy its text.</p>
-            </article>
-          </div>
-        </div>
-      </section>
+			<section class="features section-space rail" id="features" aria-labelledby="features-title">
+				<h2 class="section-heading" id="features-title">Capture, edit, and export.</h2>
+				<div class="feature-grid">
+					<article>
+						<h3>Capture a right-click menu</h3>
+						<p>
+							Clicking away can close a right-click menu. With it open, press
+							<kbd aria-label="Option Shift X">⌥⇧X</kbd> (Quick Screenshot) to freeze
+							the screen, then drag around the menu.
+						</p>
+					</article>
+					<article>
+						<h3>Match a color from the screen</h3>
+						<p>
+							Read the color code under the pointer. Press <kbd>Tab</kbd> to zoom
+							in on the 9 × 9 pixels around it. Liquid Glass is available on macOS 26 or later.
+						</p>
+					</article>
+					<article>
+						<h3>Center and annotate</h3>
+						<p>
+							After dragging a selection, press <kbd>C</kbd> to center the subject
+							when there’s room. Add arrows, text, or pen strokes. Use Mosaic to
+							pixelate a detail or Spotlight to dim the area around it.
+						</p>
+					</article>
+					<article>
+						<h3>Capture a long page in one image</h3>
+						<p>
+							Select the scrolling area and leave fixed sidebars out.
+							Choose <strong>Scroll</strong>, then scroll through the content you
+							want to capture. Rsnap joins it into one image.
+						</p>
+					</article>
+					<article>
+						<h3>Copy text without retyping</h3>
+						<p>
+							Copy an error message or text you can’t select on screen.
+							<a href="#ocr">See text recognition options</a>.
+						</p>
+					</article>
+					<article>
+						<h3>Frame and save a screenshot</h3>
+						<p>
+							New installs add an Aurora background. Change it in <strong>Settings → Files</strong>.
+							All three PNG compression settings preserve every pixel. On macOS 15 or later,
+							use HDR (HEIC) to keep HDR highlights.
+						</p>
+					</article>
+				</div>
+			</section>
 
-      <section class="details-section" id="details" aria-labelledby="details-title">
-        <div class="section-inner detail-grid">
-          <div>
-            <p class="section-number">03</p>
-            <h2 id="details-title">Capture tools</h2>
-          </div>
-          <div class="detail-copy">
-            <p>
-              Inspect pixels before selecting an area, then edit the screenshot.
-            </p>
-            <dl>
-              <div>
-                <dt>Live</dt>
-                <dd>Cursor position and RGB sampling stay visible while aiming.</dd>
-              </div>
-              <div>
-                <dt>Frozen</dt>
-                <dd>Space copies, Cmd+S saves, and OCR extracts text from the result.</dd>
-              </div>
-              <div>
-                <dt>Annotate</dt>
-                <dd>Use pen, arrow, text, mosaic, and spotlight tools before copying or saving.</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </section>
+			<section class="ocr section-space" id="ocr" aria-labelledby="ocr-title">
+				<div class="rail split" id="details">
+					<div>
+						<h2 class="section-heading" id="ocr-title">Text recognition</h2>
+						<p class="section-summary">
+							Select the area with text and press <kbd>R</kbd> to copy it.
+							Rsnap reads the text on your Mac.
+						</p>
+						<details class="demo-result">
+							<summary id="demo-ocr-result">Read the PaddleOCR result</summary>
+							<div class="demo-result-text">
+								<p lang="en">A morning in Kyoto</p>
+								<p lang="en">Walk by the Kamo River</p>
+								<p lang="ja">京都の朝を歩く</p>
+								<p lang="zh-Hans">沿着鸭川散步</p>
+								<p lang="zh-Hant">沿著鴨川散步</p>
+								<p lang="fr">Balade au bord de la rivière</p>
+								<p lang="es">Paseo junto al río</p>
+								<p lang="en">Start by the river</p>
+							</div>
+						</details>
+					</div>
+					<div class="engine-content">
+						<dl class="engine-options">
+							<div>
+								<dt>Apple Vision</dt>
+								<dd>Included and ready to use</dd>
+							</div>
+							<div>
+								<dt>PaddleOCR</dt>
+								<dd>Optional <span aria-hidden="true">·</span> About 31 MB of models</dd>
+							</div>
+						</dl>
+						<div class="ocr-setup">
+							<p>
+								Try PaddleOCR for screenshots with a mix of languages, such as Japanese,
+								Chinese, and English. In <strong>Settings → General → Text recognition</strong>,
+								click <strong>Install and use</strong> to install the models and switch to PaddleOCR.
+							</p>
+							<p>
+								Choose <strong>Apple Vision</strong> under <strong>Engine</strong> to switch
+								back. To free storage as well, choose <strong>Remove models</strong>.
+							</p>
+						</div>
+					</div>
+				</div>
+			</section>
 
-      <section class="creator-band" aria-labelledby="creator-title">
-        <div class="section-inner creator-grid">
-          <p class="section-number">04</p>
-          <div>
-            <h2 id="creator-title">Project links</h2>
-            <p>
-              Read the <a href="https://github.com/acg-box/rsnap/releases">release notes</a>,
-              <a href="https://github.com/acg-box/rsnap/issues">report an issue</a>,
-              or follow <a href="https://x.com/acgbox">@acgbox on X</a>.
-            </p>
-          </div>
-        </div>
-      </section>
+			<section
+				class="guide section-space rail split"
+				id="getting-started"
+				aria-labelledby="guide-title"
+			>
+				<div id="flow">
+					<h2 class="section-heading" id="guide-title">Take your first screenshot.</h2>
+					<p class="section-summary">
+						Open the Rsnap ZIP. Move Rsnap.app to Applications and open it there.
+						Look for Rsnap in the menu bar.
+					</p>
+					<details class="permission-help">
+						<summary id="screen-recording">Allow screen recording</summary>
+						<p>
+							Rsnap needs this permission to take screenshots. In
+							<strong>System Settings → Privacy &amp; Security</strong>, open
+							<strong>Screen &amp; System Audio Recording</strong>
+							(<strong>Screen Recording</strong> on macOS 14) and turn on Rsnap.
+							If it’s missing, click <strong>+</strong> and select Rsnap from Applications.
+							Reopen Rsnap if macOS asks, then try again.
+						</p>
+					</details>
+				</div>
+				<ol class="steps">
+					<li>
+						<div>
+							<h3>Start a capture</h3>
+							<p>
+								Press <kbd aria-label="Option X">⌥X</kbd> or open the Rsnap menu in the
+								menu bar and choose <strong>New Screenshot</strong>. If Rsnap
+								opens Settings, click <strong>Request Access…</strong> under
+								<strong>Permissions</strong>, then
+								<a href="#screen-recording">allow screen recording in macOS</a>.
+							</p>
+						</div>
+					</li>
+					<li>
+						<div>
+							<h3>Choose what to capture</h3>
+							<p>
+								Drag to select an area or click a highlighted window. To capture the whole
+								display, click the desktop when no window is highlighted.
+							</p>
+						</div>
+					</li>
+					<li>
+						<div>
+							<h3>Copy or save</h3>
+							<p>
+								Press <kbd>Space</kbd> to copy the image or <kbd aria-label="Command S">⌘S</kbd>
+								to save it. Rsnap saves to your Desktop by default.
+							</p>
+						</div>
+					</li>
+				</ol>
+			</section>
+		</main>
 
-      <section class="final-cta" aria-labelledby="final-title">
-        <div class="section-inner">
-          <h2 id="final-title">Download Rsnap for macOS</h2>
-          <a
-            class="button button-primary"
-            href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip"
-          >
-            Download latest macOS zip
-          </a>
-        </div>
-      </section>
-    </main>
-
-    <footer class="site-footer">
-      <span>Rsnap</span>
-      <a href="https://github.com/acg-box/rsnap/blob/main/LICENSE">GPL-3.0</a>
-      <a href="https://github.com/acg-box/rsnap">acg-box/rsnap</a>
-    </footer>
-
-    <noscript>
-      <div class="noscript">
-        Enable JavaScript to see the animated background.
-      </div>
-    </noscript>
-
-    <script type="module" src="./site/main.js"></script>
-  </body>
+		<footer class="site-footer rail">
+			<a class="brand" href="./">Rsnap</a>
+			<nav class="site-nav" aria-label="Project">
+				<a href="https://github.com/acg-box/rsnap/releases">Release notes</a>
+				<a href="https://github.com/acg-box/rsnap/issues">GitHub Issues</a>
+				<a href="https://github.com/acg-box/rsnap/blob/main/LICENSE">GPL-3.0</a>
+			</nav>
+		</footer>
+		<script type="module" src="./site/demo.js"></script>
+		<script type="module" src="./site/main.js"></script>
+	</body>
 </html>

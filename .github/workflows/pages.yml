@@ -11,7 +11,7 @@ on:
       - main
     paths:
       - ".github/workflows/pages.yml"
-      - "assets/app-icon/generated/app-icon-default-preview.png"
+      - "apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
       - "index.html"
       - "site/**"
   pull_request:
@@ -19,7 +19,7 @@ on:
       - main
     paths:
       - ".github/workflows/pages.yml"
-      - "assets/app-icon/generated/app-icon-default-preview.png"
+      - "apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
       - "index.html"
       - "site/**"
   workflow_dispatch: {}
@@ -41,20 +41,25 @@ jobs:
           set -euo pipefail
 
           rm -rf _site
-          mkdir -p _site/assets/app-icon/generated
+          mkdir -p _site/apps/rsnap/assets/app-icon/generated
 
           cp index.html _site/
           cp -R site _site/site
           cp \
-            assets/app-icon/generated/app-icon-default-preview.png \
-            _site/assets/app-icon/generated/
+            apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png \
+            _site/apps/rsnap/assets/app-icon/generated/
 
           touch _site/.nojekyll
 
           test -f _site/index.html
+          test -f _site/site/demo.js
           test -f _site/site/main.js
           test -f _site/site/styles.css
-          test -f _site/assets/app-icon/generated/app-icon-default-preview.png
+          test -s _site/site/media/rsnap-demo.mp4
+          test -s _site/site/media/rsnap-demo-poster.webp
+          test -s _site/site/media/rsnap-demo-en.vtt
+          test -s _site/site/media/rsnap-demo-chapters-en.vtt
+          test -f _site/apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png
 
       - name: Configure Pages
         if: github.event_name != 'pull_request'
