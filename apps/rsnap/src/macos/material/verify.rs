@@ -3,12 +3,13 @@ use std::ptr;
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use objc2::{MainThreadMarker, MainThreadOnly as _, runtime::AnyClass};
+use objc2_app_kit::NSVisualEffectBlendingMode;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
 };
 
-use crate::macos::material::{LiquidGlass, selection};
+use crate::macos::material::{LiquidGlass, classic::ClassicGlass, selection};
 
 pub(in crate::macos) fn run() -> Result<()> {
 	let mtm = MainThreadMarker::new().ok_or_eyre("AppKit needs the main thread")?;
@@ -41,26 +42,44 @@ pub(in crate::macos) fn run() -> Result<()> {
 		CGBitmapContextCreateImage(Some(&context)).ok_or_eyre("Cannot create seed image")?;
 	let row = selection::rect(40., 210., 310., 30.);
 	let expanded = selection::rect(40., 210., 310., 60.);
+	let grid = selection::rect(40., 35., 110., 110.);
+	let classic = ClassicGlass::new(&parent, &metal);
+
+	for (hud, loupe, toolbar, scrolling, blend) in [
+		(Some(row), Some(grid), None, false, NSVisualEffectBlendingMode::BehindWindow),
+		(None, None, Some(row), false, NSVisualEffectBlendingMode::WithinWindow),
+		(None, None, Some(expanded), false, NSVisualEffectBlendingMode::WithinWindow),
+		(None, None, Some(row), true, NSVisualEffectBlendingMode::BehindWindow),
+	] {
+		classic.place(hud, loupe, toolbar, scrolling);
+
+		eyre::ensure!(classic.verify(hud, loupe, toolbar, blend), "Classic Glass placement");
+	}
+
+	classic.place(None, None, None, false);
 
 	for clear in [true, false] {
 		let glass = LiquidGlass::new(class, &metal, &parent, clear, None, mtm);
 
-		LiquidGlass::place(&glass.hud, Some(row));
-		LiquidGlass::place(&glass.loupe, Some(selection::rect(40., 35., 150., 150.)));
+		for loupe in [Some(grid), Some(grid), None, Some(grid)] {
+			glass.place_live(Some(row), loupe);
 
-		eyre::ensure!(
-			!glass.hud.isHidden() && !glass.loupe.isHidden() && glass.toolbar.isHidden(),
-			"Live surface visibility"
-		);
+			eyre::ensure!(
+				!glass.live.isHidden()
+					&& !glass.hud.isHidden()
+					&& glass.loupe.isHidden() == loupe.is_none()
+					&& glass.toolbar.isHidden(),
+				"Live surface visibility"
+			);
+		}
 
-		LiquidGlass::place(&glass.hud, None);
-		LiquidGlass::place(&glass.loupe, None);
+		glass.place_live(None, None);
 
 		for frame in [row, expanded, row, expanded, row] {
 			LiquidGlass::place(&glass.toolbar, Some(frame));
 
 			eyre::ensure!(
-				glass.hud.isHidden() && glass.loupe.isHidden() && !glass.toolbar.isHidden(),
+				glass.live.isHidden() && !glass.toolbar.isHidden(),
 				"Frozen surface visibility"
 			);
 			eyre::ensure!(
@@ -83,9 +102,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 		);
 	}
 
-	println!(
-		"PASS clear and regular glass: HUD, loupe, toolbar resize and retained scroll backdrop (offscreen)"
-	);
+	println!("PASS Classic Glass and Clear/Regular Liquid Glass view transitions (offscreen)");
 
 	Ok(())
 }

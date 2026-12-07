@@ -153,6 +153,11 @@ pub(super) enum Change {
 	Sample,
 	Pointer,
 }
+impl Change {
+	pub(super) fn needs_frame(self, busy: bool, dragging: bool) -> bool {
+		self == Self::Pointer || (!busy && !dragging)
+	}
+}
 
 #[cfg(feature = "hud-bench")]
 pub(super) fn record_frame(
@@ -250,4 +255,20 @@ pub(in crate::macos) fn start_trace() {
 #[cfg(feature = "hud-bench")]
 pub(in crate::macos) fn finish_trace() -> Vec<TickTimes> {
 	TRACE.take().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+	use crate::macos::overlay::display_clock::Change;
+
+	#[test]
+	fn hidden_samples_do_not_wake_the_clock_or_block_pointer_updates() {
+		for (busy, dragging) in [(false, true), (true, false), (true, true)] {
+			assert!(!Change::Sample.needs_frame(busy, dragging));
+			assert!(Change::Pointer.needs_frame(busy, dragging));
+		}
+
+		assert!(Change::Sample.needs_frame(false, false));
+		assert!(Change::Pointer.needs_frame(false, false));
+	}
 }

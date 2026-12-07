@@ -9,8 +9,8 @@ use image::RgbaImage;
 use objc2_quartz_core::CATransaction;
 
 use crate::macos::foreground::{Chrome, Content};
-use crate::macos::material::Backdrop;
 use crate::macos::material::Frame;
+use crate::macos::material::{self, Backdrop};
 use crate::macos::overlay::chrome::{self, HALO};
 use crate::macos::overlay::{Overlay, Phase};
 use crate::macos::platform;
@@ -26,7 +26,7 @@ impl Overlay {
 		let live = self.core.scene_model().mode == CaptureMode::Live;
 
 		if let Some(material) = &self.material {
-			material.selection.set_live_hit_region(live);
+			material.selection.set_live_hit_region(live && (self.quick || !material.liquid));
 		}
 
 		gpui::div()
@@ -181,11 +181,11 @@ impl Overlay {
 				Some(image) if self.scroll.is_some() => {
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
 				},
-				Some(image) => Backdrop::Frozen(image),
+				Some(_) => Backdrop::Frozen,
 				None => Backdrop::Live,
 			};
 
-			mat.place(show_primary.then_some(primary), loupe, desktop, dark);
+			mat.place(show_primary.then_some(primary), loupe, desktop);
 
 			if show_primary {
 				let content = if frozen {
@@ -256,6 +256,17 @@ impl Overlay {
 		let (x, y) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let side = loupe.then_some(chrome::Loupe::CELLS);
 
+		if let Some(direct) = &self.direct_sample {
+			if self.busy || self.core.scene_model().status_message.is_some() {
+				return (None, None);
+			}
+
+			return self
+				.live
+				.as_ref()
+				.map_or_else(|| (None, None), |feed| direct.sample(feed, (x, y), loupe));
+		}
+		#[cfg(feature = "hud-bench")]
 		if let Some(feed) = &self.live {
 			return feed.pointer_sample(monitor, x, y, side);
 		}
@@ -320,8 +331,23 @@ impl Overlay {
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);
 
-			self.place_native(primary, loupe.as_ref().map(|l| l.frame), rgb, dark, false);
+			let loupe_frame = loupe.as_ref().map(|l| l.frame);
+
+			self.place_native(primary, loupe_frame, rgb, dark, false);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
+
+			if let Some(direct) = &self.direct_sample {
+				if show_hud && !self.busy && scene.status_message.is_none() {
+					direct.update(
+						mat,
+						pointer,
+						[Some(primary), loupe_frame],
+						scene.highlighted_window.and_then(|w| w.global_rect()),
+					);
+				} else {
+					direct.hide(mat);
+				}
+			}
 
 			CATransaction::commit();
 
@@ -346,6 +372,23 @@ impl Overlay {
 			if let Some(loupe) = loupe {
 				root = root.child(loupe.element(self.material.as_ref(), dark));
 			}
+		}
+		if !self.quick {
+			let scale = f64::from(self.frame.monitor.scale_factor());
+
+			for (outer, width, color) in material::sampling_halo_rings(scale) {
+				let outer = outer as f32;
+				let frame = (pointer.0 - outer, pointer.1 - outer, 2. * outer, 2. * outer);
+
+				root = root.child(
+					chrome::frame(frame)
+						.rounded_full()
+						.border(gpui::px(width as f32))
+						.border_color(gpui::rgba(color)),
+				);
+			}
+
+			return root;
 		}
 
 		for (diameter, color, shadow, blur) in HALO {

@@ -152,9 +152,13 @@ struct Fixture {
 }
 impl Fixture {
 	fn present(&mut self, window: &Window) -> Result<()> {
-		let mat = Material::new(window).ok_or_eyre("Cannot attach native material")?;
+		let mut mat = Material::new(window, None).ok_or_eyre("Cannot attach native material")?;
 
 		eyre::ensure!(mat.liquid, "Select Liquid Glass for the fixture");
+
+		if env::args_os().any(|arg| arg == "--direct-sampling") {
+			mat.enable_direct_sampling();
+		}
 
 		let mtm = MainThreadMarker::new().ok_or_eyre("Expected the main thread")?;
 		let source = NSImageView::initWithFrame(NSImageView::alloc(mtm), mat.backing.frame());
@@ -228,7 +232,7 @@ impl Fixture {
 			Scene::Toolbar | Scene::Expanded | Scene::Collapsed => {
 				mat.freeze(&self.pattern);
 
-				Backdrop::Frozen(&self.pattern)
+				Backdrop::Frozen
 			},
 			Scene::Scroll => Backdrop::Scrolling(&self.pattern, None),
 			Scene::Scrolled => Backdrop::Scrolling(&self.pattern, self.pixels.clone()),
@@ -246,7 +250,6 @@ impl Fixture {
 			primary.filter(|_| scene.primary_glass()),
 			loupe.as_ref().map(|l| l.frame),
 			desktop,
-			false,
 		);
 		// Leave the reference stripes inside the selection and both glass panes outside it.
 		mat.selection.update(loupe.as_ref().map(|l| Selection {
