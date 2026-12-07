@@ -1,7 +1,7 @@
 //! Native frosted glass for live HUDs and the frozen toolbar.
 use objc2::{MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{
-	NSView, NSVisualEffectBlendingMode as Blend, NSVisualEffectMaterial, NSVisualEffectState,
+	NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
 	NSVisualEffectView, NSWindowOrderingMode,
 };
 use objc2_foundation::NSRect;
@@ -21,7 +21,7 @@ impl ClassicGlass {
 
 			view.setMaterial(NSVisualEffectMaterial::Popover);
 			view.setState(NSVisualEffectState::Active);
-			view.setBlendingMode(Blend::BehindWindow);
+			view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
 			view.setWantsLayer(true);
 			view.setHidden(true);
 
@@ -53,7 +53,11 @@ impl ClassicGlass {
 
 		if toolbar.is_some() {
 			// The frozen image is in our window. The scrolling desktop is behind it.
-			let blend = if scrolling { Blend::BehindWindow } else { Blend::WithinWindow };
+			let blend = if scrolling {
+				NSVisualEffectBlendingMode::BehindWindow
+			} else {
+				NSVisualEffectBlendingMode::WithinWindow
+			};
 
 			if self.toolbar.blendingMode() != blend {
 				self.toolbar.setBlendingMode(blend);
@@ -89,7 +93,7 @@ impl ClassicGlass {
 		live_hud: Option<NSRect>,
 		loupe: Option<NSRect>,
 		toolbar: Option<NSRect>,
-		blend: Blend,
+		blend: NSVisualEffectBlendingMode,
 	) -> bool {
 		[(&self.hud, live_hud), (&self.loupe, loupe), (&self.toolbar, toolbar)].into_iter().all(
 			|(view, frame)| match frame {

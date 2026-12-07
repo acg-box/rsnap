@@ -23,7 +23,11 @@ use crate::macos::material::window_test::bench::compare::TRACE_Y;
 use crate::macos::material::window_test::bench::{self, input::Replay};
 use crate::macos::material::window_test::record::Recorder;
 use crate::macos::platform::hover;
-use crate::macos::{capture, material::window_test::WIDTH, overlay::display_clock};
+use crate::macos::{
+	capture::{self, StreamPurpose},
+	material::window_test::WIDTH,
+	overlay::display_clock,
+};
 use rsnap_capture_core::HostEvent;
 
 const INITIAL_X: i32 = 16;
@@ -112,9 +116,7 @@ async fn measure_startup(
 	let seed = CGPoint::new(f64::from(INITIAL_X) + 0.5, f64::from(TRACE_Y));
 
 	overlay
-		.update(cx, |v, w, cx| {
-			v.start_live_samples(capture::StreamPurpose::Pointer(Some(seed)), w, cx)
-		})
+		.update(cx, |v, w, cx| v.start_live_samples(StreamPurpose::Pointer(Some(seed)), w, cx))
 		.map_err(Error::msg)?;
 
 	let frame = prepare.await.map_err(Error::msg)?;

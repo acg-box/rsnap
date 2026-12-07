@@ -41,6 +41,7 @@ use objc2_core_graphics::CGPreflightScreenCaptureAccess;
 use objc2_foundation::NSString;
 use objc2_foundation::NSURL;
 
+use capture::StreamPurpose;
 use ocr::ARGUMENT;
 use overlay::Overlay;
 use overlay::Recovery;
@@ -295,7 +296,7 @@ async fn acquire_overlay(
 	let (native, surface) = handle
 		.update(cx, |overlay, w, cx| {
 			if !quick {
-				overlay.start_live_samples(capture::StreamPurpose::DirectPointer, w, cx);
+				overlay.start_live_samples(StreamPurpose::DirectPointer, w, cx);
 			}
 
 			let view = platform::native_view(w)?;

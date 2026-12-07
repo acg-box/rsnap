@@ -9,25 +9,24 @@ use objc2_core_graphics::{
 	CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
 	kCGColorSpaceSRGB,
 };
+use objc2_foundation::NSRect;
 use objc2_quartz_core::{CALayer, kCAFilterNearest};
-use rsnap_capture_core::{
-	DisplayPointRect, GlobalRect, MonitorRect, RectPoints, Rgb, loupe_patch_rgba_from_bgra_frame,
-};
 
-use crate::macos::material::{Frame, Material, sampling_halo_rings};
-use crate::macos::stream::LiveFeed;
-
-use super::chrome::Loupe;
-use super::direct_proof::{
+use crate::macos::material::{self, Frame, Material};
+use crate::macos::overlay::chrome::Loupe;
+use crate::macos::overlay::direct_proof::{
 	DirectProof, HollowRing, WITNESS_HEIGHT, WITNESS_PALETTE, WITNESS_WIDTH, Witness,
 };
+use crate::macos::stream::LiveFeed;
+use rsnap_capture_core::{DisplayPointRect, GlobalRect, MonitorRect, RectPoints, Rgb};
 
-// The native hover outline can extend beyond the selected window's border.
-const HOVER_GUARD: f32 = 8.;
+type Sample = (Option<Rgb>, Option<RgbaImage>);
+
 // The glass host clips its live material to this same padded footprint.
 pub(in crate::macos) const PANEL_GUARD: f32 = 16.;
 
-type Sample = (Option<Rgb>, Option<RgbaImage>);
+// The native hover outline can extend beyond the selected window's border.
+const HOVER_GUARD: f32 = 8.;
 
 pub(super) struct DirectSampling {
 	monitor: MonitorRect,
@@ -37,21 +36,11 @@ pub(super) struct DirectSampling {
 	#[cfg(feature = "hud-bench")]
 	verify: bool,
 }
-
-struct State {
-	proof: DirectProof,
-	stamp: Option<Stamp>,
-}
-
-struct Stamp {
-	layer: Retained<CALayer>,
-	shown: Option<Witness>,
-}
-
 impl DirectSampling {
 	pub(super) fn new(monitor: MonitorRect) -> Option<Self> {
 		let scale = monitor.scale_factor();
 		let display = RectPoints::new(0, 0, monitor.width, monitor.height).scaled(scale);
+
 		Some(Self {
 			monitor,
 			display,
@@ -74,6 +63,7 @@ impl DirectSampling {
 	) {
 		let Some(center) = self.center(pointer) else {
 			self.hide(mat);
+
 			return;
 		};
 		let hole = self.around(center, 4);
@@ -88,11 +78,13 @@ impl DirectSampling {
 			[a, b] => a.or(b),
 		}
 		.and_then(|frame| self.pixels(inset(frame, -PANEL_GUARD)));
-		let (outer, _, _) = sampling_halo_rings(f64::from(self.monitor.scale_factor()))[2];
+		let (outer, _, _) =
+			material::sampling_halo_rings(f64::from(self.monitor.scale_factor()))[2];
 		let radius = (outer * f64::from(self.monitor.scale_factor())).ceil() as u32 + 2;
 		let ring = HollowRing { bounds: self.around(center, radius), center: hole };
 		let Some(origin) = self.stamp_origin(center) else {
 			self.hide(mat);
+
 			return;
 		};
 		let mut state = self.state.borrow_mut();
@@ -111,12 +103,15 @@ impl DirectSampling {
 		}
 
 		drop(state);
+
 		self.hide(mat);
 	}
 
 	pub(super) fn hide(&self, mat: &Material) {
 		mat.selection.set_sample_cutout(None);
+
 		let mut state = self.state.borrow_mut();
+
 		state.proof.clear();
 
 		if let Some(stamp) = &mut state.stamp
@@ -139,12 +134,16 @@ impl DirectSampling {
 			if !state.proof.permits(pixels, center, side) {
 				return None;
 			}
+
 			let (_, _, rgb) = pixels.sample_at(bounds, x, y)?;
 			let patch = if loupe {
-				Some(loupe_patch_rgba_from_bgra_frame(pixels, bounds, x, y, side)?)
+				Some(rsnap_capture_core::loupe_patch_rgba_from_bgra_frame(
+					pixels, bounds, x, y, side,
+				)?)
 			} else {
 				None
 			};
+
 			#[cfg(feature = "hud-bench")]
 			if self.verify
 				&& let Some(patch) = &patch
@@ -152,6 +151,7 @@ impl DirectSampling {
 				let hash = patch.as_raw().iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
 					(hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
 				});
+
 				eprintln!(
 					"rsnap_direct_sample x={} y={} frame={_tick} fnv={hash:016x}",
 					center.0, center.1
@@ -167,6 +167,7 @@ impl DirectSampling {
 		if !x.is_finite() || !y.is_finite() || self.display.is_empty() {
 			return None;
 		}
+
 		let scale = f64::from(self.monitor.scale_factor());
 
 		Some((
@@ -180,6 +181,7 @@ impl DirectSampling {
 			// Classic Glass uses a faint screen-wide hit region.
 			return None;
 		}
+
 		let Some(window) = highlight else { return Some(self.display) };
 		let frame = (
 			(window.x - self.monitor.origin.x) as f32,
@@ -233,6 +235,15 @@ impl DirectSampling {
 	}
 }
 
+struct State {
+	proof: DirectProof,
+	stamp: Option<Stamp>,
+}
+
+struct Stamp {
+	layer: Retained<CALayer>,
+	shown: Option<Witness>,
+}
 impl Stamp {
 	fn new(parent: &CALayer) -> Self {
 		let layer = CALayer::layer();
@@ -246,19 +257,16 @@ impl Stamp {
 		Self { layer, shown: None }
 	}
 
-	fn paint(
-		&mut self,
-		witness: Witness,
-		frame: objc2_foundation::NSRect,
-		space: &CGColorSpace,
-	) -> bool {
+	fn paint(&mut self, witness: Witness, frame: NSRect, space: &CGColorSpace) -> bool {
 		if self.shown == Some(witness) {
 			return true;
 		}
+
 		let mut rgba = [0_u8; (WITNESS_WIDTH * WITNESS_HEIGHT * 4) as usize];
 
 		for (pixel, level) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(witness.tones) {
 			let value = WITNESS_PALETTE[usize::from(level)];
+
 			*pixel = [value, value, value, 255];
 		}
 
@@ -286,6 +294,7 @@ impl Stamp {
 		self.layer.setFrame(frame);
 		unsafe { self.layer.setContents(Some(content.as_ref())) };
 		self.layer.setHidden(false);
+
 		self.shown = Some(witness);
 
 		true

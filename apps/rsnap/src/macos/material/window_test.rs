@@ -156,7 +156,7 @@ impl Fixture {
 
 		eyre::ensure!(mat.liquid, "Select Liquid Glass for the fixture");
 
-		if std::env::args_os().any(|arg| arg == "--direct-sampling") {
+		if env::args_os().any(|arg| arg == "--direct-sampling") {
 			mat.enable_direct_sampling();
 		}
 

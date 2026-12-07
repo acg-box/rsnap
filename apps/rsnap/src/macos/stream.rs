@@ -88,6 +88,43 @@ enum Source {
 	},
 }
 
+#[derive(Clone)]
+enum StreamFrame {
+	Desktop(ScreenPixels),
+	Direct(Arc<ReadPixels>, u64),
+	#[cfg(feature = "hud-bench")]
+	Pointer(Arc<ReadPixels>, CGRect),
+}
+#[cfg(feature = "hud-bench")]
+impl StreamFrame {
+	fn sample(
+		&self,
+		monitor: MonitorRect,
+		point: CGPoint,
+		loupe: Option<u32>,
+	) -> (Option<Rgb>, Option<RgbaImage>) {
+		match self {
+			Self::Pointer(pixels, rect)
+				if region::covers(*rect, monitor, point, loupe.unwrap_or(1)) =>
+			{
+				let Some(frame) = pixels.view() else { return (None, None) };
+
+				sample(
+					frame,
+					DisplayPointRect::new(0., 0., rect.size.width, rect.size.height),
+					point.x - rect.origin.x,
+					point.y - rect.origin.y,
+					loupe,
+				)
+			},
+			Self::Desktop(pixels) => {
+				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe)
+			},
+			_ => (None, None),
+		}
+	}
+}
+
 pub(super) struct Latest {
 	#[cfg(feature = "hud-bench")]
 	timed_frames: std::sync::OnceLock<Sender<()>>,
@@ -118,6 +155,7 @@ impl Latest {
 
 			previous
 		};
+
 		#[cfg(not(feature = "hud-bench"))]
 		drop(previous);
 
@@ -429,43 +467,6 @@ impl Drop for ReadPixels {
 	}
 }
 
-#[derive(Clone)]
-enum StreamFrame {
-	Desktop(ScreenPixels),
-	Direct(Arc<ReadPixels>, u64),
-	#[cfg(feature = "hud-bench")]
-	Pointer(Arc<ReadPixels>, CGRect),
-}
-#[cfg(feature = "hud-bench")]
-impl StreamFrame {
-	fn sample(
-		&self,
-		monitor: MonitorRect,
-		point: CGPoint,
-		loupe: Option<u32>,
-	) -> (Option<Rgb>, Option<RgbaImage>) {
-		match self {
-			Self::Pointer(pixels, rect)
-				if region::covers(*rect, monitor, point, loupe.unwrap_or(1)) =>
-			{
-				let Some(frame) = pixels.view() else { return (None, None) };
-
-				sample(
-					frame,
-					DisplayPointRect::new(0., 0., rect.size.width, rect.size.height),
-					point.x - rect.origin.x,
-					point.y - rect.origin.y,
-					loupe,
-				)
-			},
-			Self::Desktop(pixels) => {
-				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe)
-			},
-			_ => (None, None),
-		}
-	}
-}
-
 // ScreenCaptureKit reports WindowServer display time in Mach absolute units.
 #[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
@@ -488,6 +489,11 @@ pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
 
 		Some(CMClock::make_host_time_from_system_units(time.unsignedLongLongValue()).seconds())
 	}
+}
+
+// The sampling core measures y from the bottom. Keep the top row inside its bounds.
+pub(super) fn core_y(height: f64, top: f64) -> f64 {
+	(height - top).min(height.next_down())
 }
 
 // Always publish the newest buffer for pointer motion. A stationary HUD needs a
@@ -540,11 +546,6 @@ fn same_patch(a: BgraFrameView<'_>, b: BgraFrameView<'_>, x: usize, y: usize, si
 			.get(first + left..first + right)
 			.is_some_and(|p| b.bytes.get(other + left..other + right) == Some(p))
 	})
-}
-
-// The sampling core measures y from the bottom. Keep the top row inside its bounds.
-pub(super) fn core_y(height: f64, top: f64) -> f64 {
-	(height - top).min(height.next_down())
 }
 
 fn sample(

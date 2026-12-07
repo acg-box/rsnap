@@ -50,12 +50,7 @@ impl Viewport {
 			contains_halo,
 		})
 	}
-	pub(super) fn follow(
-		&self,
-		screen: NSRect,
-		pointer: NSRect,
-		panels: [Option<NSRect>; 2],
-	) {
+	pub(super) fn follow(&self, screen: NSRect, pointer: NSRect, panels: [Option<NSRect>; 2]) {
 		let Some(required) =
 			viewport_footprint(screen, self.contains_halo.then_some(pointer), panels)
 		else {

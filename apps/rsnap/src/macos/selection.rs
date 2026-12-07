@@ -305,6 +305,7 @@ impl SelectionView {
 		if old == cutout {
 			return;
 		}
+
 		let layer = self.layer().expect("layer-backed selection");
 
 		if let Some(cutout) = cutout {

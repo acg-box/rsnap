@@ -34,6 +34,7 @@ use objc2_core_foundation::CGPoint;
 use objc2_foundation::NSPoint;
 use objc2_quartz_core::CALayer;
 
+use crate::macos::capture::StreamPurpose;
 use crate::macos::material::window_test::bench::source::Source;
 use crate::macos::material::window_test::{self, HEIGHT, MONITOR, WIDTH, record::Recorder};
 use crate::macos::selection;
@@ -187,7 +188,7 @@ fn present_overlay(
 	let (native, surface, layer) = overlay
 		.update(cx, |v, w, cx| {
 			if start_samples {
-				v.start_live_samples(crate::macos::capture::StreamPurpose::Pointer(None), w, cx);
+				v.start_live_samples(StreamPurpose::Pointer(None), w, cx);
 			}
 
 			let view = platform::native_view(w)?;
