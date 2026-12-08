@@ -7,9 +7,10 @@ use objc2::runtime::AnyObject;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGAffineTransformMakeTranslation, CGImage};
 use objc2_core_image::{CIImage, kCIFormatA8, kCIFormatL8, kCIFormatRGBA8, kCIFormatRGBAh};
-use objc2_foundation::{NSData, NSDictionary, ns_string};
+use objc2_foundation::{NSData, NSDictionary};
 
-use crate::macos::{capture, hdr};
+use crate::macos::capture;
+use crate::macos::hdr::CI_CONTEXT;
 
 pub(super) fn align_shape(
 	image: &CGImage,
@@ -107,23 +108,44 @@ pub(in crate::macos) fn apply_shape(
 		let window = CIImage::imageWithCGImage(window);
 		// Source-in keeps frozen color everywhere, including translucent window interiors.
 		let inputs = NSDictionary::from_slices(
-			&[ns_string!("inputBackgroundImage")],
+			&[objc2_foundation::ns_string!("inputBackgroundImage")],
 			&[&*window as &AnyObject],
 		);
 		let shaped = frozen.imageByApplyingFilter_withInputParameters(
-			ns_string!("CISourceInCompositing"),
+			objc2_foundation::ns_string!("CISourceInCompositing"),
 			&inputs,
 		);
 		let contour = contour_stencil(&window, width, height)?;
 		let inputs = NSDictionary::from_slices(
-			&[ns_string!("inputBackgroundImage"), ns_string!("inputMaskImage")],
+			&[
+				objc2_foundation::ns_string!("inputBackgroundImage"),
+				objc2_foundation::ns_string!("inputMaskImage"),
+			],
 			&[&*shaped as &AnyObject, &*contour],
 		);
-		let image = window
-			.imageByApplyingFilter_withInputParameters(ns_string!("CIBlendWithMask"), &inputs);
+		let image = window.imageByApplyingFilter_withInputParameters(
+			objc2_foundation::ns_string!("CIBlendWithMask"),
+			&inputs,
+		);
 
 		render_image(&image, frozen.extent(), source)
 	}
+}
+
+pub(in crate::macos) fn straight_rgba(image: &CGImage) -> Result<RgbaImage, String> {
+	let mut rgba = capture::draw_rgba(image)?;
+
+	for pixel in rgba.pixels_mut() {
+		let [r, g, b, alpha] = &mut pixel.0;
+
+		if (1..=254).contains(alpha) {
+			for channel in [r, g, b] {
+				*channel = straight_channel(*channel, *alpha);
+			}
+		}
+	}
+
+	Ok(rgba)
 }
 
 fn render_image(
@@ -139,12 +161,13 @@ fn render_image(
 		} else {
 			kCIFormatRGBA8
 		};
-		let image = hdr::CI_CONTEXT.createCGImage_fromRect_format_colorSpace(
+		let image = CI_CONTEXT.createCGImage_fromRect_format_colorSpace(
 			image,
 			bounds,
 			format,
 			Some(&space),
 		)?;
+
 		// Transfer the retained CGImage to the capture code's Core Foundation handle.
 		Some(CFRetained::from_raw(NonNull::new_unchecked(Retained::into_raw(image))))
 	}
@@ -156,7 +179,7 @@ fn contour_stencil(window: &CIImage, width: usize, height: usize) -> Option<Reta
 	let bounds = unsafe { window.extent() };
 
 	unsafe {
-		hdr::CI_CONTEXT.render_toBitmap_rowBytes_bounds_format_colorSpace(
+		CI_CONTEXT.render_toBitmap_rowBytes_bounds_format_colorSpace(
 			window,
 			NonNull::from(alpha.as_mut_slice()).cast(),
 			stride,
@@ -213,24 +236,9 @@ fn straight_channel(channel: u8, alpha: u8) -> u8 {
 	straight.min(255) as u8
 }
 
-pub(in crate::macos) fn straight_rgba(image: &CGImage) -> Result<RgbaImage, String> {
-	let mut rgba = capture::draw_rgba(image)?;
-
-	for pixel in rgba.pixels_mut() {
-		let [r, g, b, alpha] = &mut pixel.0;
-
-		if (1..=254).contains(alpha) {
-			for channel in [r, g, b] {
-				*channel = straight_channel(*channel, *alpha);
-			}
-		}
-	}
-
-	Ok(rgba)
-}
-
 #[cfg(test)]
 mod tests {
+	use std::mem;
 	use std::ptr;
 
 	use objc2_core_foundation::{CFData, CGRect, CGSize};
@@ -242,8 +250,9 @@ mod tests {
 	use objc2_core_image::{CIImage, kCIFormatRGBAf};
 	use objc2_foundation::NSData;
 
-	use super::{CFRetained, align_shape, apply_rgba_shape, apply_shape, hdr, straight_rgba};
+	use crate::macos::capture::window_image::{self, CFRetained};
 	use crate::macos::export::ScreenshotFormat;
+	use crate::macos::hdr;
 
 	fn fixture(pixels: &[u8], width: usize, height: usize, hdr: bool) -> CFRetained<CGImage> {
 		let data = CFData::from_bytes(pixels);
@@ -287,8 +296,8 @@ mod tests {
 			2,
 			false,
 		);
-		let padded = align_shape(&shape, 1, 1, 4, 4).expect("positive placement");
-		let rgba = straight_rgba(&padded).expect("aligned RGBA");
+		let padded = window_image::align_shape(&shape, 1, 1, 4, 4).expect("positive placement");
+		let rgba = window_image::straight_rgba(&padded).expect("aligned RGBA");
 
 		assert_eq!(rgba.dimensions(), (4, 4));
 		assert_eq!(rgba.get_pixel(0, 0).0, [0; 4]);
@@ -297,13 +306,14 @@ mod tests {
 		assert_eq!(rgba.get_pixel(1, 2).0, [0, 0, 255, 255]);
 		assert_eq!(rgba.get_pixel(3, 3).0, [0; 4]);
 
-		let cropped = align_shape(&shape, -1, -1, 1, 1).expect("fully contained crop");
-		let rgba = straight_rgba(&cropped).expect("aligned RGBA");
+		let cropped =
+			window_image::align_shape(&shape, -1, -1, 1, 1).expect("fully contained crop");
+		let rgba = window_image::straight_rgba(&cropped).expect("aligned RGBA");
 
 		assert_eq!(rgba.get_pixel(0, 0).0, [255; 4]);
 
-		let mixed = align_shape(&shape, -1, 1, 2, 2).expect("mixed placement");
-		let rgba = straight_rgba(&mixed).expect("aligned RGBA");
+		let mixed = window_image::align_shape(&shape, -1, 1, 2, 2).expect("mixed placement");
+		let rgba = window_image::straight_rgba(&mixed).expect("aligned RGBA");
 
 		assert_eq!(rgba.get_pixel(0, 0).0, [0; 4]);
 		assert_eq!(rgba.get_pixel(0, 1).0, [0, 255, 0, 255]);
@@ -321,11 +331,11 @@ mod tests {
 		let native = fixture(&native, 5, 3, false);
 		let wrong_size = fixture(&[0, 0, 0, 0], 1, 1, false);
 
-		assert!(apply_shape(&frozen, &wrong_size).is_none());
+		assert!(window_image::apply_shape(&frozen, &wrong_size).is_none());
 
-		let shaped = apply_shape(&frozen, &native).expect("native alpha");
-		let rgba = straight_rgba(&shaped).expect("straight RGBA");
-		let original = straight_rgba(&frozen).expect("frozen RGBA");
+		let shaped = window_image::apply_shape(&frozen, &native).expect("native alpha");
+		let rgba = window_image::straight_rgba(&shaped).expect("straight RGBA");
+		let original = window_image::straight_rgba(&frozen).expect("frozen RGBA");
 
 		assert_eq!(rgba.get_pixel(0, 0).0, [0, 0, 0, 0]);
 		assert_eq!(rgba.get_pixel(1, 0).0, [255, 0, 0, 128]);
@@ -334,7 +344,7 @@ mod tests {
 		assert_eq!(rgba.get_pixel(3, 1).0, [0, 255, 0, 255]);
 		assert_eq!(rgba.get_pixel(4, 1).0, [255, 0, 0, 64]);
 		assert_eq!(rgba.get_pixel(1, 2).0, [0, 255, 0, 255]);
-		assert_eq!(apply_rgba_shape(&original, &native), Some(rgba));
+		assert_eq!(window_image::apply_rgba_shape(&original, &native), Some(rgba));
 	}
 
 	#[test]
@@ -354,7 +364,7 @@ mod tests {
 
 		let frozen = fixture(&rgba, width, height, true);
 		let native = fixture(&mask.repeat(height), width, height, false);
-		let shaped = apply_shape(&frozen, &native).expect("native alpha");
+		let shaped = window_image::apply_shape(&frozen, &native).expect("native alpha");
 		let encoded = hdr::encode(&shaped).expect("encode HDR HEIC");
 		let region = CGRect::new(Default::default(), CGSize::new(width as f64, 1.));
 		let space = CGImage::color_space(Some(&frozen)).expect("HDR color space");
@@ -366,7 +376,7 @@ mod tests {
 			hdr::CI_CONTEXT.render_toBitmap_rowBytes_bounds_format_colorSpace(
 				&image,
 				ptr::NonNull::from(&mut rgba).cast(),
-				std::mem::size_of_val(&rgba) as isize,
+				mem::size_of_val(&rgba) as isize,
 				region,
 				kCIFormatRGBAf,
 				Some(&space),

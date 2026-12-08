@@ -360,7 +360,6 @@ impl Settings {
 
 			self.row("Glass style", "", control)
 		};
-
 		let surface = self.group(
 			"Screenshot overlay",
 			[
@@ -578,7 +577,6 @@ impl Settings {
 		#[cfg(debug_assertions)]
 		let status =
 			self.preview_layout.as_ref().and_then(|layout| layout.login_status).unwrap_or(status);
-
 		let on = status == SMAppServiceStatus::Enabled;
 		let startup = if status == SMAppServiceStatus::RequiresApproval {
 			self.row(

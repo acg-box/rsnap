@@ -43,6 +43,7 @@ impl ClassicGlass {
 		let mask = (style == ClassicStyle::Soft).then(|| {
 			let draw = RcBlock::new(|rect: NSRect| {
 				NSColor::whiteColor().colorWithAlphaComponent(0.7).setFill();
+
 				NSRectFill(rect);
 
 				Bool::YES

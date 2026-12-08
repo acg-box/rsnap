@@ -1,4 +1,5 @@
 //! Move one light band around the window while its color changes.
+use std::array;
 use std::{
 	cell::{Cell, OnceCell},
 	f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, SQRT_2},
@@ -12,11 +13,18 @@ use objc2_core_graphics::{
 	CGAffineTransformMake, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider,
 	CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSValue, ns_string};
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSValue};
 use objc2_quartz_core::{
 	CABasicAnimation, CACurrentMediaTime, CAFrameRateRange, CALayer, CAMediaTiming,
 	CAMediaTimingFunction, CAShapeLayer, kCAMediaTimingFunctionLinear,
 };
+
+thread_local! {
+	static STRIPS: Option<[CFRetained<CGImage>; 2]> = Some([
+		color_strip([[9, 43, 144], [71, 10, 143], [154, 38, 8]])?,
+		color_strip([[94, 200, 255], [165, 103, 255], [255, 150, 60]])?,
+	]);
+}
 
 const SPEED_POINTS_PER_SECOND: f64 = 900.;
 const STROKE_WIDTH: f64 = 2.5;
@@ -26,13 +34,6 @@ const REPEATED_PERIODS: usize = 3;
 const BAND_RADIUS: f32 = 0.053;
 // Local x points clockwise on every side. Integer rotations keep the clips axis-aligned.
 const DIRECTIONS: [(f64, f64); 4] = [(1., 0.), (0., -1.), (-1., 0.), (0., 1.)];
-
-thread_local! {
-	static STRIPS: Option<[CFRetained<CGImage>; 2]> = Some([
-		color_strip([[9, 43, 144], [71, 10, 143], [154, 38, 8]])?,
-		color_strip([[94, 200, 255], [165, 103, 255], [255, 150, 60]])?,
-	]);
-}
 
 pub(super) struct Sweep {
 	parent: Retained<CALayer>,
@@ -71,6 +72,7 @@ impl Sweep {
 			edge.setHidden(true);
 			edge.removeAllAnimations();
 		}
+
 		if let Some(corners) = self.corners.get() {
 			for corner in corners {
 				corner.container.setHidden(true);
@@ -86,6 +88,7 @@ impl Sweep {
 
 		if w <= STROKE_WIDTH || h <= STROKE_WIDTH {
 			self.stop();
+
 			return;
 		}
 
@@ -115,6 +118,7 @@ impl Sweep {
 			if length > 0. {
 				edge.setPosition(advance(vertices[i], direction, start));
 				edge.setBounds(rect(0., 0., length, STROKE_WIDTH));
+
 				animate(edge, offset + start - radii[i], length);
 			}
 
@@ -124,13 +128,15 @@ impl Sweep {
 
 			if radius > 0. {
 				let corners =
-					self.corners.get_or_init(|| std::array::from_fn(|_| Corner::new(&self.parent)));
+					self.corners.get_or_init(|| array::from_fn(|_| Corner::new(&self.parent)));
 				let corner = &corners[next];
 				let arc = FRAC_PI_2 * radius;
 				let overscan = corner.place(vertices[next], i, radius, scale);
 
 				animate(&corner.strip, offset - overscan, arc + 2. * overscan);
+
 				corner.container.setHidden(false);
+
 				offset += arc;
 			}
 		}
@@ -140,7 +146,7 @@ impl Sweep {
 		let image: &CFType = &self.strips[usize::from(dark)];
 		let timing =
 			CAMediaTimingFunction::functionWithName(unsafe { kCAMediaTimingFunctionLinear });
-		let key = ns_string!("contentsRect");
+		let key = objc2_foundation::ns_string!("contentsRect");
 		let now = CACurrentMediaTime();
 		let texture_length = REPEATED_PERIODS as f64 * perimeter;
 		let phase = self
@@ -179,7 +185,6 @@ impl Sweep {
 				animation.setToValue(Some(&NSValue::new(to)));
 				animation.setTimingFunction(Some(&timing));
 			}
-
 			animation.setBeginTime(layer.convertTime_fromLayer(begin, None));
 			animation.setDuration(lap_seconds);
 			animation.setRepeatCount(f32::INFINITY);
@@ -307,7 +312,6 @@ fn color_strip(palette: [[u8; 3]; 3]) -> Option<CFRetained<CGImage>> {
 
 			pixel[3] = (opacity * 255.).round() as u8;
 		}
-
 		for _ in 0..REPEATED_PERIODS {
 			tile.extend_from_slice(&period);
 		}

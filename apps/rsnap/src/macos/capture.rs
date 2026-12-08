@@ -1,5 +1,6 @@
 //! Display geometry and ScreenCaptureKit acquisition use a top-left origin.
 pub(super) mod window_image;
+
 mod windows;
 
 use std::ptr::NonNull;
@@ -30,6 +31,9 @@ use objc2_screen_capture_kit::{
 	SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
 };
 use smol::Task;
+use smol::Timer;
+use smol::future;
+use smol::lock::OnceCell;
 
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::hdr;
@@ -39,7 +43,9 @@ use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
 
 type CaptureResult = Result<DesktopFrame, String>;
+
 type ContentCallback = DynBlock<dyn Fn(*mut SCShareableContent, *mut NSError)>;
+
 type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, MonitorRect);
 
 #[derive(Clone)]
@@ -95,28 +101,8 @@ impl DesktopFrame {
 	}
 }
 
-/// Measure the visible corners once for a settled hover target.
-pub(super) async fn window_corners(id: u32, bounds: GlobalRect) -> Option<[f64; 4]> {
-	capture_task(move || async move {
-		smol::future::race(
-			async {
-				let content = shareable_content(request_on_screen_windows).await.ok()?;
-
-				windows::capture_corners(&content, id, bounds).await
-			},
-			async {
-				smol::Timer::after(Duration::from_millis(250)).await;
-
-				None
-			},
-		)
-		.await
-	})
-	.await
-}
-
 #[derive(Clone)]
-pub(super) struct WindowShape(Arc<smol::lock::OnceCell<Option<CFRetained<CGImage>>>>);
+pub(super) struct WindowShape(Arc<OnceCell<Option<CFRetained<CGImage>>>>);
 impl WindowShape {
 	pub fn request(
 		id: u32,
@@ -128,13 +114,14 @@ impl WindowShape {
 		let result = shape.0.clone();
 		let capture = capture_task(move || async move {
 			let content = shareable_content(request_on_screen_windows).await.ok()?;
+
 			windows::capture_shape(&content, id, selection, monitor, format).await
 		});
 
 		// Start on selection, without holding either the live capture or frozen editor.
 		smol::spawn(async move {
-			let mask = smol::future::race(capture, async {
-				smol::Timer::after(Duration::from_millis(250)).await;
+			let mask = future::race(capture, async {
+				Timer::after(Duration::from_millis(250)).await;
 
 				None
 			})
@@ -385,6 +372,26 @@ pub(super) fn begin_selection(
 	});
 
 	Ok((frame, prepare))
+}
+
+/// Measure the visible corners once for a settled hover target.
+pub(super) async fn window_corners(id: u32, bounds: GlobalRect) -> Option<[f64; 4]> {
+	capture_task(move || async move {
+		future::race(
+			async {
+				let content = shareable_content(request_on_screen_windows).await.ok()?;
+
+				windows::capture_corners(&content, id, bounds).await
+			},
+			async {
+				Timer::after(Duration::from_millis(250)).await;
+
+				None
+			},
+		)
+		.await
+	})
+	.await
 }
 
 pub(super) async fn opened_feed(

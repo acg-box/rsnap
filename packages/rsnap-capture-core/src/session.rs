@@ -297,6 +297,7 @@ impl CaptureSessionCore {
 		self.pending_frozen_selection_editable = selection_editable;
 		self.scene.live_selection_preview = Some(target.rect);
 		self.scene.status_message = None;
+
 		self.pending_requests.push_back(HostRequest::RequestFreezeSnapshot {
 			selection: target.rect,
 			selection_editable,

@@ -107,16 +107,6 @@ pub(super) async fn resolve(
 	windows
 }
 
-fn window_rect(id: Option<u32>, rect: CGRect) -> WindowRect {
-	WindowRect {
-		window_id: id,
-		x: rect.origin.x as i64,
-		y: rect.origin.y as i64,
-		width: rect.size.width as i64,
-		height: rect.size.height as i64,
-	}
-}
-
 pub(super) async fn capture_shape(
 	content: &SCShareableContent,
 	id: u32,
@@ -174,6 +164,7 @@ pub(super) async fn capture_corners(
 		CGPoint::new(f64::from(bounds.x), f64::from(bounds.y)),
 		CGSize::new(f64::from(bounds.width), f64::from(bounds.height)),
 	);
+
 	if !unsafe { content.displays().iter().any(|d| CGRectContainsRect(d.frame(), rect)) } {
 		return None;
 	}
@@ -189,6 +180,16 @@ pub(super) async fn capture_corners(
 	let pixels = window_pixels(&filter, &config).await?;
 
 	pixels.with_pixels(|frame| outline::fit(frame, bounds.width, bounds.height)).flatten()
+}
+
+fn window_rect(id: Option<u32>, rect: CGRect) -> WindowRect {
+	WindowRect {
+		window_id: id,
+		x: rect.origin.x as i64,
+		y: rect.origin.y as i64,
+		width: rect.size.width as i64,
+		height: rect.size.height as i64,
+	}
 }
 
 fn window_bounds(id: u32) -> Option<GlobalRect> {
@@ -221,27 +222,6 @@ fn isolated_window(
 
 		(filter, config)
 	}
-}
-
-async fn window_pixels(
-	filter: &SCContentFilter,
-	config: &SCStreamConfiguration,
-) -> Option<ScreenPixels> {
-	let (tx, rx) = async_channel::bounded(1);
-	let callback = RcBlock::new(move |sample: *mut CMSampleBuffer, _: *mut NSError| {
-		let pixels = unsafe { sample.as_ref().and_then(|s| s.image_buffer()) }.map(ScreenPixels);
-		let _ = tx.try_send(pixels);
-	});
-
-	unsafe {
-		SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(
-			filter,
-			config,
-			Some(&callback),
-		);
-	}
-
-	rx.recv().await.ok()?
 }
 
 fn matching_window_bounds(selected: GlobalRect, current: GlobalRect) -> bool {
@@ -285,6 +265,27 @@ fn alpha_bounds(pixels: BgraFrameView<'_>, origin: CGPoint) -> Option<CGRect> {
 			CGSize::new((right - left) as f64, (bottom - top) as f64),
 		)
 	})
+}
+
+async fn window_pixels(
+	filter: &SCContentFilter,
+	config: &SCStreamConfiguration,
+) -> Option<ScreenPixels> {
+	let (tx, rx) = async_channel::bounded(1);
+	let callback = RcBlock::new(move |sample: *mut CMSampleBuffer, _: *mut NSError| {
+		let pixels = unsafe { sample.as_ref().and_then(|s| s.image_buffer()) }.map(ScreenPixels);
+		let _ = tx.try_send(pixels);
+	});
+
+	unsafe {
+		SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(
+			filter,
+			config,
+			Some(&callback),
+		);
+	}
+
+	rx.recv().await.ok()?
 }
 
 // The Dock can own a transparent display-sized window. Read its alpha once at

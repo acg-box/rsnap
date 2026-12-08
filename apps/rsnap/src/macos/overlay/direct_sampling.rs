@@ -351,9 +351,8 @@ fn contains(outer: RectPoints, inner: RectPoints) -> bool {
 
 #[cfg(test)]
 mod tests {
+	use crate::macos::overlay::direct_sampling::{self, DirectSampling};
 	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RectPoints};
-
-	use super::{DirectSampling, contains};
 
 	#[test]
 	fn rounded_corner_uses_the_sampler_aperture() {
@@ -370,9 +369,15 @@ mod tests {
 		let edge = RectPoints::new(30, 65, 9, 9);
 
 		assert!(
-			sampler.window_interior(window, [0.; 4], corner).is_some_and(|r| contains(r, corner))
+			sampler
+				.window_interior(window, [0.; 4], corner)
+				.is_some_and(|r| direct_sampling::contains(r, corner))
 		);
 		assert!(sampler.window_interior(window, [32.; 4], corner).is_none());
-		assert!(sampler.window_interior(window, [32.; 4], edge).is_some_and(|r| contains(r, edge)));
+		assert!(
+			sampler
+				.window_interior(window, [32.; 4], edge)
+				.is_some_and(|r| direct_sampling::contains(r, edge))
+		);
 	}
 }

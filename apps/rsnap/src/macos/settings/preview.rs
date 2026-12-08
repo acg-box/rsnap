@@ -3,7 +3,7 @@ use std::time::Instant;
 use std::{
 	cell::RefCell,
 	env, fs,
-	path::PathBuf,
+	path::{Path, PathBuf},
 	process::{self, Command},
 	rc::Rc,
 	time::Duration,
@@ -12,11 +12,11 @@ use std::{
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use global_hotkey::GlobalHotKeyManager;
 use gpui::AsyncApp;
-use gpui::{ScrollHandle, WindowHandle, px};
+use gpui::{ScrollHandle, WindowHandle};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
 	NSAppearance, NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-	NSApplication, NSApplicationActivationPolicy, NSView, NSWindowStyleMask,
+	NSApplication, NSApplicationActivationPolicy, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_service_management::SMAppServiceStatus;
 
@@ -83,6 +83,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 				h.update(cx, |view, _, cx| {
 					view.preview_layout = Some(Layout { scroll: scroll.clone(), login_status });
+
 					cx.notify();
 				})
 				.map_err(Error::msg)?;
@@ -92,72 +93,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 				native.setIgnoresMouseEvents(true);
 				native.orderBack(None);
 
-				let captures = if guide {
-					vec![
-						(
-							Pane::General,
-							Some(ScreenAccess::Required),
-							"getting-started-needs-permission".into(),
-						),
-						(
-							Pane::General,
-							Some(ScreenAccess::Allowed),
-							"getting-started-access-ready".into(),
-						),
-					]
-				} else {
-					Pane::ALL
-						.into_iter()
-						.map(|pane| (pane, None, pane.title().to_ascii_lowercase()))
-						.collect()
-				};
-
-				for (theme, name) in [
-					("light", unsafe { NSAppearanceNameAqua }),
-					("dark", unsafe { NSAppearanceNameDarkAqua }),
-				] {
-					let appearance = NSAppearance::appearanceNamed(name);
-
-					native.setAppearance(appearance.as_deref());
-
-					for (pane, access, name) in &captures {
-						h.update(cx, |view, _, cx| {
-							if let Some(access) = access {
-								view.show_getting_started(cx);
-
-								view.screen_access = *access;
-							} else {
-								view.select_pane(*pane, cx);
-							}
-						})
-						.map_err(Error::msg)?;
-
-						settle(h, cx, *pane).await?;
-
-						let viewport = scroll.bounds().size.height;
-						let content =
-							scroll.bounds_for_item(0).ok_or_eyre("Missing page content")?;
-						let overflow = scroll.max_offset().y;
-
-						println!("{theme}-{name}: {} / {viewport} available", content.size.height);
-						eyre::ensure!(
-							overflow == px(0.),
-							"{theme}-{name} can scroll by {overflow}"
-						);
-
-						let status = Command::new("/usr/sbin/screencapture")
-							.args(["-x", "-o", "-l", &native.windowNumber().to_string()])
-							.arg(dir.join(format!("{theme}-{name}.png")))
-							.status()?;
-
-						eyre::ensure!(
-							status.success() && !native.isKeyWindow(),
-							"Could not record the background settings window"
-						);
-					}
-				}
-
-				Ok(())
+				capture_pages(h, cx, &native, &scroll, &dir, guide).await
 			}
 			.await;
 
@@ -171,6 +107,71 @@ pub(in crate::macos) fn run() -> Result<()> {
 		})
 		.detach();
 	});
+
+	Ok(())
+}
+
+async fn capture_pages(
+	h: WindowHandle<Settings>,
+	cx: &mut AsyncApp,
+	native: &NSWindow,
+	scroll: &ScrollHandle,
+	dir: &Path,
+	guide: bool,
+) -> Result<()> {
+	let captures = if guide {
+		vec![
+			(
+				Pane::General,
+				Some(ScreenAccess::Required),
+				"getting-started-needs-permission".into(),
+			),
+			(Pane::General, Some(ScreenAccess::Allowed), "getting-started-access-ready".into()),
+		]
+	} else {
+		Pane::ALL.into_iter().map(|pane| (pane, None, pane.title().to_ascii_lowercase())).collect()
+	};
+
+	for (theme, name) in
+		[("light", unsafe { NSAppearanceNameAqua }), ("dark", unsafe { NSAppearanceNameDarkAqua })]
+	{
+		let appearance = NSAppearance::appearanceNamed(name);
+
+		native.setAppearance(appearance.as_deref());
+
+		for (pane, access, name) in &captures {
+			h.update(cx, |view, _, cx| {
+				if let Some(access) = access {
+					view.show_getting_started(cx);
+
+					view.screen_access = *access;
+				} else {
+					view.select_pane(*pane, cx);
+				}
+			})
+			.map_err(Error::msg)?;
+
+			settle(h, cx, *pane).await?;
+
+			let viewport = scroll.bounds().size.height;
+			let content = scroll.bounds_for_item(0).ok_or_eyre("Missing page content")?;
+			let overflow = scroll.max_offset().y;
+
+			println!("{theme}-{name}: {} / {viewport} available", content.size.height);
+
+			eyre::ensure!(overflow == gpui::px(0.), "{theme}-{name} can scroll by {overflow}");
+
+			let status = Command::new("/usr/sbin/screencapture")
+				.args(["-x", "-o", "-l", &native.windowNumber().to_string()])
+				.arg(dir.join(format!("{theme}-{name}.png")))
+				.status()?;
+
+			eyre::ensure!(
+				status.success() && !native.isKeyWindow(),
+				"Could not record the background settings window"
+			);
+		}
+	}
 
 	Ok(())
 }

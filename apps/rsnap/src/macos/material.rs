@@ -9,6 +9,7 @@ mod live;
 mod viewport;
 
 pub(super) use classic::ClassicStyle;
+
 pub(in crate::macos) use live::sampling_halo_rings;
 
 use std::cell::RefCell;

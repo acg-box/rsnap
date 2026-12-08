@@ -41,6 +41,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 	let row = selection::rect(40., 210., 310., 30.);
 	let expanded = selection::rect(40., 210., 310., 60.);
 	let grid = selection::rect(40., 35., 110., 110.);
+
 	for style in [ClassicStyle::Soft, ClassicStyle::Frosted] {
 		let classic = ClassicGlass::new(&parent, &metal, style);
 

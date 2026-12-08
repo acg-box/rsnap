@@ -15,8 +15,8 @@ pub(super) use recovery::Recovery;
 
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_channel::Receiver;
@@ -31,11 +31,13 @@ use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSApplicationActivationOptions, NSPasteboard};
-use objc2_core_graphics::CGDisplayBounds;
+use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGMainDisplayID;
+use objc2_core_graphics::{CGDisplayBounds, CGImage};
 use objc2_foundation::{NSActivityOptions, NSProcessInfo};
 
 use crate::macos::center;
+use crate::macos::editor::RenderJob;
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::export::{Delivery, Export};
 use crate::macos::frame_effect::FrameEffect;
@@ -54,6 +56,7 @@ use hover_outline::HoverOutlines;
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::RectPoints;
+use rsnap_capture_core::RgbaExportImage;
 use rsnap_capture_core::ScrollStitchSession;
 use rsnap_capture_core::SessionConfig;
 use rsnap_capture_core::{
@@ -696,35 +699,14 @@ impl Overlay {
 			let mask = if let Some(shape) = &shape { shape.mask().await } else { None };
 
 			if frame.format == ScreenshotFormat::Hdr && effect != HostEffectKind::RecognizeText {
-				let source = if let Some(scroll) = &scroll {
-					let strips = scroll
-						.lock()
-						.map_err(|_| eyre::eyre!("Scroll capture stopped."))?
-						.hdr
-						.clone()
-						.ok_or_else(|| eyre::eyre!("Missing HDR scroll frames."))?;
-
-					hdr::stitch(&strips)?
-				} else {
-					frame
-						.native_crop(rect)
-						.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?
-				};
-				let image = if let Some(mask) = mask {
-					let edited = hdr::compose(source, edited.as_ref(), None, false, scale)?;
-					let shaped = window_image::apply_shape(&edited, mask);
-					let window_shape = shaped.is_some();
-
-					hdr::compose(
-						shaped.unwrap_or(edited),
-						None,
-						framing.as_ref(),
-						window_shape,
-						scale,
-					)?
-				} else {
-					hdr::compose(source, edited.as_ref(), framing.as_ref(), false, scale)?
-				};
+				let image = compose_hdr_export(
+					&frame,
+					rect,
+					scroll.as_deref(),
+					edited.as_ref(),
+					framing.as_ref(),
+					mask,
+				)?;
 
 				return Export::from_hdr(&image, effect, compression, scale);
 			}
@@ -747,9 +729,7 @@ impl Overlay {
 			let shaped =
 				mask.and_then(|mask| window_image::apply_rgba_shape(image.as_image(), mask));
 			let window_shape = shaped.is_some();
-			let image = shaped.map_or(image, |rgba| {
-				Arc::new(rsnap_capture_core::RgbaExportImage::from_image(rgba))
-			});
+			let image = shaped.map_or(image, |rgba| Arc::new(RgbaExportImage::from_image(rgba)));
 
 			match effect {
 				HostEffectKind::RecognizeText => {
@@ -1344,6 +1324,41 @@ pub(super) enum Phase {
 	Drag,
 	Up,
 	Move,
+}
+
+fn compose_hdr_export(
+	frame: &DesktopFrame,
+	rect: GlobalRect,
+	scroll: Option<&Mutex<ScrollImages>>,
+	edited: Option<&RenderJob>,
+	framing: Option<&FrameEffect>,
+	mask: Option<&CGImage>,
+) -> Result<CFRetained<CGImage>> {
+	let scale = frame.monitor.scale_factor_x1000;
+	let source = if let Some(scroll) = scroll {
+		let strips = scroll
+			.lock()
+			.map_err(|_| eyre::eyre!("Scroll capture stopped."))?
+			.hdr
+			.clone()
+			.ok_or_else(|| eyre::eyre!("Missing HDR scroll frames."))?;
+
+		hdr::stitch(&strips)?
+	} else {
+		frame
+			.native_crop(rect)
+			.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?
+	};
+
+	if let Some(mask) = mask {
+		let edited = hdr::compose(source, edited, None, false, scale)?;
+		let shaped = window_image::apply_shape(&edited, mask);
+		let window_shape = shaped.is_some();
+
+		hdr::compose(shaped.unwrap_or(edited), None, framing, window_shape, scale)
+	} else {
+		hdr::compose(source, edited, framing, false, scale)
+	}
 }
 
 fn plain_frozen_tool(stroke: &Keystroke) -> Option<ToolbarItemKind> {

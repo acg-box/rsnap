@@ -1,11 +1,13 @@
 //! Fit the screen's visible corner arcs from one small, isolated BGRA window frame.
+use std::f64::consts::FRAC_1_SQRT_2;
+
 use rsnap_capture_core::BgraFrameView;
 
 const MAX_SIDE: f64 = 1_024.;
 const MAX_RADIUS: f64 = 96.;
 const EDGE_ALPHA: u8 = 128;
 const SOLID_ALPHA: u8 = 224;
-const DIAGONAL_RATIO: f64 = 1. - std::f64::consts::FRAC_1_SQRT_2;
+const DIAGONAL_RATIO: f64 = 1. - FRAC_1_SQRT_2;
 
 pub(super) fn sample_size(width: u32, height: u32) -> (usize, usize) {
 	let scale = (MAX_SIDE / f64::from(width.max(height))).min(1.);
@@ -45,7 +47,6 @@ pub(super) fn fit(pixels: BgraFrameView<'_>, width: u32, height: u32) -> Option<
 	{
 		let inward =
 			|x, y| alpha(if right { w - 1 - x } else { x }, if bottom { h - 1 - y } else { y });
-
 		let points = (corner_radius(inward, limit, short)? / scale).min(max_points);
 
 		*radius = if points > 1.25 { points } else { 0. };
@@ -112,9 +113,8 @@ fn first_edge(limit: usize, alpha: impl Fn(usize) -> u8) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+	use crate::macos::capture::windows::outline::{self};
 	use rsnap_capture_core::BgraFrameView;
-
-	use super::{fit, sample_size};
 
 	const WIDTH: usize = 136;
 	const HEIGHT: usize = 104;
@@ -140,7 +140,7 @@ mod tests {
 	}
 
 	fn measured(bgra: &[u8], scale: u32) -> Option<[f64; 4]> {
-		fit(
+		outline::fit(
 			BgraFrameView {
 				width: WIDTH as u32,
 				height: HEIGHT as u32,
@@ -183,7 +183,7 @@ mod tests {
 
 	#[test]
 	fn caps_the_long_edge_without_upscaling_small_windows() {
-		assert_eq!(sample_size(640, 384), (640, 384));
-		assert_eq!(sample_size(2_560, 1_280), (1_024, 512));
+		assert_eq!(outline::sample_size(640, 384), (640, 384));
+		assert_eq!(outline::sample_size(2_560, 1_280), (1_024, 512));
 	}
 }

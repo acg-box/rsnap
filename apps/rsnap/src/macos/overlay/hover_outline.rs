@@ -5,17 +5,11 @@ use std::{
 };
 
 use gpui::{Context, Window};
-use rsnap_capture_core::{CaptureMode, GlobalRect};
 
 use crate::macos::{capture, overlay::Overlay};
+use rsnap_capture_core::{CaptureMode, GlobalRect};
 
 const HOVER_DWELL: Duration = Duration::from_millis(70);
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Target {
-	id: u32,
-	bounds: GlobalRect,
-}
 
 #[derive(Default)]
 pub(super) struct HoverOutlines {
@@ -30,6 +24,13 @@ impl HoverOutlines {
 		(*bounds == target.bounds).then_some(*corners)
 	}
 }
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct Target {
+	id: u32,
+	bounds: GlobalRect,
+}
+
 impl Overlay {
 	fn active_hover_target(&self) -> Option<Target> {
 		let scene = self.core.scene_model();
@@ -63,7 +64,6 @@ impl Overlay {
 		}
 
 		outlines.running = true;
-
 		cx.spawn_in(window, async move |view, cx| {
 			loop {
 				let pending = view.update_in(cx, |view, _, _| {

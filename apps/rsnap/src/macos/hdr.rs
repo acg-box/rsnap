@@ -103,6 +103,7 @@ pub(super) fn compose(
 			),
 			CGSize::new(width as f64, height as f64),
 		);
+
 		if !window_shape {
 			let path = unsafe {
 				CGPath::with_rounded_rect(rect, plan.corner_radius, plan.corner_radius, ptr::null())

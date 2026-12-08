@@ -3,6 +3,7 @@
 mod sweep;
 
 use std::cell::Cell;
+use std::env;
 
 use objc2_app_kit::{NSView, NSWorkspace};
 use objc2_foundation::NSRect;
@@ -15,20 +16,11 @@ pub(super) struct Hover {
 	current: Cell<Option<Appearance>>,
 	sweep: Sweep,
 }
-
-#[derive(Clone, Copy, PartialEq)]
-struct Appearance {
-	rect: NSRect,
-	dark: bool,
-	scale: f64,
-	corners: [f64; 4],
-}
-
 impl Hover {
 	pub fn new(view: &NSView) -> Option<Self> {
 		let reduce_motion = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
 		let benchmark_static =
-			cfg!(feature = "hud-bench") && std::env::var_os("RSNAP_HOVER_STATIC").is_some();
+			cfg!(feature = "hud-bench") && env::var_os("RSNAP_HOVER_STATIC").is_some();
 
 		if reduce_motion || benchmark_static {
 			return None;
@@ -63,4 +55,12 @@ impl Hover {
 
 		CATransaction::commit();
 	}
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Appearance {
+	rect: NSRect,
+	dark: bool,
+	scale: f64,
+	corners: [f64; 4],
 }

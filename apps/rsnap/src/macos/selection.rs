@@ -261,60 +261,6 @@ impl LiveShade {
 	}
 }
 
-fn selection_contains(bounds: NSRect, corners: [f64; 4], inner: NSRect) -> bool {
-	if !CGRectContainsRect(bounds, inner) {
-		return false;
-	}
-
-	let left = inner.origin.x - bounds.origin.x;
-	let right = bounds.max().x - inner.max().x;
-	let bottom = inner.origin.y - bounds.origin.y;
-	let top = bounds.max().y - inner.max().y;
-
-	[(left, top), (right, top), (right, bottom), (left, bottom)]
-		.into_iter()
-		.zip(corners)
-		.all(|((dx, dy), r)| dx >= r || dy >= r || (r - dx).powi(2) + (r - dy).powi(2) <= r * r)
-}
-
-fn selection_path(bounds: NSRect, corners: [f64; 4]) -> Retained<NSBezierPath> {
-	if corners == [0.; 4] {
-		return NSBezierPath::bezierPathWithRect(bounds);
-	}
-
-	let [tl, tr, br, bl] = corners;
-	let (x, y) = (bounds.origin.x, bounds.origin.y);
-	let (right, top) = (bounds.max().x, bounds.max().y);
-	let path = NSBezierPath::bezierPath();
-	// Match AppKit's counterclockwise paths so the glass cutouts union with the selection.
-	let arcs = [
-		(NSPoint::new(x + tl, top), NSPoint::new(x + tl, top - tl), tl, 90.),
-		(NSPoint::new(x, y + bl), NSPoint::new(x + bl, y + bl), bl, 180.),
-		(NSPoint::new(right - br, y), NSPoint::new(right - br, y + br), br, 270.),
-		(NSPoint::new(right, top - tr), NSPoint::new(right - tr, top - tr), tr, 0.),
-	];
-
-	path.moveToPoint(NSPoint::new(x + tl, top));
-
-	for (tangent, center, radius, start) in arcs {
-		path.lineToPoint(tangent);
-
-		if radius > 0. {
-			path.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
-				center,
-				radius,
-				start,
-				start + 90.,
-				false,
-			);
-		}
-	}
-
-	path.closePath();
-
-	path
-}
-
 impl SelectionView {
 	pub fn new(frame: NSRect, mtm: MainThreadMarker) -> Retained<Self> {
 		let shade = CAShapeLayer::layer();
@@ -432,6 +378,60 @@ impl SelectionView {
 
 pub(super) fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
 	NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
+}
+
+fn selection_contains(bounds: NSRect, corners: [f64; 4], inner: NSRect) -> bool {
+	if !CGRectContainsRect(bounds, inner) {
+		return false;
+	}
+
+	let left = inner.origin.x - bounds.origin.x;
+	let right = bounds.max().x - inner.max().x;
+	let bottom = inner.origin.y - bounds.origin.y;
+	let top = bounds.max().y - inner.max().y;
+
+	[(left, top), (right, top), (right, bottom), (left, bottom)]
+		.into_iter()
+		.zip(corners)
+		.all(|((dx, dy), r)| dx >= r || dy >= r || (r - dx).powi(2) + (r - dy).powi(2) <= r * r)
+}
+
+fn selection_path(bounds: NSRect, corners: [f64; 4]) -> Retained<NSBezierPath> {
+	if corners == [0.; 4] {
+		return NSBezierPath::bezierPathWithRect(bounds);
+	}
+
+	let [tl, tr, br, bl] = corners;
+	let (x, y) = (bounds.origin.x, bounds.origin.y);
+	let (right, top) = (bounds.max().x, bounds.max().y);
+	let path = NSBezierPath::bezierPath();
+	// Match AppKit's counterclockwise paths so the glass cutouts union with the selection.
+	let arcs = [
+		(NSPoint::new(x + tl, top), NSPoint::new(x + tl, top - tl), tl, 90.),
+		(NSPoint::new(x, y + bl), NSPoint::new(x + bl, y + bl), bl, 180.),
+		(NSPoint::new(right - br, y), NSPoint::new(right - br, y + br), br, 270.),
+		(NSPoint::new(right, top - tr), NSPoint::new(right - tr, top - tr), tr, 0.),
+	];
+
+	path.moveToPoint(NSPoint::new(x + tl, top));
+
+	for (tangent, center, radius, start) in arcs {
+		path.lineToPoint(tangent);
+
+		if radius > 0. {
+			path.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+				center,
+				radius,
+				start,
+				start + 90.,
+				false,
+			);
+		}
+	}
+
+	path.closePath();
+
+	path
 }
 
 fn badge_attributes(color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
