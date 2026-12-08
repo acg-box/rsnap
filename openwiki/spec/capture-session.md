@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T08:19:27.408Z
+    at: 2026-12-08T16:15:02.865Z
 sources:
   - id: openwiki-source-b1a999a33b8f2e928027f156
     resource: repo://apps/rsnap/src/macos/capture/window_image.rs
@@ -19,9 +19,11 @@ sources:
     resource: repo://apps/rsnap/src/macos/overlay/hover_outline.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
+  - id: openwiki-source-a1f6f94b41f43c209200b7dd
+    resource: repo://apps/rsnap/src/macos/scroll/input.rs
   - id: openwiki-source-a4648eab7f1a0a1162e1e600
     resource: repo://packages/rsnap-capture-core/src/session.rs
-generated: { by: "codex", at: "2026-12-08T08:19:27.408Z" }
+generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -235,27 +237,21 @@ product level rather than binding itself to a particular window toolkit or shell
 
 ## Scroll capture
 
-This section defines the target contract. The current development branch must follow
-[`openwiki/runbook/scroll-capture-recovery-plan.md`](../runbook/scroll-capture-recovery-plan.md) before claiming that the implementation satisfies
-this contract.
+Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.md) to verify this contract.
 
-- The frozen toolbar MUST NOT show a scroll-capture item while the native-host scroll-capture gate
-  is disabled, and plain `s` MUST NOT enter scroll capture in that state.
-- If scroll capture is exposed, it is available only from a dragged-region freeze on macOS.
-- The frozen toolbar may expose `Scroll Capture`, and plain `s` may start scroll capture, only when
-  the frozen capture source is a dragged region on macOS.
+- On macOS, choose **Scroll** or press plain `s` from an editable dragged-region freeze.
+  The frozen selection becomes the stitch base.
 - Scroll capture uses ordered monitor-region frames from the native platform capture API as the
   source of truth for committed downward growth.
-- Product scroll capture must not depend on Accessibility target acquisition, settable AX scroll
-  bars, or target-app-specific automation. It starts one generic wheel-input path after the
-  dragged-region frozen frame becomes the stitch base.
-- While scroll capture is active, Rsnap should forward overlay-local wheel events inside the selected
-  viewport through short all-overlay passthrough windows. Wheel deltas are input and forwarding
-  signals only; they must not be treated as content-movement authority.
-- Real user wheel input may occur in the same target window or scroll surface but outside the
-  selected viewport, such as a right gutter, margin, or preview-adjacent area. Those observed wheel
-  events must still keep toolbar sampling and stitch sampling active for the selected viewport;
-  only pairwise image proof may commit growth.
+- When Scroll Capture starts, Rsnap selects the window beneath the center of the selection.
+  While the capture overlay is visible and key, wheel input goes to that window from any
+  pointer position, including over the toolbar or outside the selection.
+- The overlay keeps its focus and pointer hit region. Movement and clicks over the overlay
+  stay with the overlay. Wheel forwarding leaves the physical pointer in place.
+- Scroll Capture requires macOS permission to send wheel events to the source app. If it cannot
+  start because macOS denies access, the overlay tells the user to grant access in System Settings
+  and try again.
+- Wheel deltas move the source viewport. Only verified image overlap can extend the stitched image.
 - Pairwise image registration plus overlap proof between adjacent ordered frames is the
   source of truth for downward scroll progress, viewport reacquisition, and append eligibility.
 - Stitching is downward-only:
@@ -291,11 +287,9 @@ this contract.
 - Preview, `Space`, and save/export must all render from the same committed stitched canvas.
   Provisional or preview-only state must never produce a different clipboard or saved result from
   what the user sees.
-- `Space` copies the stitched image and exits. Cmd+S (macOS) / Ctrl+S saves it and exits.
-  `Esc` / `Back` stops scroll capture and restores the original Frozen capture.
-- Verification order is part of the contract: deterministic scroll-capture tests and native scroll
-  smoke must pass before any final live touchpad acceptance run is treated as authoritative for
-  re-enabling the feature.
+- `Space` copies the stitched image and exits. `⌘S` saves it and exits. `Esc` cancels the capture.
+- Run the deterministic stitcher tests and the focused native scroll smoke before a release
+  acceptance run with a touchpad.
 
 ## HUD and control defaults
 

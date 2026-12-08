@@ -24,13 +24,16 @@ use rsnap_capture_core::{
 impl Overlay {
 	fn capture_surface(&self, cx: &mut Context<Self>) -> Stateful<Div> {
 		let live = self.core.scene_model().mode == CaptureMode::Live;
+		let scrolling = self.scroll.is_some();
 
 		if let Some(material) = &self.material {
-			material.selection.set_live_hit_region(live && (self.quick || !material.liquid));
+			material
+				.selection
+				.set_hit_region(scrolling || (live && (self.quick || !material.liquid)));
 		}
 
 		gpui::div()
-			.bg(if live && self.material.is_none() {
+			.bg(if (live || scrolling) && self.material.is_none() {
 				gpui::rgba(0x00000001)
 			} else {
 				gpui::rgba(0)

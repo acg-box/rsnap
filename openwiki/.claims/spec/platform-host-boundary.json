@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:8412500d4ea7c60654e3cd1394f28520340e4b85f4b8627ff51b15bb9049f70e",
+  "pageVersion": "sha256:9b4c4c02521713c2f3b32f3c33185b987553698df4d8b845250a1808458309b3",
   "claims": [
     {
       "id": "claim_2da39019825d4cee8409a267fdd9387d",
@@ -8,7 +8,7 @@
       "evidence": [
         {
           "resource": "repo://apps/rsnap/Cargo.toml",
-          "version": "repo-file-v1:sha256:562720989b5d0851586f60c51b8744e054746b11b4df0118f3012ed71a7700c2"
+          "version": "repo-file-v1:sha256:f6c9fbbf8a5a6d6f61953bb32166f7750fc2c050a380e4ebfc470c369a189558"
         },
         {
           "resource": "repo://apps/rsnap/src/macos.rs#L71-L124",
@@ -27,6 +27,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-07T17:00:20.991Z"
+    "at": "2026-12-08T16:23:49.731Z"
   }
 }

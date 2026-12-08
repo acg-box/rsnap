@@ -7,7 +7,7 @@ authority: normative
 owner: acg-box/rsnap
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T17:00:20.991Z
+    at: 2026-12-08T16:23:49.731Z
 sources:
   - id: openwiki-source-5f219f204b3e870beec929d9
     resource: repo://.github/workflows/pages.yml

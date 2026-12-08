@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T17:00:20.991Z
+    at: 2026-12-08T16:23:49.731Z
 sources:
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml

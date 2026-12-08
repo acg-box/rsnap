@@ -1,28 +1,22 @@
-//! Let the underlying app receive wheel input. Only stitch filtered screen frames
+//! Route wheel input to the selected app. Only stitch filtered screen frames
 //! when the selected content moves. A bounded notification coalesces late frames.
-use std::ptr::NonNull;
+mod input;
+
 use std::sync::{Arc, Mutex};
 
 use async_channel::Receiver;
 use async_channel::Sender;
-use block2::RcBlock;
 use gpui::Task;
 use gpui::Window;
 use image::Frame;
-use objc2::{rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSEvent, NSEventMask, NSWindow};
 use objc2_core_foundation::CFRetained;
-use objc2_core_foundation::CGPoint;
-use objc2_core_graphics::CGEvent;
 use objc2_core_graphics::CGImage;
 
 use crate::macos::capture;
 use crate::macos::capture::HdrRegion;
 use crate::macos::hdr;
-use crate::macos::platform;
 use crate::macos::stream::Latest;
 use rsnap_capture_core::BgraFrameView;
-use rsnap_capture_core::GlobalPoint;
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::ScrollStitchObserveOutcome;
 use rsnap_capture_core::scroll_stitching;
@@ -37,72 +31,24 @@ pub(super) struct ScrollCapture {
 	pub preview: Preview,
 	pub hint: Hint,
 	pub hint_timer: Option<Task<()>>,
-	window: Retained<NSWindow>,
-	monitors: Vec<Retained<AnyObject>>,
+	_input: input::WheelInput,
 }
 impl ScrollCapture {
 	pub fn begin(
 		stitcher: ScrollImages,
 		selection: GlobalRect,
-		toolbar: GlobalRect,
 		w: &Window,
-	) -> Option<Self> {
-		let window = platform::native_view(w)?.window()?;
-		let input_window = window.clone();
-		let route_point = move |p: CGPoint| {
-			let cursor = GlobalPoint::new(p.x.floor() as i32, p.y.floor() as i32);
-			let inside = selection.contains(cursor) && !toolbar.contains(cursor);
+	) -> Result<Self, &'static str> {
+		let preview = Preview::new(&stitcher.sdr);
+		let input = input::WheelInput::begin(w, selection)?;
 
-			if input_window.ignoresMouseEvents() != inside {
-				input_window.setIgnoresMouseEvents(inside);
-			}
-		};
-
-		if let Some(event) = CGEvent::new(None) {
-			route_point(CGEvent::location(Some(&event)));
-		}
-
-		let route = move |event: &NSEvent| {
-			if let Some(cg) = event.CGEvent() {
-				route_point(CGEvent::location(Some(&cg)));
-			}
-		};
-		let mask = NSEventMask::MouseMoved | NSEventMask::ScrollWheel;
-		let local_route = route.clone();
-		let local = RcBlock::new(move |e: NonNull<NSEvent>| {
-			local_route(unsafe { e.as_ref() });
-
-			e.as_ptr()
-		});
-		let global = RcBlock::new(move |e: NonNull<NSEvent>| {
-			route(unsafe { e.as_ref() });
-		});
-		let monitors = [
-			unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) },
-			NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &global),
-		]
-		.into_iter()
-		.flatten()
-		.collect();
-
-		Some(Self {
-			preview: Preview::new(&stitcher.sdr),
+		Ok(Self {
+			preview,
 			hint: Hint::Quiet,
 			hint_timer: None,
 			stitcher: Arc::new(Mutex::new(stitcher)),
-			window,
-			monitors,
+			_input: input,
 		})
-	}
-}
-
-impl Drop for ScrollCapture {
-	fn drop(&mut self) {
-		for token in &self.monitors {
-			unsafe { NSEvent::removeMonitor(token) };
-		}
-
-		self.window.setIgnoresMouseEvents(false);
 	}
 }
 

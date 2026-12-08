@@ -2,10 +2,20 @@
 title: "Performance Validation Runbook"
 description: "Executable procedure and verification guidance for Performance Validation Runbook."
 type: "Runbook"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-08T16:15:02.865Z
+sources:
+  - id: openwiki-source-ce7947d1a24326073b0fedb3
+    resource: repo://scripts/smoke/lib/desktop-probe.sh
+  - id: openwiki-source-dd039dba38983849d9e5ab10
+    resource: repo://scripts/smoke/macos.sh
+  - id: openwiki-source-2f713983f8097bfeab3fb4b2
+    resource: repo://scripts/smoke/native-edit-scroll-macos.py
+generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
 ---
 # Performance Validation Runbook
 
@@ -26,17 +36,16 @@ Depends on: [`openwiki/spec/performance.md`](../spec/performance.md)
 Outputs: A clear command choice for the regression class you are testing, plus a repeatable local
 baseline workflow for the committed Criterion benchmark targets.
 
-Current release status: v0.2.5 exposes user-facing Scroll Capture for dragged-region Frozen
-captures in the native host. The deterministic test and benchmark commands in this runbook still
-own retained internal scroll-capture engine validation, but they do not replace the recovery plan or a final
-target-app acceptance run for broader release claims.
+The native host exposes Scroll Capture for editable dragged-region freezes. Use deterministic
+tests for stitching, the focused desktop smoke for input routing and export, and a target-app
+touchpad run for broader release claims.
 
 ## Command selection
 
 Use the smallest command that matches the regression surface:
 
 - Scroll-capture correctness or stitching-behavior regressions before final live validation:
-  `cargo test -p rsnap-capture-core scroll_capture --lib`
+  `cargo test -p rsnap-capture-core scroll --lib`
 - Scroll-capture or image-processing hot-path regressions:
   `cargo bench -p rsnap-capture-core --bench scroll_capture -- --sample-size 10 --warm-up-time 0.1 --measurement-time 0.1`
 - Native-host live chrome regressions:
@@ -44,8 +53,10 @@ Use the smallest command that matches the regression surface:
 - Native-host click/drag selection, border leakage, mask stability, visual/material, or
   live-to-frozen handoff regressions:
   `scripts/smoke/native-visual-contract-macos.sh`
-- Native-host scroll capture start/sample/commit regressions on a deterministic scroll source:
-  `scripts/smoke/native-scroll-capture-macos.sh`
+- Scroll Capture entry, pointer routing, and stitched export on a deterministic scroll source.
+  Build with `./scripts/build_and_run.sh smoke`, then run
+  `python3 scripts/smoke/native-edit-scroll-macos.py target/rsnap-smoke-host/Rsnap.app --scroll-only`.
+  Use the bundle path printed by the build if Cargo uses a custom target directory.
 - General local deterministic performance sweep before or after a change:
   `scripts/perf/local.sh`
 - Dedicated macOS environment validation without driving the real smoke scenario:
@@ -75,18 +86,14 @@ wheel input, and end-to-end scroll-capture behavior.
     visual contract smoke.
   - Use this only on a dedicated logged-in macOS desktop session with the expected Screen
     Recording and automation permissions.
-- `scripts/smoke/macos.sh`
-  - Runs the core native visual contract smoke.
-  - Runs the native HUD-follow responsiveness smoke.
+- `scripts/smoke/macos.sh` runs the Liquid Glass, drag-edge, annotation, and Scroll Capture smoke tests.
 
 For the current downward scroll-capture path, the expected verification sequence is:
 
 1. `cargo make checks`
-2. `cargo test -p rsnap-capture-core scroll_capture --lib`
+2. `cargo test -p rsnap-capture-core scroll --lib`
 3. `scripts/perf/local.sh` when the change can affect scroll-capture or image-processing hot paths
-4. `scripts/smoke/native-scroll-capture-macos.sh` with the default `SCROLL_DRIVER=wheel`; use
-   `SCROLL_DRIVER=notification` only when directly diagnosing background movement independent of
-   HID wheel delivery
+4. The focused desktop smoke from the [Scroll-Capture Recovery Plan](./scroll-capture-recovery-plan.md).
 5. for release-scope claims, one fresh release live touchpad run on a target webpage/app
 
 For the current ownership map of those scripts versus deterministic, native, and

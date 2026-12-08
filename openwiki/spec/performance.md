@@ -2,10 +2,16 @@
 title: "Rsnap Performance Contract"
 description: "Normative requirements and invariants for Rsnap Performance Contract."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-08T16:15:02.865Z
+sources:
+  - id: openwiki-source-2f713983f8097bfeab3fb4b2
+    resource: repo://scripts/smoke/native-edit-scroll-macos.py
+generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
 ---
 # Rsnap Performance Contract
 
@@ -267,9 +273,12 @@ Required behavior:
 - stream lifecycle tuning must not regress first-capture Frozen toolbar latency or scroll-capture
   entry responsiveness
 
-Current coarse smoke surface:
-- `scripts/smoke/native-scroll-capture-macos.sh` for keyboard and toolbar entry, scroll growth,
-  toolbar backdrop gap/duration metrics, and live desktop end-to-end regressions
+Current desktop smoke:
+
+- `scripts/smoke/native-edit-scroll-macos.py` with `--scroll-only` checks keyboard entry, pointer
+  isolation, wheel routing, upward rewind, and pixel continuity in the stitched export.
+  See the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.md) for the build
+  and test commands.
 
 ## Execution environment classes
 
