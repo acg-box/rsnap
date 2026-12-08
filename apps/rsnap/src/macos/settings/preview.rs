@@ -12,12 +12,13 @@ use std::{
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use global_hotkey::GlobalHotKeyManager;
 use gpui::AsyncApp;
-use gpui::WindowHandle;
+use gpui::{ScrollHandle, WindowHandle, px};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
 	NSAppearance, NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
 	NSApplication, NSApplicationActivationPolicy, NSView, NSWindowStyleMask,
 };
+use objc2_service_management::SMAppServiceStatus;
 
 use crate::macos::settings::dashboard::ScreenAccess;
 use crate::macos::updater::Updater;
@@ -26,9 +27,18 @@ use crate::macos::{
 	settings::{self, BINDINGS, Pane, Settings, Shortcuts},
 };
 
+pub(super) struct Layout {
+	pub(super) scroll: ScrollHandle,
+	pub(super) login_status: Option<SMAppServiceStatus>,
+}
+
 pub(in crate::macos) fn run() -> Result<()> {
 	let dir = env::args_os().nth(2).map(PathBuf::from).ok_or_eyre("Pass an output directory")?;
-	let guide = env::args_os().nth(3).is_some_and(|arg| arg == "--getting-started");
+	let guide = env::args_os().skip(3).any(|arg| arg == "--getting-started");
+	let login_status = env::args_os()
+		.skip(3)
+		.any(|arg| arg == "--login-approval")
+		.then_some(SMAppServiceStatus::RequiresApproval);
 
 	fs::create_dir_all(&dir)?;
 
@@ -69,6 +79,13 @@ pub(in crate::macos) fn run() -> Result<()> {
 				);
 
 				let frame = native.frame().size;
+				let scroll = ScrollHandle::new();
+
+				h.update(cx, |view, _, cx| {
+					view.preview_layout = Some(Layout { scroll: scroll.clone(), login_status });
+					cx.notify();
+				})
+				.map_err(Error::msg)?;
 
 				println!("Settings window: {} x {} pt", frame.width, frame.height);
 
@@ -116,6 +133,17 @@ pub(in crate::macos) fn run() -> Result<()> {
 						.map_err(Error::msg)?;
 
 						settle(h, cx, *pane).await?;
+
+						let viewport = scroll.bounds().size.height;
+						let content =
+							scroll.bounds_for_item(0).ok_or_eyre("Missing page content")?;
+						let overflow = scroll.max_offset().y;
+
+						println!("{theme}-{name}: {} / {viewport} available", content.size.height);
+						eyre::ensure!(
+							overflow == px(0.),
+							"{theme}-{name} can scroll by {overflow}"
+						);
 
 						let status = Command::new("/usr/sbin/screencapture")
 							.args(["-x", "-o", "-l", &native.windowNumber().to_string()])

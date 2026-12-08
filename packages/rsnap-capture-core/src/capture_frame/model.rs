@@ -35,6 +35,8 @@ pub enum CaptureFrameBackgroundKind {
 pub enum CaptureFrameRenderKind {
 	/// Draw the capture as a framed object with shadows and rounded clipping.
 	FramedCapture,
+	/// Draw frame shadows behind the window's existing silhouette.
+	FramedWindow,
 	/// Draw the capture as a floating window snapshot without additional clipping.
 	WindowSnapshot,
 }

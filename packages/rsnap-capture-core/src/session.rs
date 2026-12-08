@@ -4,11 +4,12 @@ mod selection_interaction;
 
 use std::collections::VecDeque;
 
-use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, WindowRect};
+use crate::geometry::{GlobalPoint, MonitorRect, WindowRect};
 use crate::protocol::{
 	CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, SceneModel,
 	SessionConfig, ToolbarItemKind, ToolbarItemModel,
 };
+use crate::session::selection_interaction::SelectionTarget;
 
 /// Reference capture-session core that owns semantic state and emits host requests.
 #[derive(Debug)]
@@ -17,7 +18,7 @@ pub struct CaptureSessionCore {
 	scene: SceneModel,
 	selected_toolbar_item: ToolbarItemKind,
 	live_press_start: Option<GlobalPoint>,
-	live_press_target: Option<GlobalRect>,
+	live_press_target: Option<SelectionTarget>,
 	pending_frozen_selection_editable: bool,
 	frozen_selection_editable: bool,
 	pending_requests: VecDeque<HostRequest>,
@@ -276,47 +277,31 @@ impl CaptureSessionCore {
 	}
 
 	fn finalize_live_selection(&mut self, point: GlobalPoint, active_monitor: Option<MonitorRect>) {
-		let had_live_press = self.live_press_start.is_some();
-		let release_drag_selection = if had_live_press {
-			selection_interaction::drag_preview(self.live_press_start, point, active_monitor)
-		} else {
-			None
-		};
-		let selection_editable = release_drag_selection.is_some();
-		let selection = if had_live_press {
-			release_drag_selection
-				.or(self.live_press_target)
-				.or_else(|| {
-					selection_interaction::resolve_target(
-						self.scene.active_monitor,
-						self.scene.highlighted_window,
-					)
-				})
-				.or_else(|| Some(selection_interaction::default_selection(point, active_monitor)))
-		} else {
-			self.scene
-				.live_selection_preview
-				.or(self.live_press_target)
-				.or_else(|| {
-					selection_interaction::resolve_target(
-						self.scene.active_monitor,
-						self.scene.highlighted_window,
-					)
-				})
-				.or_else(|| Some(selection_interaction::default_selection(point, active_monitor)))
-		};
+		let press_start = self.live_press_start.take();
+		let drag = selection_interaction::drag_preview(press_start, point, active_monitor);
+		let selection_editable = drag.is_some();
+		let area = if press_start.is_some() { drag } else { self.scene.live_selection_preview };
+		let target = area
+			.map(SelectionTarget::area)
+			.or(self.live_press_target.take())
+			.or_else(|| {
+				selection_interaction::resolve_target(active_monitor, self.scene.highlighted_window)
+			})
+			.unwrap_or_else(|| {
+				SelectionTarget::area(selection_interaction::default_selection(
+					point,
+					active_monitor,
+				))
+			});
 
-		self.live_press_start = None;
-		self.live_press_target = None;
-
-		if let Some(selection) = selection {
-			self.pending_frozen_selection_editable = selection_editable;
-			self.scene.live_selection_preview = Some(selection);
-			self.scene.status_message = None;
-
-			self.pending_requests
-				.push_back(HostRequest::RequestFreezeSnapshot { selection, selection_editable });
-		}
+		self.pending_frozen_selection_editable = selection_editable;
+		self.scene.live_selection_preview = Some(target.rect);
+		self.scene.status_message = None;
+		self.pending_requests.push_back(HostRequest::RequestFreezeSnapshot {
+			selection: target.rect,
+			selection_editable,
+			window_id: target.window_id,
+		});
 	}
 
 	fn update_cursor_intent(&mut self, point: GlobalPoint) {
@@ -386,7 +371,11 @@ mod tests {
 
 		assert_eq!(
 			session.pop_host_request(),
-			Some(HostRequest::RequestFreezeSnapshot { selection, selection_editable: true })
+			Some(HostRequest::RequestFreezeSnapshot {
+				selection,
+				selection_editable: true,
+				window_id: None,
+			})
 		);
 
 		session.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
@@ -510,8 +499,10 @@ mod tests {
 	}
 
 	#[test]
-	fn primary_click_freezes_highlighted_window_not_editable() {
+	fn primary_click_freezes_press_window_even_if_release_highlight_changes() {
 		let mut session = CaptureSessionCore::with_config(SessionConfig::default());
+		let press_window = highlighted_window();
+		let release_window = WindowRect { window_id: Some(43), x: 15, ..press_window };
 
 		session.enter_live();
 
@@ -520,7 +511,7 @@ mod tests {
 		session.handle_host_event(HostEvent::PrimaryInteractionStarted {
 			point: GlobalPoint::new(20, 30),
 			active_monitor: Some(active_monitor()),
-			highlighted_window: Some(highlighted_window()),
+			highlighted_window: Some(press_window),
 		});
 
 		assert_eq!(session.scene_model().live_selection_preview, None);
@@ -528,14 +519,15 @@ mod tests {
 		session.handle_host_event(HostEvent::PrimaryInteractionCompleted {
 			point: GlobalPoint::new(20, 30),
 			active_monitor: Some(active_monitor()),
-			highlighted_window: Some(highlighted_window()),
+			highlighted_window: Some(release_window),
 		});
 
 		assert_eq!(
 			session.pop_host_request(),
 			Some(HostRequest::RequestFreezeSnapshot {
-				selection: highlighted_window().global_rect().unwrap(),
+				selection: press_window.global_rect().unwrap(),
 				selection_editable: false,
+				window_id: press_window.window_id,
 			})
 		);
 	}
@@ -563,7 +555,11 @@ mod tests {
 
 		assert_eq!(
 			session.pop_host_request(),
-			Some(HostRequest::RequestFreezeSnapshot { selection, selection_editable: false })
+			Some(HostRequest::RequestFreezeSnapshot {
+				selection,
+				selection_editable: false,
+				window_id: highlighted_window().window_id,
+			})
 		);
 
 		session.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
@@ -602,7 +598,11 @@ mod tests {
 
 		assert_eq!(
 			session.pop_host_request(),
-			Some(HostRequest::RequestFreezeSnapshot { selection, selection_editable: false })
+			Some(HostRequest::RequestFreezeSnapshot {
+				selection,
+				selection_editable: false,
+				window_id: None,
+			})
 		);
 
 		session.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
@@ -651,6 +651,7 @@ mod tests {
 			Some(HostRequest::RequestFreezeSnapshot {
 				selection: GlobalRect::new(20, 30, 70, 100),
 				selection_editable: true,
+				window_id: None,
 			})
 		);
 	}

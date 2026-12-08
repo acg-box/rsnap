@@ -1,9 +1,11 @@
 //! Display geometry and ScreenCaptureKit acquisition use a top-left origin.
+pub(super) mod window_image;
 mod windows;
 
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use async_channel::Receiver;
 use block2::{DynBlock, RcBlock};
@@ -93,6 +95,61 @@ impl DesktopFrame {
 	}
 }
 
+/// Measure the visible corners once for a settled hover target.
+pub(super) async fn window_corners(id: u32, bounds: GlobalRect) -> Option<[f64; 4]> {
+	capture_task(move || async move {
+		smol::future::race(
+			async {
+				let content = shareable_content(request_on_screen_windows).await.ok()?;
+
+				windows::capture_corners(&content, id, bounds).await
+			},
+			async {
+				smol::Timer::after(Duration::from_millis(250)).await;
+
+				None
+			},
+		)
+		.await
+	})
+	.await
+}
+
+#[derive(Clone)]
+pub(super) struct WindowShape(Arc<smol::lock::OnceCell<Option<CFRetained<CGImage>>>>);
+impl WindowShape {
+	pub fn request(
+		id: u32,
+		selection: GlobalRect,
+		monitor: MonitorRect,
+		format: ScreenshotFormat,
+	) -> Self {
+		let shape = Self(Arc::default());
+		let result = shape.0.clone();
+		let capture = capture_task(move || async move {
+			let content = shareable_content(request_on_screen_windows).await.ok()?;
+			windows::capture_shape(&content, id, selection, monitor, format).await
+		});
+
+		// Start on selection, without holding either the live capture or frozen editor.
+		smol::spawn(async move {
+			let mask = smol::future::race(capture, async {
+				smol::Timer::after(Duration::from_millis(250)).await;
+
+				None
+			})
+			.await;
+			let _ = result.set(mask).await;
+		})
+		.detach();
+
+		shape
+	}
+	pub async fn mask(&self) -> Option<&CGImage> {
+		self.0.wait().await.as_deref()
+	}
+}
+
 pub(super) struct HdrRegion {
 	filter: Retained<SCContentFilter>,
 	config: Retained<SCStreamConfiguration>,
@@ -117,7 +174,7 @@ impl HdrRegion {
 	pub fn capture(&self) -> Receiver<Result<CFRetained<CGImage>, String>> {
 		let (tx, rx) = async_channel::bounded(1);
 
-		capture_hdr(&self.filter, &self.config, move |result| {
+		capture_image(&self.filter, &self.config, move |result| {
 			let _ = tx.try_send(result);
 		});
 
@@ -187,7 +244,7 @@ pub(super) fn capture_snapshot(
 
 	unsafe {
 		if format == ScreenshotFormat::Hdr {
-			capture_hdr(filter, config, move |result| {
+			capture_image(filter, config, move |result| {
 				let _ = tx.try_send(result.map(|image| DesktopFrame {
 					native_image: Some(image),
 					pixels: None,
@@ -361,7 +418,7 @@ fn hdr_configuration() -> Retained<SCStreamConfiguration> {
 	}
 }
 
-fn capture_hdr(
+fn capture_image(
 	filter: &SCContentFilter,
 	config: &SCStreamConfiguration,
 	receive: impl Fn(Result<CFRetained<CGImage>, String>) + Send + Sync + 'static,
@@ -370,7 +427,7 @@ fn capture_hdr(
 		receive(
 			NonNull::new(image)
 				.map(|p| unsafe { CFRetained::retain(p) })
-				.ok_or_else(|| error_message(error, "Could not capture the HDR display.")),
+				.ok_or_else(|| error_message(error, "Could not capture the image.")),
 		);
 	});
 

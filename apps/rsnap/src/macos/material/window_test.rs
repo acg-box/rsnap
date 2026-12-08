@@ -254,6 +254,7 @@ impl Fixture {
 		// Leave the reference stripes inside the selection and both glass panes outside it.
 		mat.selection.update(loupe.as_ref().map(|l| Selection {
 			rect: mat.local((WIDTH as f32 / 2., 0., WIDTH as f32 / 2., HEIGHT as f32)),
+			corners: [0.; 4],
 			glass: primary.map(|f| mat.local(f)),
 			loupe: Some(mat.local(l.frame)),
 			handles: false,

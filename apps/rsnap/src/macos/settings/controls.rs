@@ -26,7 +26,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSRect, NSString, NSUse
 
 use crate::macos::settings::dashboard::{BODY, CONTROL_HEIGHT};
 use crate::macos::settings::widgets::{self, Change};
-use crate::macos::{capture, material, platform, selection};
+use crate::macos::{capture, platform, selection};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -188,24 +188,23 @@ impl Controls {
 			n.swatch.setHidden(!well);
 		}
 	}
-	pub fn field(&self, prefix: bool, enabled: bool, alpha: f32) -> Div {
+	pub fn prefix_field(&self, alpha: f32) -> Div {
 		let Some(n) = &self.native else { return gpui::div() };
 
-		if prefix {
-			widgets::place(n.text.clone().into_super().into_super(), 184., CONTROL_HEIGHT, alpha)
-		} else {
-			let well = n.swatch.ivars();
+		widgets::place(n.text.clone().into_super().into_super(), 184., CONTROL_HEIGHT, alpha)
+	}
+	pub fn tint_field(&self, color: Option<Retained<NSColor>>, enabled: bool, alpha: f32) -> Div {
+		let Some(n) = &self.native else { return gpui::div() };
+		let well = n.swatch.ivars();
+		let color = color.unwrap_or_else(NSColor::clearColor);
 
-			well.setEnabled(enabled);
+		well.setEnabled(enabled);
 
-			let tint = material::tint_color(1.);
-
-			if well.color() != tint {
-				well.setColor(&tint);
-			}
-
-			widgets::place(n.swatch.clone().into_super(), CONTROL_HEIGHT, CONTROL_HEIGHT, alpha)
+		if well.color() != color {
+			well.setColor(&color);
 		}
+
+		widgets::place(n.swatch.clone().into_super(), CONTROL_HEIGHT, CONTROL_HEIGHT, alpha)
 	}
 	pub fn reset_prefix(&self) {
 		if let Some(n) = &self.native {

@@ -157,6 +157,7 @@ impl Overlay {
 		rgb: Option<Rgb>,
 		dark: bool,
 		grows_up: bool,
+		corners: [f64; 4],
 	) {
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
@@ -219,10 +220,12 @@ impl Overlay {
 					}),
 					dark,
 					f64::from(m.scale_factor()),
+					corners,
 				);
 			}
 
 			mat.selection.update(selection.map(|r| Selection {
+				corners,
 				rect: mat.local((
 					(r.x - m.origin.x) as f32,
 					(r.y - m.origin.y) as f32,
@@ -318,6 +321,7 @@ impl Overlay {
 		let dragging = scene.live_selection_preview.is_some();
 		let pointer = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let show_hud = !self.quick && !dragging;
+		let corners = self.hover_corners();
 		let show_loupe = show_hud && scene.hud.loupe_visible;
 		let (rgb, patch) = if show_hud { self.sample_pointer(show_loupe) } else { (None, None) };
 		let loupe = if show_loupe {
@@ -333,7 +337,7 @@ impl Overlay {
 
 			let loupe_frame = loupe.as_ref().map(|l| l.frame);
 
-			self.place_native(primary, loupe_frame, rgb, dark, false);
+			self.place_native(primary, loupe_frame, rgb, dark, false, corners);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
 
 			if let Some(direct) = &self.direct_sample {
@@ -343,6 +347,7 @@ impl Overlay {
 						pointer,
 						[Some(primary), loupe_frame],
 						scene.highlighted_window.and_then(|w| w.global_rect()),
+						corners,
 					);
 				} else {
 					direct.hide(mat);
@@ -501,7 +506,7 @@ impl Render for Overlay {
 				mat.live_chrome.hide();
 			}
 
-			self.place_native(primary, None, None, dark, grows_up);
+			self.place_native(primary, None, None, dark, grows_up, [0.; 4]);
 		} else {
 			fallback = self.update_live_at(primary, dark);
 		}

@@ -101,7 +101,7 @@ impl Settings {
 				self.row(
 					"Filename prefix",
 					"",
-					self.controls.field(true, true, self.motion.page()).into_any_element(),
+					self.controls.prefix_field(self.motion.page()).into_any_element(),
 				)
 				.px(gpui::px(ROW_INSET)),
 			)

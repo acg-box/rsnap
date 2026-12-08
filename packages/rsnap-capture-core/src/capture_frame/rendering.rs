@@ -43,7 +43,7 @@ pub fn render_capture_frame_effect(
 	)?;
 
 	match render_kind {
-		CaptureFrameRenderKind::FramedCapture => {
+		CaptureFrameRenderKind::FramedCapture | CaptureFrameRenderKind::FramedWindow => {
 			for shadow in plan.shadows {
 				draw_soft_rounded_shadow(
 					&mut canvas,
@@ -61,7 +61,8 @@ pub fn render_capture_frame_effect(
 				canvas_height,
 				source,
 				plan.image_rect,
-				Some(plan.corner_radius),
+				(render_kind == CaptureFrameRenderKind::FramedCapture)
+					.then_some(plan.corner_radius),
 			)?;
 		},
 		CaptureFrameRenderKind::WindowSnapshot => {

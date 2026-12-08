@@ -2,10 +2,26 @@
 title: "Rsnap Capture Session Contract"
 description: "Normative requirements and invariants for Rsnap Capture Session Contract."
 type: "Spec"
-status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-07
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-08T08:19:27.408Z
+sources:
+  - id: openwiki-source-b1a999a33b8f2e928027f156
+    resource: repo://apps/rsnap/src/macos/capture/window_image.rs
+  - id: openwiki-source-6c2ae84d0642db6366a3b18c
+    resource: repo://apps/rsnap/src/macos/capture/windows.rs
+  - id: openwiki-source-9ced39537bb9f4552489be42
+    resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-a86858fc7fb00bc2bdb613e6
+    resource: repo://apps/rsnap/src/macos/overlay/hover_outline.rs
+  - id: openwiki-source-c5ee662e0763779cae2555f8
+    resource: repo://apps/rsnap/src/macos/overlay/view.rs
+  - id: openwiki-source-a4648eab7f1a0a1162e1e600
+    resource: repo://packages/rsnap-capture-core/src/session.rs
+generated: { by: "codex", at: "2026-12-08T08:19:27.408Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -87,6 +103,10 @@ product level rather than binding itself to a particular window toolkit or shell
 - Hovering over a window in live mode shows an obvious targeting outline that follows the current
   target, remains legible in light and dark themes, and does not require moving away to another
   window before the current target becomes active.
+- The hover outline and its mask follow the corner radii detected from the window's alpha.
+  On first hover, the outline starts as a rectangle and follows the corners when the background
+  sample is ready. If the window shape cannot be determined, the outline stays rectangular.
+  A sample result applies only while the same window and bounds are still the active target.
 - Moving the pointer to live-mode desktop space with no recognized window MUST clear the window
   targeting outline and mask immediately; the previous recognized window must not remain highlighted
   as a stale target.
@@ -111,6 +131,13 @@ product level rather than binding itself to a particular window toolkit or shell
   `liveDragged` update may recreate the released preview.
 - Left click without drag hit-tests the window under the cursor on the same monitor and freezes
   that window bounds.
+- When selection starts on an app window, the capture keeps that window's identity. Normal and
+  Quick Screenshot exports use the frozen pixels inside the window's native shape. Partially
+  transparent contour pixels use the native window's colors to keep the desktop color out of
+  the edge. Pixels outside the shape remain transparent or show the selected frame background.
+- A one-point symmetric window border change keeps the frozen selection size. The native shape
+  aligns to the same screen coordinates and leaves any surrounding pixels transparent.
+- If the system cannot supply a matching window shape, the export uses the frozen screen crop.
 - If no window is hit, the click path falls back to freezing the current monitor fullscreen.
 - Secondary click cancels capture from live mode.
 - Capture scope is single-monitor only for now. Cross-monitor region selection and cross-monitor

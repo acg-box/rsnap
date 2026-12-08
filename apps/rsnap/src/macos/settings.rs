@@ -22,8 +22,8 @@ use global_hotkey::{
 use gpui::TitlebarOptions;
 use gpui::WindowBackgroundAppearance;
 use gpui::{
-	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, Point, ScrollHandle, Window,
-	WindowBounds, WindowHandle, WindowOptions,
+	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, Window, WindowBounds,
+	WindowHandle, WindowOptions,
 };
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
@@ -162,7 +162,8 @@ pub(super) struct Settings {
 	message: Option<String>,
 	section: Pane,
 	getting_started: bool,
-	general_scroll: ScrollHandle,
+	#[cfg(debug_assertions)]
+	preview_layout: Option<preview::Layout>,
 	screen_access: dashboard::ScreenAccess,
 	controls: Controls,
 	widgets: widgets::Widgets,
@@ -177,7 +178,6 @@ impl Settings {
 	fn show_getting_started(&mut self, cx: &mut Context<Self>) {
 		self.getting_started = true;
 
-		self.general_scroll.set_offset(Point::default());
 		self.select_pane(Pane::General, cx);
 	}
 	fn dismiss_getting_started(&mut self) {
@@ -396,7 +396,7 @@ fn open_settings(
 	section: Pane,
 	front: bool,
 ) -> gpui::Result<WindowHandle<Settings>> {
-	let bounds = Bounds::centered(None, gpui::size(gpui::px(690.), gpui::px(380.)), cx);
+	let bounds = Bounds::centered(None, gpui::size(gpui::px(690.), gpui::px(430.)), cx);
 
 	cx.open_window(
 		WindowOptions {
@@ -472,7 +472,8 @@ fn open_settings(
 					message: None,
 					section,
 					getting_started: false,
-					general_scroll: ScrollHandle::new(),
+					#[cfg(debug_assertions)]
+					preview_layout: None,
 					screen_access: dashboard::ScreenAccess::read(),
 					controls: Controls::new(tx.clone()),
 					example_timestamp: platform::filename_timestamp(),

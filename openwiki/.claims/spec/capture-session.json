@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1ea1948ae0cd26c7cc11cd7524276b2c2a290a99ce58232923c8fcb511d69462",
+  "claims": [
+    {
+      "id": "claim_92dc7708046d4356b91a9f74f97003ca",
+      "statement": "When a click selects an app window, normal and Quick Screenshot preserve the frozen interior and use the native window shape and contour colors. A symmetric one-point border change keeps the frozen export size and aligns the shape in screen coordinates. Outside pixels are transparent or show the frame background. Missing shapes fall back to the frozen screen crop.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/capture/window_image.rs#L14-L126",
+          "version": "repo-lines-v1:sha256:f28e65ffe75da6bc030b3785e1d786dabd116825f0c89d1e4971e2383f729fef:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MjkyMTViMzBmYTBkOTc4ZjViM2QzMjRmNzUwYjYxMDlkOGU3MjQ1OWYyZWQwNzA3Yjg1NGRmNTMyNjA1NWNhIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI2N2NkYTgyZGE2MDYyMzhlMDVlNjIzOTk1NjljNWVlMDM5OTM0MTk2NDhhZTVkNDNhMmJmOGNkNjM0N2Y4MjYzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzOTJiYTUxZmY0ZTA3OGJmZDg0YzE0ZmNjNTQ2MzUyOTAxM2NiMzM0OWM4MmRiMWU5ZmZkZTAwNTgzYWY3YzIwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIwYTc2ZDQ3ZmY1YjUwZWY3MjRjM2I4YWMwNGJlZTYxNGNjNDBkZmQ3OTdhNzdhMjQzMzU0NzExMzlhZDgwMGVmIn0"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L118-L259",
+          "version": "repo-lines-v1:sha256:e62657fffa7b38df7b8a91e1095ba73c493f8fc069d67ad0299d157b5edfdd28:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyMTg2NmIwNmFjZmQ2ZDAwZjA4Mjg2N2MyN2IyNDc1NTIwZTM1YmRlYTUwZTkzNWE5NTljZjI0N2QwM2NjZGZhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1ZDQzZmRlODA2ZTEwMjI3MzZmMjc1ZmFhNGY5NmU1OTVhNDQxZDE2ZTM1MjQ5MjhhM2ViODQwZDc1N2FiZjE2In0"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L680-L760",
+          "version": "repo-lines-v1:sha256:4a36fd645767d7d0bf8f21ae2ac811c7b5d76cc0483d083b63fe11ce2f5fbb37:eyJzZWxlY3RlZExpbmVDb3VudCI6ODEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MGVhNzdjMmJjNGYzM2U1ZDk4MzU4Y2UxMWJmODEwZTY1MTQzOGY3ZTcxMTc2OTA4ZTQwOTkxMDFhNGNhNTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzNjNhNjRlMmVjYTIzNjQyOGQ2ZWI1ODU1Yzc1MzIzMjY1N2JiNGNmYjUyMzA5ZjdlNzEzZDcxMDgzNzE0NmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIwNjFjNTYyNDA1NTJhMzY3MGY1NDMwN2RkNjU5ZWU1ZDkzOTUyMWMxZmEyZTc4NDZlOTA2MTEwMzI0ZTRjYmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxZTc5ODQ4MzY4MDA4YWVmMTlhNmE2ZThhMTNlNjI2ZTlkNmY1ODBkNzI1YTQ4NjIyZjFjODc2OTQyZmZkZTUifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/session.rs#L278-L305",
+          "version": "repo-lines-v1:sha256:1b4e1d76b1c0c8efc10f2264eff80999c21755f19f78f87f290ec12ba9481710:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjYjZhYzlmNWZjZDhmMzhlMmE1MDgzOTVkNjcwMGY2YWJkMzVlNTA5MGI5OTg5OWZhMTc4YTZhNDc0NDc5NmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjZTk5NWFiNzhjMzg4MzA2MDAxZmZjYTYzMWFmMDVlOGYxODg5ZTc4MzVkZjY0MTY5MTBiYzFjMjgwMTg3MzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1ffe79d2119449a9eb342b39416b8d0",
+      "statement": "Hover targeting starts with a rectangular outline and mask, then follows the corners inferred from native window alpha. An unsupported shape keeps the rectangle. An asynchronous result can update the outline only while the same window and bounds are the active target.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L162-L191",
+          "version": "repo-lines-v1:sha256:c0f969e61ab9f9d404b434c964062562c0e5cdd5c539892150f65b8a7e513ea9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiMThiYzY2YTY1MjllZWU0MzU2NDAwODNlNmEyMWIwNWI4MjM0MzQ1ZTUyYjc5YzExMTYyYTU5MWZiYWU0YjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBkMjg5Y2MxYTczMTUxNDI3OTJmMmUxOGU5MjJiMDllNzE2NWI0ODdjNjJmMDYxZmNkY2Q4YzAwZGI3YjFjMDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiM2IzYjc0ZjI5OWMyOGMyZTA5NzZkNzBlMTYxYzNmOWIyNTE0N2U1N2YwNzAxMWU3MTYzZTUzZWM3MTg0MTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcxM2JlODEwN2MyODhlZTk2OTQyZTc3NDNhZDViYzAzNDY0YWYzYzBjMDExOTVlMTYzNzkxZGNmNWYyODJiMjEifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/hover_outline.rs#L49-L101",
+          "version": "repo-lines-v1:sha256:2901d8b0f1f1c29961356eba85b712e138f27e4bc0c9c1aa27cfa30a8e45a92c:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyM2JkZGQ2NWY5NjkyZWQzM2NhYzg0OGE5ZTllODhlMGNkNDVlNDkyZGI5YTBkMmIyYjY1MTNjZjg2MGZhYjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwZGY4MWIwNDZmNTgwNjU5MzhkNDk0ZWFlMTJlNTdjMDQwMmRlZTU1NjYwZjYwZDM2MDk0NjA2OGVlYzIzYzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhNTYxMmJhOTFkMTUxYzc4MDc1ZTY1NGFmZjEzNjA2M2UxNDQ3MGVjNzQxNmViMDgyMGE1NjA4OWEyYWFlYWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjMjhhM2Q3ODQ3Njk4ZjkyYmNkNjU0NDQzMmZkZWFlMmI1ODE0MTc5ZjQ0NTcwZTg4NDUzMzk3ZWJhMGE1ZTAifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L324-L356",
+          "version": "repo-lines-v1:sha256:e9dded6f2940397a82c4bc04134f10a796e96ad918f0202fc641f01aca26f636:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjMGMzOTFhYjA0MDY1ZGVhNzRkOTNjNmQwYzFlNDc1MjQ2MWY2ZDM0MTRlMDFmZjZiOGQ5Zjc0ODBjMmE4ZGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhMmYwNjU3MTQ0Njg2NzU3ODU0YWJlNTk4Yzc4YjI2ODcwOTM0Y2JlNzgzNGU1Y2JhMjVlNTgxZGE0OTIzZmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwY2U3MzU1MGY2ODk1ZmM3YjdhM2IzZGM3ZTcwMTVhYTNlNDZjOTg5NmJiZjI2ZTAxOWNhODQxMGI1YWFiMWEifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-08T08:19:27.408Z"
+  }
+}

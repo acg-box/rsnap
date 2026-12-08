@@ -10,7 +10,7 @@ use objc2_core_graphics::CGImage;
 use objc2_foundation::NSArray;
 use objc2_foundation::{NSData, NSString};
 
-use crate::macos::capture;
+use crate::macos::capture::window_image;
 use crate::macos::hdr;
 use crate::macos::platform;
 use rsnap_capture_core::PngCompression;
@@ -74,7 +74,7 @@ impl Export {
 			return Ok(Self::Saved);
 		}
 
-		let sdr = capture::draw_rgba(image).map_err(Error::msg)?;
+		let sdr = window_image::straight_rgba(image).map_err(Error::msg)?;
 		let png = compression.encode_with_screen_scale(&sdr, scale)?;
 
 		Ok(Self::Hdr { heic, png })

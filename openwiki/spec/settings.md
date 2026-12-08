@@ -7,19 +7,29 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T16:43:02.397Z
+    at: 2026-12-08T04:32:18.523Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
   - id: openwiki-source-83991a16fe7096a599b1e15e
     resource: repo://apps/rsnap/src/macos/frame_effect.rs
+  - id: openwiki-source-f20b73a5c6368b6746075f2c
+    resource: repo://apps/rsnap/src/macos/material.rs
+  - id: openwiki-source-c29ae7cb44ef79b033879110
+    resource: repo://apps/rsnap/src/macos/material/classic.rs
   - id: openwiki-source-12c4f520be8b536707de26cf
     resource: repo://apps/rsnap/src/macos/onboarding.rs
   - id: openwiki-source-31e122e9e10e37e388e47872
     resource: repo://apps/rsnap/src/macos/settings.rs
+  - id: openwiki-source-be04fa668d2a7ec4e81d23b9
+    resource: repo://apps/rsnap/src/macos/settings/dashboard.rs
+  - id: openwiki-source-ee83df585b1a96576f612a93
+    resource: repo://apps/rsnap/src/macos/settings/dashboard/getting_started.rs
   - id: openwiki-source-adff3d3c8ad4a14fa699fcf3
     resource: repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs
-generated: { by: "codex", at: "2026-12-07T16:43:02.397Z" }
+  - id: openwiki-source-d0a393a6fd899c5663bad355
+    resource: repo://apps/rsnap/src/macos/settings/preview.rs
+generated: { by: "codex", at: "2026-12-08T04:32:18.523Z" }
 ---
 # Settings and App Shell Contract
 
@@ -75,6 +85,8 @@ Defines:
 ## Settings Window
 
 - Settings must be an ordinary top-level platform window, not only an overlay surface.
+- Settings uses one fixed 690 × 430 pt window. The sidebar lists General, Appearance, Capture,
+  Files, and About in that order. It opens General until the user selects a different page.
 - Settings must be selectable by system screenshot/window-picking tools and by Rsnap's own window
   selector so normal selection effects can apply to it.
 - Settings must support standard macOS shortcuts: `Command-W` closes the Settings window and
@@ -116,7 +128,9 @@ Defines:
 - HUD glass: enabled, `liquid_glass`, `clear`.
 - `liquid_glass` resolves to Classic Glass when the native host is running before macOS 26 or
   was built without Liquid Glass API support.
-- HUD tint: off for new users.
+- Classic Glass offers Soft and Frosted. Frosted is the default. Soft reduces the opacity of the
+  native background material and keeps foreground controls opaque.
+- HUD tint starts with no color and 0% strength. Restore defaults clears the tint settings.
 - Loupe sample size: 9 × 9 pixels.
 - Text recognition engine: Apple Vision.
 - Sparkle update mode: install in release builds.
@@ -161,6 +175,9 @@ Defines:
 - A clean installation shows Getting Started when the user first opens General Settings or when
   the first capture needs permission. The status menu can open the guide again. Existing
   installations keep their preferences and can open the guide from the menu.
+- When Screen Recording access is missing, Getting Started uses the Screen Recording card.
+  Choose **Request Access…** or **Open System Settings…** to grant access. **Later** closes the
+  guide and leaves the card under Permissions.
 - **Install and use** downloads and verifies the official PP-OCRv6 Small models before it selects
   PaddleOCR. The download is about 31 MB. The recognition engines process the image on the Mac.
 - The engine control can switch to Apple Vision with the models still installed. **Remove models**
@@ -208,6 +225,8 @@ Defines:
 
 ## Default-Size Usability
 
+- Each page must show its standard content without scrolling. This includes Files in SDR and
+  Getting Started with or without Screen Recording access, even if the login item needs approval.
 - At the default Settings window size, primary setting labels, selected option labels, and current
   value summaries must not be truncated.
 - Segmented controls and pill-like options must make the full visible option area clickable, not

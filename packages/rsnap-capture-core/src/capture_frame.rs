@@ -421,6 +421,34 @@ mod tests {
 	}
 
 	#[test]
+	fn framed_window_uses_its_existing_corner_pixels() {
+		let color = [251, 23, 199, 255];
+		let mut pixels = color.repeat(80 * 64);
+
+		pixels[3] = 0;
+
+		let source = CaptureFrameRenderImageRef::new(80, 64, &pixels).unwrap();
+		let rendered = capture_frame::render_capture_frame_effect(
+			source,
+			CaptureFrameBackgroundKind::Aurora,
+			2.0,
+			CaptureFrameSourceKind::Window,
+			CaptureFrameRenderKind::FramedWindow,
+			None,
+		)
+		.unwrap()
+		.unwrap();
+		let plan =
+			capture_frame::capture_frame_plan(80, 64, 2.0, CaptureFrameSourceKind::Window).unwrap();
+		let (x, y) = (plan.image_rect.x.round() as u32, plan.image_rect.y.round() as u32);
+		let result = rendered.as_image();
+
+		assert_ne!(result.get_pixel(x, y).0, color);
+		assert_eq!(result.get_pixel(x, y).0[3], 255);
+		assert_eq!(result.get_pixel(x + 79, y).0, color);
+	}
+
+	#[test]
 	fn capture_frame_renderer_rejects_invalid_source_bytes() {
 		let error = CaptureFrameRenderImageRef::new(2, 2, &[0; 15])
 			.expect_err("invalid source length should fail")

@@ -31,6 +31,7 @@ objc2::define_class!(
 #[derive(Clone, PartialEq)]
 pub(super) struct Selection {
 	pub rect: NSRect,
+	pub corners: [f64; 4],
 	pub glass: Option<NSRect>,
 	pub loupe: Option<NSRect>,
 	pub handles: bool,
@@ -233,6 +234,7 @@ impl Badge {
 #[derive(Clone, Copy, PartialEq)]
 struct LiveShade {
 	selected: NSRect,
+	corners: [f64; 4],
 	cutouts: [Option<NSRect>; 2],
 	scale: f64,
 }
@@ -240,15 +242,16 @@ impl LiveShade {
 	fn of(selection: &Selection) -> Option<Self> {
 		selection.dimensions.is_none().then(|| Self {
 			selected: selection.rect,
+			corners: selection.corners,
 			cutouts: [selection.glass, selection.loupe]
-				.map(|r| r.filter(|r| !CGRectContainsRect(selection.rect, *r))),
+				.map(|r| r.filter(|r| !selection_contains(selection.rect, selection.corners, *r))),
 			scale: selection.scale,
 		})
 	}
 
 	fn path(self, bounds: NSRect) -> Option<CFRetained<CGPath>> {
 		let screen = NSBezierPath::bezierPathWithRect(bounds).CGPath();
-		let holes = NSBezierPath::bezierPathWithRect(self.selected);
+		let holes = selection_path(self.selected, self.corners);
 
 		for cutout in self.cutouts.into_iter().flatten() {
 			holes.appendBezierPathWithRoundedRect_xRadius_yRadius(cutout, 18., 18.);
@@ -256,6 +259,60 @@ impl LiveShade {
 
 		CGPath::new_copy_by_subtracting_path(Some(&screen), Some(&holes.CGPath()), false)
 	}
+}
+
+fn selection_contains(bounds: NSRect, corners: [f64; 4], inner: NSRect) -> bool {
+	if !CGRectContainsRect(bounds, inner) {
+		return false;
+	}
+
+	let left = inner.origin.x - bounds.origin.x;
+	let right = bounds.max().x - inner.max().x;
+	let bottom = inner.origin.y - bounds.origin.y;
+	let top = bounds.max().y - inner.max().y;
+
+	[(left, top), (right, top), (right, bottom), (left, bottom)]
+		.into_iter()
+		.zip(corners)
+		.all(|((dx, dy), r)| dx >= r || dy >= r || (r - dx).powi(2) + (r - dy).powi(2) <= r * r)
+}
+
+fn selection_path(bounds: NSRect, corners: [f64; 4]) -> Retained<NSBezierPath> {
+	if corners == [0.; 4] {
+		return NSBezierPath::bezierPathWithRect(bounds);
+	}
+
+	let [tl, tr, br, bl] = corners;
+	let (x, y) = (bounds.origin.x, bounds.origin.y);
+	let (right, top) = (bounds.max().x, bounds.max().y);
+	let path = NSBezierPath::bezierPath();
+	// Match AppKit's counterclockwise paths so the glass cutouts union with the selection.
+	let arcs = [
+		(NSPoint::new(x + tl, top), NSPoint::new(x + tl, top - tl), tl, 90.),
+		(NSPoint::new(x, y + bl), NSPoint::new(x + bl, y + bl), bl, 180.),
+		(NSPoint::new(right - br, y), NSPoint::new(right - br, y + br), br, 270.),
+		(NSPoint::new(right, top - tr), NSPoint::new(right - tr, top - tr), tr, 0.),
+	];
+
+	path.moveToPoint(NSPoint::new(x + tl, top));
+
+	for (tangent, center, radius, start) in arcs {
+		path.lineToPoint(tangent);
+
+		if radius > 0. {
+			path.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+				center,
+				radius,
+				start,
+				start + 90.,
+				false,
+			);
+		}
+	}
+
+	path.closePath();
+
+	path
 }
 
 impl SelectionView {
@@ -412,6 +469,7 @@ mod tests {
 			let glass = selection::rect(550., 10., 340., height);
 			let selected = Selection {
 				rect: selection::rect(500., 0., 440., 900.),
+				corners: [0.; 4],
 				glass: Some(glass),
 				loupe: None,
 				handles: true,
@@ -434,6 +492,7 @@ mod tests {
 		let dimensions = (44, 32);
 		let selected = Selection {
 			rect: selection::rect(211., 203., 22., 16.),
+			corners: [0.; 4],
 			glass: Some(glass),
 			loupe: Some(loupe),
 			handles: true,
@@ -461,24 +520,43 @@ mod tests {
 		let screen = selection::rect(0., 0., 200., 160.);
 		let selected = selection::rect(10., 30., 80., 65.);
 		let panels = [selection::rect(25., 15., 90., 36.), selection::rect(50., 41., 100., 100.)];
-		let shade =
-			LiveShade { selected, cutouts: panels.map(Some), scale: 2. }.path(screen).unwrap();
 		let rounded = panels.map(|r| {
 			objc2_app_kit::NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 18., 18.)
 		});
 
-		for y in 0..160 {
-			for x in 0..200 {
-				let p = NSPoint::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
-				let visible = !objc2_core_graphics::CGRectContainsPoint(selected, p)
-					&& !rounded.iter().any(|r| r.containsPoint(p));
+		for corners in [[0.; 4], [18., 0., 12., 6.]] {
+			let shade = LiveShade { selected, corners, cutouts: panels.map(Some), scale: 2. }
+				.path(screen)
+				.unwrap();
+			let outline = selection::selection_path(selected, corners);
 
-				assert_eq!(
-					unsafe { CGPath::contains_point(Some(&shade), ptr::null(), p, false) },
-					visible,
-					"at {x},{y}"
-				);
+			for y in 0..160 {
+				for x in 0..200 {
+					let p = NSPoint::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+					let visible =
+						!outline.containsPoint(p) && !rounded.iter().any(|r| r.containsPoint(p));
+
+					assert_eq!(
+						unsafe { CGPath::contains_point(Some(&shade), ptr::null(), p, false) },
+						visible,
+						"at {x},{y}"
+					);
+				}
 			}
 		}
+	}
+
+	#[test]
+	fn selection_includes_the_interior_but_not_the_rounded_corner() {
+		let bounds = selection::rect(10., 30., 80., 65.);
+		let corners = [18., 0., 12., 6.];
+		let inset_box = selection::rect(11., 83., 30., 11.);
+		let outline = selection::selection_path(bounds, corners);
+
+		assert!(!outline.containsPoint(NSPoint::new(11., 94.)));
+		assert!(outline.containsPoint(NSPoint::new(89., 94.)));
+		assert!(outline.containsPoint(NSPoint::new(37., 94.)));
+		assert!(!selection::selection_contains(bounds, corners, inset_box));
+		assert!(selection::selection_contains(bounds, [0.; 4], inset_box));
 	}
 }

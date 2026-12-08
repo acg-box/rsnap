@@ -3,6 +3,7 @@ pub(super) mod direct_sampling;
 pub(super) mod display_clock;
 
 mod direct_proof;
+mod hover_outline;
 mod pointer;
 mod recovery;
 mod snapshot_window;
@@ -45,10 +46,11 @@ use crate::macos::scroll::{Hint, Preview};
 use crate::macos::settings::{self, QuickEscape};
 use crate::macos::stream::LiveFeed;
 use crate::macos::{
-	capture::{self, DesktopFrame, StreamPurpose},
+	capture::{self, DesktopFrame, StreamPurpose, WindowShape, window_image},
 	platform::{self, hover},
 };
 use direct_sampling::DirectSampling;
+use hover_outline::HoverOutlines;
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::RectPoints;
@@ -73,6 +75,8 @@ pub(super) struct Overlay {
 	direct_sample: Option<DirectSampling>,
 	core: CaptureSessionCore,
 	frame: DesktopFrame,
+	window_shape: Option<WindowShape>,
+	hover_outlines: HoverOutlines,
 	focus: FocusHandle,
 	editor: Option<super::editor::Editor>,
 	edit_task: Option<Task<()>>,
@@ -141,6 +145,8 @@ impl Overlay {
 			direct_sample: None,
 			core,
 			frame,
+			window_shape: None,
+			hover_outlines: HoverOutlines::default(),
 			input: None,
 			pending_pointer: Default::default(),
 			material: None,
@@ -400,6 +406,7 @@ impl Overlay {
 		let hover = self.live_pointer_event(self.pointer, Phase::Move);
 
 		self.core.handle_host_event(hover);
+		self.track_hover_outline(window, cx);
 		cx.notify();
 	}
 
@@ -461,6 +468,7 @@ impl Overlay {
 
 		if phase.is_motion() && self.material.is_some() {
 			self.core.handle_host_event(event);
+			self.track_hover_outline(window, cx);
 
 			true
 		} else {
@@ -512,8 +520,8 @@ impl Overlay {
 
 		while let Some(request) = self.core.pop_host_request() {
 			match request {
-				HostRequest::RequestFreezeSnapshot { selection, selection_editable } => {
-					self.freeze(selection, selection_editable, window, cx)
+				HostRequest::RequestFreezeSnapshot { selection, selection_editable, window_id } => {
+					self.freeze(selection, selection_editable, window_id, window, cx)
 				},
 				HostRequest::StopLiveCapture => {
 					self.stop_live_samples();
@@ -545,9 +553,13 @@ impl Overlay {
 		&mut self,
 		selection: GlobalRect,
 		editable: bool,
+		window_id: Option<u32>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
+		self.window_shape = window_id
+			.map(|id| WindowShape::request(id, selection, self.frame.monitor, self.frame.format));
+
 		if self.quick {
 			self.commit(selection, editable);
 			self.focus_editor(window, cx);
@@ -663,13 +675,16 @@ impl Overlay {
 
 		let scale = self.frame.monitor.scale_factor_x1000;
 		let frame = self.frame.clone();
+		let shape = self.window_shape.clone();
 		let scroll = self.scroll.as_ref().map(|s| s.stitcher.clone());
 		let edited = self.editor.as_ref().map(|e| e.job(rect));
 		let source = if scroll.is_some() {
 			CaptureFrameSourceKind::ScrollCapture
 		} else if self.editable {
 			CaptureFrameSourceKind::DragRegion
-		} else if rect.width == self.frame.monitor.width && rect.height == self.frame.monitor.height
+		} else if shape.is_none()
+			&& rect.width == self.frame.monitor.width
+			&& rect.height == self.frame.monitor.height
 		{
 			CaptureFrameSourceKind::FullScreen
 		} else {
@@ -678,6 +693,8 @@ impl Overlay {
 		let framing = (!recognizing).then(|| FrameEffect::for_export(source, window)).flatten();
 		let compression = settings::png_compression();
 		let task = cx.background_executor().spawn(async move {
+			let mask = if let Some(shape) = &shape { shape.mask().await } else { None };
+
 			if frame.format == ScreenshotFormat::Hdr && effect != HostEffectKind::RecognizeText {
 				let source = if let Some(scroll) = &scroll {
 					let strips = scroll
@@ -693,7 +710,21 @@ impl Overlay {
 						.native_crop(rect)
 						.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?
 				};
-				let image = hdr::compose(source, edited.as_ref(), framing.as_ref(), scale)?;
+				let image = if let Some(mask) = mask {
+					let edited = hdr::compose(source, edited.as_ref(), None, false, scale)?;
+					let shaped = window_image::apply_shape(&edited, mask);
+					let window_shape = shaped.is_some();
+
+					hdr::compose(
+						shaped.unwrap_or(edited),
+						None,
+						framing.as_ref(),
+						window_shape,
+						scale,
+					)?
+				} else {
+					hdr::compose(source, edited.as_ref(), framing.as_ref(), false, scale)?
+				};
 
 				return Export::from_hdr(&image, effect, compression, scale);
 			}
@@ -713,6 +744,12 @@ impl Overlay {
 						.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?,
 				)
 			};
+			let shaped =
+				mask.and_then(|mask| window_image::apply_rgba_shape(image.as_image(), mask));
+			let window_shape = shaped.is_some();
+			let image = shaped.map_or(image, |rgba| {
+				Arc::new(rsnap_capture_core::RgbaExportImage::from_image(rgba))
+			});
 
 			match effect {
 				HostEffectKind::RecognizeText => {
@@ -720,7 +757,7 @@ impl Overlay {
 				},
 				HostEffectKind::CopyCapture | HostEffectKind::SaveCapture => {
 					let image = if let Some(framing) = framing {
-						framing.render(image, scale)?
+						framing.render(image, scale, window_shape)?
 					} else {
 						image
 					};

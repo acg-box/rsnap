@@ -43,7 +43,7 @@ objc2-core-media         = { workspace = true }
 objc2-core-video         = { workspace = true }
 objc2-foundation         = { workspace = true, features = ["NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSISO8601DateFormatter", "NSNotification", "NSProcessInfo", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults", "std"] }
 objc2-io-surface         = { workspace = true, features = ["IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"] }
-objc2-quartz-core        = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics", "std"] }
+objc2-quartz-core        = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics", "std"] }
 objc2-screen-capture-kit = { workspace = true, features = ["SCScreenshotManager", "SCShareableContent", "SCStream", "block2", "dispatch2", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media", "std"] }
 objc2-service-management = { workspace = true }
 objc2-vision             = { workspace = true, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-graphics", "objc2-core-video", "std"] }

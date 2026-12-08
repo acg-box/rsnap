@@ -60,6 +60,7 @@ impl DirectSampling {
 		pointer: (f32, f32),
 		panels: [Option<Frame>; 2],
 		highlight: Option<GlobalRect>,
+		corners: [f64; 4],
 	) {
 		let Some(center) = self.center(pointer) else {
 			self.hide(mat);
@@ -67,7 +68,7 @@ impl DirectSampling {
 			return;
 		};
 		let hole = self.around(center, 4);
-		let interior = self.interior(mat, highlight);
+		let interior = self.interior(mat, highlight, corners, hole);
 		let aperture =
 			(!interior.is_some_and(|clear| contains(clear, hole))).then(|| self.around(center, 5));
 
@@ -176,21 +177,46 @@ impl DirectSampling {
 		))
 	}
 
-	fn interior(&self, mat: &Material, highlight: Option<GlobalRect>) -> Option<RectPoints> {
+	fn interior(
+		&self,
+		mat: &Material,
+		highlight: Option<GlobalRect>,
+		corners: [f64; 4],
+		hole: RectPoints,
+	) -> Option<RectPoints> {
 		if !mat.liquid {
 			// Classic Glass uses a faint screen-wide hit region.
 			return None;
 		}
 
 		let Some(window) = highlight else { return Some(self.display) };
-		let frame = (
+
+		self.window_interior(window, corners, hole)
+	}
+
+	fn window_interior(
+		&self,
+		window: GlobalRect,
+		corners: [f64; 4],
+		hole: RectPoints,
+	) -> Option<RectPoints> {
+		let (x, y, w, h) = (
 			(window.x - self.monitor.origin.x) as f32,
 			(window.y - self.monitor.origin.y) as f32,
 			window.width as f32,
 			window.height as f32,
 		);
+		let corner = corners.into_iter().fold(0., f64::max) as f32;
 
-		self.pixels(inset(frame, HOVER_GUARD))
+		if corner <= HOVER_GUARD {
+			return self.pixels(inset((x, y, w, h), HOVER_GUARD));
+		}
+
+		// Either straight central strip is clear. Use the small sampling aperture near a corner.
+		[(HOVER_GUARD, corner), (corner, HOVER_GUARD)].into_iter().find_map(|(dx, dy)| {
+			self.pixels((x + dx, y + dy, w - 2. * dx, h - 2. * dy))
+				.filter(|safe| contains(*safe, hole))
+		})
 	}
 
 	fn around(&self, (x, y): (u32, u32), radius: u32) -> RectPoints {
@@ -232,6 +258,34 @@ impl DirectSampling {
 		let rect = RectPoints::new(left, top, right.checked_sub(left)?, bottom.checked_sub(top)?);
 
 		(!rect.is_empty()).then_some(rect)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RectPoints};
+
+	use super::{DirectSampling, contains};
+
+	#[test]
+	fn rounded_corner_uses_the_sampler_aperture() {
+		let sampler = DirectSampling::new(MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(0, 0),
+			width: 240,
+			height: 200,
+			scale_factor_x1000: 1_000,
+		})
+		.expect("sRGB sampling");
+		let window = GlobalRect::new(20, 30, 120, 110);
+		let corner = RectPoints::new(29, 39, 9, 9);
+		let edge = RectPoints::new(30, 65, 9, 9);
+
+		assert!(
+			sampler.window_interior(window, [0.; 4], corner).is_some_and(|r| contains(r, corner))
+		);
+		assert!(sampler.window_interior(window, [32.; 4], corner).is_none());
+		assert!(sampler.window_interior(window, [32.; 4], edge).is_some_and(|r| contains(r, edge)));
 	}
 }
 

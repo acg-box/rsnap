@@ -173,6 +173,9 @@ pub enum HostRequest {
 		selection: GlobalRect,
 		/// Whether the frozen selection may be moved or resized after commit.
 		selection_editable: bool,
+		/// Identity of the selected window, when available.
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		window_id: Option<u32>,
 	},
 	/// Start a native scroll-capture session for the current dragged-region freeze.
 	StartScrollCapture,

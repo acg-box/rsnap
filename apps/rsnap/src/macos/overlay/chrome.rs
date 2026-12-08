@@ -390,7 +390,7 @@ pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hs
 		Some(m) if m.liquid => m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }),
 		Some(m) => {
 			let amount = m.strength * if dark { 0.72 } else { 0.62 };
-			let opacity = if m.frosted() { 0.16 } else { 0.5 };
+			let opacity = if m.has_classic_glass() { 0.16 } else { 0.5 };
 
 			radius = 10.;
 

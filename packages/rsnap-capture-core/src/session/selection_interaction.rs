@@ -7,6 +7,17 @@ const LIVE_SELECTION_DEFAULT_WIDTH: u32 = 320;
 const LIVE_SELECTION_DEFAULT_HEIGHT: u32 = 200;
 const LIVE_SELECTION_DRAG_THRESHOLD_POINTS: u32 = 1;
 
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct SelectionTarget {
+	pub(super) rect: GlobalRect,
+	pub(super) window_id: Option<u32>,
+}
+impl SelectionTarget {
+	pub(super) fn area(rect: GlobalRect) -> Self {
+		Self { rect, window_id: None }
+	}
+}
+
 pub(super) fn drag_preview(
 	live_press_start: Option<GlobalPoint>,
 	point: GlobalPoint,
@@ -66,12 +77,21 @@ pub(super) fn default_selection(
 pub(super) fn resolve_target(
 	active_monitor: Option<MonitorRect>,
 	highlighted_window: Option<WindowRect>,
-) -> Option<GlobalRect> {
-	highlighted_window.and_then(WindowRect::global_rect).or_else(|| {
-		active_monitor.map(|monitor| {
-			GlobalRect::new(monitor.origin.x, monitor.origin.y, monitor.width, monitor.height)
+) -> Option<SelectionTarget> {
+	highlighted_window
+		.and_then(|window| {
+			window.global_rect().map(|rect| SelectionTarget { rect, window_id: window.window_id })
 		})
-	})
+		.or_else(|| {
+			active_monitor.map(|monitor| {
+				SelectionTarget::area(GlobalRect::new(
+					monitor.origin.x,
+					monitor.origin.y,
+					monitor.width,
+					monitor.height,
+				))
+			})
+		})
 }
 
 pub(super) fn frozen_cursor_intent(
@@ -289,11 +309,14 @@ mod tests {
 
 		assert_eq!(
 			selection_interaction::resolve_target(Some(monitor()), Some(window)),
-			Some(GlobalRect::new(130, 240, 70, 80))
+			Some(selection_interaction::SelectionTarget {
+				rect: GlobalRect::new(130, 240, 70, 80),
+				window_id: Some(9),
+			})
 		);
 		assert_eq!(
 			selection_interaction::resolve_target(Some(monitor()), None),
-			Some(GlobalRect::new(100, 200, 640, 480))
+			Some(selection_interaction::SelectionTarget::area(GlobalRect::new(100, 200, 640, 480)))
 		);
 	}
 

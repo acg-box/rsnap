@@ -8,6 +8,7 @@ mod classic;
 mod live;
 mod viewport;
 
+pub(super) use classic::ClassicStyle;
 pub(in crate::macos) use live::sampling_halo_rings;
 
 use std::cell::RefCell;
@@ -93,8 +94,8 @@ impl Material {
 
 			LiquidGlass::new(class, metal, &parent, clear, tint.as_deref(), mtm)
 		});
-		let classic =
-			(enabled && class.is_none()).then(|| classic::ClassicGlass::new(&parent, metal));
+		let classic = (enabled && class.is_none())
+			.then(|| classic::ClassicGlass::new(&parent, metal, ClassicStyle::read()));
 		let sampling_halo =
 			sampling_scale.map(|scale| (selection.layer().expect("layer-backed selection"), scale));
 		let live_chrome = live::LiveChrome::new(
@@ -201,7 +202,7 @@ impl Material {
 		unsafe { self.foreground.superview() }
 			.map_or(r, |v| v.convertRect_fromView(r, Some(&self.backing)))
 	}
-	pub fn frosted(&self) -> bool {
+	pub fn has_classic_glass(&self) -> bool {
 		self.classic.is_some()
 	}
 	pub fn place(&self, primary: Option<Frame>, loupe: Option<Frame>, desktop: Backdrop<'_>) {
@@ -454,14 +455,22 @@ pub(super) fn tint_strength() -> f64 {
 	if prefs.objectForKey(key).is_some() {
 		prefs.doubleForKey(key).clamp(0., 1.)
 	} else if prefs.objectForKey(objc2_foundation::ns_string!("hudTintHue")).is_some() {
-		// The color well saves a hue even if the user has never moved the strength slider.
+		// Preserve the original strength for users who only picked a color.
 		0.303452
 	} else {
 		0.
 	}
 }
 
-pub(super) fn tint_color(alpha: f64) -> Retained<NSColor> {
+pub(super) fn tint_swatch_color() -> Option<Retained<NSColor>> {
+	let prefs = NSUserDefaults::standardUserDefaults();
+
+	(prefs.objectForKey(objc2_foundation::ns_string!("hudTintHue")).is_some()
+		|| prefs.doubleForKey(objc2_foundation::ns_string!("hudTint")) > 0.)
+		.then(|| tint_color(1.))
+}
+
+fn tint_color(alpha: f64) -> Retained<NSColor> {
 	NSColor::colorWithColorSpace_hue_saturation_brightness_alpha(
 		&NSColorSpace::sRGBColorSpace(),
 		number("hudTintHue", 0.6399985),

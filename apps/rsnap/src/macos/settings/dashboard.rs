@@ -27,7 +27,7 @@ use crate::macos::settings::widgets::Value;
 use crate::macos::settings::{self, BINDINGS, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings};
 use crate::macos::{
 	Command,
-	material::{self},
+	material::{self, ClassicStyle},
 };
 
 pub(super) const BODY: f32 = 12.;
@@ -50,15 +50,15 @@ impl ScreenAccess {
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(in crate::macos) enum Pane {
-	Capture,
-	Appearance,
-	Output,
 	General,
+	Appearance,
+	Capture,
+	Output,
 	About,
 }
 impl Pane {
 	pub(super) const ALL: [Self; 5] =
-		[Self::Capture, Self::Appearance, Self::Output, Self::General, Self::About];
+		[Self::General, Self::Appearance, Self::Capture, Self::Output, Self::About];
 	pub(super) fn title(self) -> &'static str {
 		match self {
 			Self::Capture => "Capture",
@@ -71,7 +71,7 @@ impl Pane {
 	pub(super) fn last_selected() -> Self {
 		let selected = settings::stored("lastSettingsPane", "");
 
-		Self::ALL.into_iter().find(|p| p.title() == selected).unwrap_or(Self::Capture)
+		Self::ALL.into_iter().find(|p| p.title() == selected).unwrap_or(Self::General)
 	}
 	fn icon(self) -> &'static str {
 		match self {
@@ -341,29 +341,46 @@ impl Settings {
 				text("Classic Glass", BODY, FontWeight::NORMAL).into_any_element(),
 			)
 		};
-		let mut surface = vec![
-			self.switch("hudGlassEnabled", "Use a glass background", enabled, cx),
-			material_row,
-		];
-
-		if liquid {
-			surface.push(self.choices(
+		let style = if liquid {
+			self.choices(
 				"Glass style",
 				"liquidGlassStyle",
 				&[("regular", "Regular"), ("clear", "Clear")],
 				"clear",
 				enabled,
-			));
-		}
+			)
+		} else {
+			let control = self.choice_control(
+				ClassicStyle::KEY,
+				"Glass style",
+				&[("soft", "Soft"), ("frosted", "Frosted")],
+				ClassicStyle::read().value(),
+				enabled,
+			);
 
-		groups().child(self.group("Screenshot overlay", surface)).child(self.group(
+			self.row("Glass style", "", control)
+		};
+
+		let surface = self.group(
+			"Screenshot overlay",
+			[
+				self.switch("hudGlassEnabled", "Use a glass background", enabled, cx),
+				material_row,
+				style,
+			],
+		);
+		let tint = material::tint_swatch_color();
+		let tint_control = line()
+			.gap(gpui::px(5.))
+			.when(tint.is_none(), |row| {
+				row.child(text("None", BODY, FontWeight::NORMAL).text_color(self.dim()))
+			})
+			.child(self.controls.tint_field(tint, enabled, self.motion.page()));
+
+		groups().child(surface).child(self.group(
 			"Tint",
 			[
-				self.row(
-					"Color",
-					"",
-					self.controls.field(false, enabled, self.motion.page()).into_any_element(),
-				),
+				self.row("Color", "", tint_control.into_any_element()),
 				self.row(
 					"Strength",
 					"",
@@ -484,6 +501,7 @@ impl Settings {
 	}
 	fn screen_recording(&self, cx: &Context<Self>) -> Div {
 		let allowed = self.screen_access == ScreenAccess::Allowed;
+		let guiding = !allowed && self.getting_started;
 		let (symbol, status, tint) = if allowed {
 			("checkmark.circle.fill", "Allowed", if self.dark { 0x78ca8dff } else { 0x23733cff })
 		} else {
@@ -495,8 +513,11 @@ impl Settings {
 			.child(text(status, CAPTION, FontWeight::MEDIUM).text_color(gpui::rgba(tint)));
 		let actions = line()
 			.gap(gpui::px(6.))
-			.when(!allowed && !self.getting_started, |row| {
-				row.child(self.request_screen_access(cx))
+			.flex_none()
+			.when(!allowed, |row| {
+				row.child(self.request_screen_access(cx).when(guiding, |button| {
+					button.bg(gpui::rgba(accent(if self.dark { 58 } else { 35 })))
+				}))
 			})
 			.child(self.button(
 				"privacy",
@@ -530,22 +551,34 @@ impl Settings {
 			.child(actions);
 		let contents = self.surface().child(header).when(!allowed, |panel| {
 			panel.child(self.divider()).child(
-				text(
-					"Turn on Rsnap in Screen & System Audio Recording. If it is missing, click + and select Rsnap from Applications. Reopen Rsnap if macOS asks.",
-					CAPTION,
-					FontWeight::NORMAL,
-				)
-				.px(gpui::px(ROW_INSET))
-				.py(gpui::px(9.))
-				.text_color(self.dim()),
+				line()
+					.px(gpui::px(ROW_INSET))
+					.py(gpui::px(9.))
+					.gap(gpui::px(12.))
+					.child(
+						text(
+							"Turn on Rsnap in Screen & System Audio Recording. If it is missing, click + and select Rsnap from Applications. Reopen Rsnap if macOS asks.",
+							CAPTION,
+							FontWeight::NORMAL,
+						)
+						.flex_1()
+						.min_w_0()
+						.text_color(self.dim()),
+					)
+					.when(guiding, |row| {
+						row.child(self.dismiss_guide("Later", cx).flex_none())
+					}),
 			)
 		});
 
-		self.section_block("Permissions", contents)
+		self.section_block(if guiding { "Getting Started" } else { "Permissions" }, contents)
 	}
 	fn general(&self, cx: &Context<Self>) -> Div {
-		let login = unsafe { SMAppService::mainAppService() };
-		let status = unsafe { login.status() };
+		let status = unsafe { SMAppService::mainAppService().status() };
+		#[cfg(debug_assertions)]
+		let status =
+			self.preview_layout.as_ref().and_then(|layout| layout.login_status).unwrap_or(status);
+
 		let on = status == SMAppServiceStatus::Enabled;
 		let startup = if status == SMAppServiceStatus::RequiresApproval {
 			self.row(
@@ -564,7 +597,10 @@ impl Settings {
 		};
 
 		groups()
-			.when(self.getting_started, |general| general.child(self.getting_started(cx)))
+			.gap(gpui::px(10.))
+			.when(self.getting_started && self.screen_access == ScreenAccess::Allowed, |general| {
+				general.child(self.getting_started(cx))
+			})
 			.child(self.screen_recording(cx))
 			.child(self.group("Startup", [startup]))
 			.child(self.text_recognition(cx))
@@ -678,6 +714,7 @@ impl Settings {
 				"hudTintHue",
 				"hudTintSaturation",
 				"hudTintBrightness",
+				ClassicStyle::KEY,
 				"liquidGlassStyle",
 			],
 			_ => return,
@@ -831,6 +868,18 @@ impl Render for Settings {
 			.when_some(self.message.clone().filter(|_| self.recording.is_none()), |d, s| {
 				d.child(text(s, CAPTION, FontWeight::NORMAL).text_color(self.dim()))
 			});
+		let page = stack()
+			.id(("settings-page", self.section as usize))
+			.min_h_0()
+			.min_w_0()
+			.flex_1()
+			.items_center()
+			.overflow_y_scroll()
+			.bg(gpui::rgb(if self.dark { 0x25262a } else { 0xfdfdfe }));
+		#[cfg(debug_assertions)]
+		let page = page.when_some(self.preview_layout.as_ref(), |page, layout| {
+			page.track_scroll(&layout.scroll)
+		});
 
 		gpui::div()
 			.flex()
@@ -849,20 +898,7 @@ impl Render for Settings {
 			.font_family(".SystemUIFont")
 			.text_color(gpui::rgb(if self.dark { 0xf2f2f5 } else { 0x222226 }))
 			.child(sidebar)
-			.child(
-				stack()
-					.id(("settings-page", self.section as usize))
-					.min_h_0()
-					.min_w_0()
-					.flex_1()
-					.items_center()
-					.overflow_y_scroll()
-					.when(self.section == Pane::General, |page| {
-						page.track_scroll(&self.general_scroll)
-					})
-					.bg(gpui::rgb(if self.dark { 0x25262a } else { 0xfdfdfe }))
-					.child(content),
-			)
+			.child(page.child(content))
 	}
 }
 

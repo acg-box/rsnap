@@ -9,7 +9,7 @@ use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
 };
 
-use crate::macos::material::{LiquidGlass, classic::ClassicGlass, selection};
+use crate::macos::material::{ClassicStyle, LiquidGlass, classic::ClassicGlass, selection};
 
 pub(in crate::macos) fn run() -> Result<()> {
 	let mtm = MainThreadMarker::new().ok_or_eyre("AppKit needs the main thread")?;
@@ -17,8 +17,6 @@ pub(in crate::macos) fn run() -> Result<()> {
 	NSApplication::sharedApplication(mtm)
 		.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
 
-	let class =
-		AnyClass::get(c"NSGlassEffectView").ok_or_eyre("Liquid Glass needs macOS 26 or later")?;
 	let bounds = selection::rect(0., 0., 640., 400.);
 	let parent = NSView::initWithFrame(NSView::alloc(mtm), bounds);
 	let metal = NSView::initWithFrame(NSView::alloc(mtm), bounds);
@@ -43,20 +41,30 @@ pub(in crate::macos) fn run() -> Result<()> {
 	let row = selection::rect(40., 210., 310., 30.);
 	let expanded = selection::rect(40., 210., 310., 60.);
 	let grid = selection::rect(40., 35., 110., 110.);
-	let classic = ClassicGlass::new(&parent, &metal);
+	for style in [ClassicStyle::Soft, ClassicStyle::Frosted] {
+		let classic = ClassicGlass::new(&parent, &metal, style);
 
-	for (hud, loupe, toolbar, scrolling, blend) in [
-		(Some(row), Some(grid), None, false, NSVisualEffectBlendingMode::BehindWindow),
-		(None, None, Some(row), false, NSVisualEffectBlendingMode::WithinWindow),
-		(None, None, Some(expanded), false, NSVisualEffectBlendingMode::WithinWindow),
-		(None, None, Some(row), true, NSVisualEffectBlendingMode::BehindWindow),
-	] {
-		classic.place(hud, loupe, toolbar, scrolling);
+		for (hud, loupe, toolbar, scrolling, blend) in [
+			(Some(row), Some(grid), None, false, NSVisualEffectBlendingMode::BehindWindow),
+			(None, None, Some(row), false, NSVisualEffectBlendingMode::WithinWindow),
+			(None, None, Some(expanded), false, NSVisualEffectBlendingMode::WithinWindow),
+			(None, None, Some(row), true, NSVisualEffectBlendingMode::BehindWindow),
+		] {
+			classic.place(hud, loupe, toolbar, scrolling);
 
-		eyre::ensure!(classic.verify(hud, loupe, toolbar, blend), "Classic Glass placement");
+			eyre::ensure!(
+				classic.verify(hud, loupe, toolbar, blend, style),
+				"Classic Glass placement ({})",
+				style.value()
+			);
+		}
+
+		classic.place(None, None, None, false);
 	}
 
-	classic.place(None, None, None, false);
+	println!("PASS Soft/Frosted Classic Glass view transitions (offscreen)");
+
+	let Some(class) = AnyClass::get(c"NSGlassEffectView") else { return Ok(()) };
 
 	for clear in [true, false] {
 		let glass = LiquidGlass::new(class, &metal, &parent, clear, None, mtm);
@@ -102,7 +110,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 		);
 	}
 
-	println!("PASS Classic Glass and Clear/Regular Liquid Glass view transitions (offscreen)");
+	println!("PASS Clear/Regular Liquid Glass view transitions (offscreen)");
 
 	Ok(())
 }

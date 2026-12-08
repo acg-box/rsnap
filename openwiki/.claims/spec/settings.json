@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0bf09813cb130b714d4dde2191ab47e52a77fa0b196236811ddb93a850e35c44",
+  "pageVersion": "sha256:d8a2d2595ba728e7dc4cd04576440040c92d6177f33756638355ff864805ef6d",
   "claims": [
     {
       "id": "claim_7302f37d3a0c43ecbe49883b4bb709b9",
@@ -26,7 +26,7 @@
       "evidence": [
         {
           "resource": "repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs#L22-L47",
-          "version": "repo-lines-v1:sha256:44832681c7efb2b634b2045a50fb0024cc16e4bffd59b65305089f383fa5ae36:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMTU3Y2IzMGFhMTdiZGEyYjVlYjE5YWYzZWUwMGFmNDk4ZjBlNzllYzc4ZGEwZTQ0NTY3ODY4ZmQwMGRmZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2MGI4OGEwNWQ1YjUzODQ3NjAyMjliZTYwNTcyZmU2MmIxYzI5Y2RjNTdlZGI1ZTY5NTFkYWE0ZmQ0NmM4MDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMzIxYzg2MDU3YWVlODMyMzU2NjA5YTMxYThkNWIxYmQ5NDAxYjM4ZWRlYzBkNGEyZGNmODlkYWY2OGM0MzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NWM0ZWE3NzRkMWVmMTAzZGJiODJjZDFiMzcwZDAxNTEzYjMwMTc1MGRhZWE4NzIwYjQ4ODBkMWM2ZjIzMWUifQ"
+          "version": "repo-lines-v1:sha256:dcca2e0b22760bac86fb3540b4aac1f3460077ddebf57800a8ac27ac560bd66f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMTU3Y2IzMGFhMTdiZGEyYjVlYjE5YWYzZWUwMGFmNDk4ZjBlNzllYzc4ZGEwZTQ0NTY3ODY4ZmQwMGRmZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2MGI4OGEwNWQ1YjUzODQ3NjAyMjliZTYwNTcyZmU2MmIxYzI5Y2RjNTdlZGI1ZTY5NTFkYWE0ZmQ0NmM4MDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMzIxYzg2MDU3YWVlODMyMzU2NjA5YTMxYThkNWIxYmQ5NDAxYjM4ZWRlYzBkNGEyZGNmODlkYWY2OGM0MzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NWM0ZWE3NzRkMWVmMTAzZGJiODJjZDFiMzcwZDAxNTEzYjMwMTc1MGRhZWE4NzIwYjQ4ODBkMWM2ZjIzMWUifQ"
         },
         {
           "resource": "repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs#L62-L115",
@@ -43,10 +43,66 @@
           "version": "repo-lines-v1:sha256:ca50bed440c57d98225fdfa4635161f41376261a24c359a4bbfb2c324c68c006:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2OTcwMmMwZTNkZjE0NjM4NGY0ZmRkYmQyYTVmMDBhNGEwM2MxY2YyNzcxYjQ4NmNiOTNhYTMxM2U3ZDcwYmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxNDc3NjgwOTk1ZjUzN2EwZjk4NGMzMGNhZjRjNGVmYjMyYzQxN2RiYTEwMjY3YzNlYmIyMmM5Nzg3MDlkNGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwNTg0OWE5MWY0OTJlZTFiOTUyNTMzODliMGU2ZDM4ODljZjM2MTFlN2YwMzFiZDI1OTUwMjk5NmZmZDBmNDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAifQ"
         }
       ]
+    },
+    {
+      "id": "claim_406221c1bb244714b24e82f057833aa8",
+      "statement": "Settings uses a fixed 690 × 430 pt window. Its standard content fits without scrolling in light and dark appearances, including Files in SDR and first-run guide states with Screen Recording or login approval pending.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings.rs#L391-L407",
+          "version": "repo-lines-v1:sha256:34ac5f18cbf43cca189d4f30574fbee6da78a983cf59f6292d1c31ea5c3b55cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzZjFhYTE5NTZhYmY2OGQ3OGYxMGNmYWEzYjhkODgxYmExYWJiMjYzNGI4ZmE4YWNmNzQyZjk3NzQ0YjNlNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiY2Q4MzZkYjJjZTYwMDE1MzY0YTEyNDczZTRhZDJlMGFlZGZmOTFlYzJmNmEzZWQyMjYyMWUzODcxMWUxN2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyZWJlNDY0MDJkNGRmYmE4NjIxOWNiM2Q5YjhkMzM2YmFiN2FjY2VkZTg1NjFmMzY5ZDRkNTFkMmQ1ZjJhZjQifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/preview.rs#L34-L45",
+          "version": "repo-lines-v1:sha256:fd44340b130f33c4aa609d7f67aa97eb536e38c0bc637585d15d809033f3206a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyYjVjYzlkMzU4ZmQyZTFiMTIxYzk5MDk3YzA3Y2UzOWM3OWQwYmU0NDYyYzY2NzM4MDIyNTRkZmJkMjg1NjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyYTIxNTQ4NzlhYWQ4MDk4YjgwZDQ4MTJlM2FjYmUyM2RmMzliMGI2ZTU3YzAxOTFiZDg0NmJhOWQ2OTU5YTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlZDNiYTE2YWVjOTY5YTQxMDUzN2NlZDNkNDE0MjlmMWQ1MzBkZjA0ZmEwYTIzZmQyZDBiNzFhYTQ4ZjgxOTYifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/preview.rs#L94-L150",
+          "version": "repo-lines-v1:sha256:7b5df8c95d5ea8521507cc81a4c4000d0362f95bf02315e7b10ffdc467887ee1:eyJzZWxlY3RlZExpbmVDb3VudCI6NTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4YzA2ZGEzOTY1ZGM2OWYxYzkyZjNhZjNlZTBmYWUxNDE5MzEzNmJkMmM3ZDhkNmMwMGE4YTc0ZTdhOTg3NWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiZDBiMWM4MDQyNDgwNjc2MzcxNGZjMDU0MDYwNmRlY2YyNzIyOGRhYWUxMmI1ZjljYzA5ZDliNmNmYjdhZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlMmQwMmZhNDgxNDUzNDE0M2JlMjI5Y2VjM2E2YmY1YzM3YzE3NTUzOTliM2Y4ODYwYjQ2NmU2ZjBlZTQ2ZGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7ad07690cbea4f04ad289e60039d2f50",
+      "statement": "Classic Glass defaults to Frosted. Soft reduces the opacity of the AppKit material without reducing the opacity of the foreground controls.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/material/classic.rs#L13-L65",
+          "version": "repo-lines-v1:sha256:b7f09e87e2bed0aa9bc3f60c55d80578b7b33d2745776648e5134b70b0813642:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwODIyY2E2YmIzZjllYjY5Y2QwNGRlMTQ0YTVmNTZjN2RlMTRkNWM3OTRhMzM3OGU3Mzk5YzYxMGRkOTM4ZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkZjYyMzkyYTg3NmE1ZjM5NmEwYzY1NTk0M2U1OGIwMjEwN2Y5MTg3ZTM1MzUxYzk1OWExZGFiNDA2OGFmOGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU3YjExMTA3NmQyYWU2NGY4M2E5ZDYxNTI0ZTJjM2UxOWFkMTc3NDQyNmZlNTg0YzMyZjJjZWU2ZjJjNmNjODIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ac2db279d3d344d1abeab79091c68a68",
+      "statement": "New settings show no tint color and 0% tint strength. Restoring the Appearance defaults clears the saved tint color and strength.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/material.rs#L451-L474",
+          "version": "repo-lines-v1:sha256:ed9e211db35006817a8f8d3a6f8d50468a25ba42916c57845f6da94e1ab9a6e4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4M2JlZDZlYWQ0ZmQ0OTkwMDRmYTlkODFhMDkzNWJlYTM0NjZiMjZjYjU1YjVjMzRkZThjMTA0YzM2ZTNhNzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmZWMzMGQzYzhmNDI3OWQxYjIzZDQwNDlmYjA0YWNlYWRmNGZhYmE1N2M0MWM2OTUyMjgxMzYzYzE2ZTAzYTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmZjE0MWQ5Mjg4MGViNzBiMWQ0OTIwYmM5N2M2OGI1ZWQ0YmM3OWY2OGU4M2JmZGVhZmZhM2MzZGUwNDRlZTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBkOGE0MjA1NmNhNDAzNTY0Mjg4ZjhkYzkyMzdlNmNjMjI0ZDhiYjViZGYyODY4ZTY3OTRiZmRlMDBjNTUyYmQifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L698-L719",
+          "version": "repo-lines-v1:sha256:a30ace4eb3e4ecbabbefffe787f30d7934433214010b76d6bbd2e8d4cbc601aa:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxMDZkNzM4ZjA3NWY0OGY3OTg2ZWQwOGI0N2E4ODYwZTc2NGJjZWQzZjJjNjEwMzJhYmFlZjVlOTdkODU1NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODIxYzhlYjA2MWM4YTdkNzkyOTU0YWNiYWRlNmYyZmQ2YmIzNGNmNWI3Y2E0MWJhMmFmZjI3YjQ5NzJmMWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiOWEyZGE1Mzk0OGI5ZWUxMDJjNjQwZDE2NmRiNmVjMzY2N2MwN2VjN2YyYmExNmY2Y2VjNmVlNDdhMDZiZjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk4ODBkNjA0NzIwYmY5YjQ2MjA4ZDM1ZTY5MGJhMzRkOTQzZTM5NTVkMjFhNmE0NDM5Yzg5MWUzZGFlYjQ2ZjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_18c412b0ae874736b3684c392857765d",
+      "statement": "When Screen Recording access is required, Getting Started uses the Screen Recording card with Request Access, Open System Settings, and Later. Dismissing the guide leaves the card available under Permissions.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L502-L574",
+          "version": "repo-lines-v1:sha256:6991aef16e34f7caab75cbc8174e091bcf02d018beb03544a7636d02cc787bf3:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhNjQ2NzE4NzkxNGI0OGUwNGYxNGM4OTExMjAzOWI5NWNjMDgzOTNhYWEyY2ZhZGJlNmZlMjU1MWM0Zjc4NjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzY2Q4MWI2MGE1NTE5ZmU0OThlYzU1NDI0ZWU3YmJhNmJjNzFkN2VhNGU5YzQ4NjFiNzNlNTg5YTc3YjJhZjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhZjgzNzEyNjljZTZhYTQyNDcwYzdhZTI0NjhiNjhlMjllN2E3MzQyZmI3M2EzOWQ4M2E4NzFkZDBiN2NhNGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUzZmE1MDllOWFiNmQ5ZjE2NTM0MDQxMzU1MzQ3NTVhNzRiZjEwNGNhZGMyNTA0MDU0OGQ1ZDY1ZmE4NThmNGIifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard/getting_started.rs#L6-L18",
+          "version": "repo-lines-v1:sha256:60e4d03e1a026a3030cda86659f5e0c568dee8079d78eaeb16f85ee1cdb9636e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMTU3Y2IzMGFhMTdiZGEyYjVlYjE5YWYzZWUwMGFmNDk4ZjBlNzllYzc4ZGEwZTQ0NTY3ODY4ZmQwMGRmZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1OGVkZmM1MGFhNTVhYTY4NjVjNTk0NTJjNjZlZTIyNDJhY2JiZTk5YzhiMWVmZjE5OTgwYTRmZGQ0MWJiYzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ5ZDcxNTMzZGM0ZmViYTBiYjNhZWJmM2Q1NmY5MjdhNTllOWIzNTdlNTBiMTUzM2E1ODJlYjdhMWY5NzYzM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjYTBiMTM3YWIxZmRhNTZkYzdiYTA3NDZkNDE4YTY4YjhhMGM0YTE5MGExY2QyYmIyNTNiZmNlYzFmZmY3NDYifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-07T16:43:02.397Z"
+    "at": "2026-12-08T04:32:18.523Z"
   }
 }

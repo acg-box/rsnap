@@ -19,7 +19,7 @@ use objc2_foundation::NSNumber;
 use crate::macos::{editor::RenderJob, frame_effect::FrameEffect};
 use rsnap_capture_core::RectPoints;
 
-static CI_CONTEXT: std::sync::LazyLock<Retained<CIContext>> =
+pub(super) static CI_CONTEXT: std::sync::LazyLock<Retained<CIContext>> =
 	std::sync::LazyLock::new(|| unsafe { CIContext::contextWithOptions(None) });
 
 pub(super) fn sdr_image(source: &CGImage, space: &CGColorSpace) -> Option<Retained<CGImage>> {
@@ -73,6 +73,7 @@ pub(super) fn compose(
 	source: CFRetained<CGImage>,
 	edits: Option<&RenderJob>,
 	frame: Option<&FrameEffect>,
+	window_shape: bool,
 	scale: u32,
 ) -> Result<CFRetained<CGImage>> {
 	let layer = edits.map(RenderJob::layer).transpose()?.flatten();
@@ -84,7 +85,8 @@ pub(super) fn compose(
 	let width = CGImage::width(Some(&source));
 	let height = CGImage::height(Some(&source));
 	let (context, rect) = if let Some(frame) = frame {
-		let (plan, background) = frame.background_for_hdr(width as u32, height as u32, scale)?;
+		let (plan, background) =
+			frame.background_for_hdr(width as u32, height as u32, scale, window_shape)?;
 		let context = canvas(background.width() as usize, background.height() as usize)?;
 		let background = sdr_layer(background.as_image())?;
 
@@ -101,12 +103,14 @@ pub(super) fn compose(
 			),
 			CGSize::new(width as f64, height as f64),
 		);
-		let path = unsafe {
-			CGPath::with_rounded_rect(rect, plan.corner_radius, plan.corner_radius, ptr::null())
-		};
+		if !window_shape {
+			let path = unsafe {
+				CGPath::with_rounded_rect(rect, plan.corner_radius, plan.corner_radius, ptr::null())
+			};
 
-		CGContext::add_path(Some(&context), Some(&path));
-		CGContext::clip(Some(&context));
+			CGContext::add_path(Some(&context), Some(&path));
+			CGContext::clip(Some(&context));
+		}
 
 		(context, rect)
 	} else {
@@ -369,7 +373,7 @@ mod tests {
 		editor.end(selection);
 
 		let edit = editor.job(selection);
-		let edited = hdr::compose(source.clone(), Some(&edit), None, 1_000).unwrap();
+		let edited = hdr::compose(source.clone(), Some(&edit), None, false, 1_000).unwrap();
 		let strip = hdr::bottom_strip(&edited, 32).unwrap();
 		let result = hdr::stitch(&[source, strip]).unwrap();
 		let cropped = CGImage::with_image_in_rect(

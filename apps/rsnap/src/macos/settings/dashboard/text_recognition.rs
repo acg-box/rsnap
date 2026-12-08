@@ -42,8 +42,8 @@ impl Settings {
 		let note = match operation {
 			Operation::Failed(Action::Install) => "Could not install the models. Try again.",
 			Operation::Failed(Action::Remove) => "Could not remove the models. Try again.",
-			_ if installed => "Japanese, Chinese, English and more. Runs on this Mac.",
-			_ => "Japanese, Chinese, English and more. 31 MB download.",
+			_ if installed => "Chinese, English, Japanese and more. Runs on this Mac.",
+			_ => "Chinese, English, Japanese and more. 31 MB download.",
 		};
 		let control = match operation {
 			Operation::Working(action) => {

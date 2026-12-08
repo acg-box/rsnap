@@ -109,6 +109,7 @@ impl FrameEffect {
 		width: u32,
 		height: u32,
 		scale: u32,
+		window_shape: bool,
 	) -> Result<(CaptureFramePlan, Arc<RgbaExportImage>)> {
 		let plan = rsnap_capture_core::capture_frame_plan(
 			width,
@@ -119,9 +120,14 @@ impl FrameEffect {
 		.ok_or_else(|| eyre::eyre!("Invalid frame dimensions."))?;
 		let transparent = RgbaExportImage::from_image(RgbaImage::new(width, height));
 
-		Ok((plan, self.render(Arc::new(transparent), scale)?))
+		Ok((plan, self.render(Arc::new(transparent), scale, window_shape)?))
 	}
-	pub fn render(&self, image: Arc<RgbaExportImage>, scale: u32) -> Result<Arc<RgbaExportImage>> {
+	pub fn render(
+		&self,
+		image: Arc<RgbaExportImage>,
+		scale: u32,
+		window_shape: bool,
+	) -> Result<Arc<RgbaExportImage>> {
 		let wallpaper = self.wallpaper.as_ref().and_then(|path| {
 			rsnap_capture_core::capture_frame_wallpaper_png_thumbnail_cached(path, 1_024)
 				.ok()
@@ -132,7 +138,11 @@ impl FrameEffect {
 			self.background,
 			f64::from(scale) / 1_000.,
 			self.source,
-			CaptureFrameRenderKind::FramedCapture,
+			if window_shape {
+				CaptureFrameRenderKind::FramedWindow
+			} else {
+				CaptureFrameRenderKind::FramedCapture
+			},
 			wallpaper.as_ref().map(CaptureFrameRenderImageRef::from_export),
 		)?;
 
@@ -178,7 +188,7 @@ mod tests {
 			background: selected.for_source(FullScreen).unwrap(),
 			wallpaper: None,
 		};
-		let result = frame.render(Arc::new(image), 2_000).unwrap();
+		let result = frame.render(Arc::new(image), 2_000, false).unwrap();
 
 		assert!(result.width() > 40 && result.height() > 24);
 		assert_eq!(*result.as_image().get_pixel(result.width() / 2, result.height() / 2), pixel);
