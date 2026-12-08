@@ -128,10 +128,11 @@ Evidence header:
 
 ## LLM reading guidance
 
-When answering a repository question:
+When a task needs OpenWiki context under [AGENTS.md](../AGENTS.md):
 
-1. Read `openwiki/quickstart.md` for routing. Use `openwiki/index.md` as the generated OKF
-   inventory.
+1. Follow the retrieval instructions in `AGENTS.md`. For local reads, use
+   [OpenWiki Quickstart](./quickstart.md) for routing and [the OKF index](./index.md)
+   when you need the page inventory.
 2. Route by question type:
    - "What must be true?" -> `openwiki/spec/`
    - "Which sequence should I execute?" -> `openwiki/runbook/`
