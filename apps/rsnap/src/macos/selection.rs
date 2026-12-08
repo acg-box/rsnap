@@ -283,13 +283,13 @@ impl SelectionView {
 		view
 	}
 
-	/// Give the live overlay a hit region beneath the sampled pixels and native glass.
-	pub fn set_live_hit_region(&self, live: bool) {
+	/// Keep the window hit-testable where the screen beneath the overlay is visible.
+	pub fn set_hit_region(&self, enabled: bool) {
 		let layer = self.layer().expect("layer-backed selection");
 
-		if layer.backgroundColor().is_some() != live {
+		if layer.backgroundColor().is_some() != enabled {
 			let color =
-				live.then(|| NSColor::colorWithCalibratedWhite_alpha(0., 1. / 255.).CGColor());
+				enabled.then(|| NSColor::colorWithCalibratedWhite_alpha(0., 1. / 255.).CGColor());
 
 			CATransaction::begin();
 			CATransaction::setDisableActions(true);

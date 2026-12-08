@@ -8,13 +8,14 @@ use std::{
 	time::{Duration, Instant},
 };
 
-use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained};
+use objc2::{AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
 	NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBezierPath, NSColor,
-	NSPasteboard, NSPasteboardTypePNG, NSScreen, NSScrollView, NSView, NSWindow, NSWindowStyleMask,
+	NSEvent, NSPasteboard, NSPasteboardTypePNG, NSScreen, NSScrollView, NSTrackingArea,
+	NSTrackingAreaOptions, NSView, NSViewBoundsDidChangeNotification, NSWindow, NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSRect, NSSize};
 
 objc2::define_class!(
 	#[unsafe(super(NSView))]
@@ -24,6 +25,32 @@ objc2::define_class!(
 	impl PatternView {
 		#[unsafe(method(isFlipped))]
 		fn flipped(&self)->bool {true}
+
+		#[unsafe(method(acceptsFirstMouse:))]
+		fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+			matches!(self.ivars(), Pattern::Scroll)
+		}
+
+		#[unsafe(method(mouseEntered:))]
+		fn mouse_entered(&self, _event: &NSEvent) {
+			println!("pointer=entered");
+		}
+
+		#[unsafe(method(mouseMoved:))]
+		fn mouse_moved(&self, _event: &NSEvent) {
+			println!("pointer=moved");
+		}
+
+		#[unsafe(method(mouseDown:))]
+		fn mouse_down(&self, _event: &NSEvent) {
+			println!("pointer=clicked");
+		}
+
+		#[unsafe(method(scrollBoundsChanged:))]
+		fn scroll_bounds_changed(&self, _notification: &NSNotification) {
+			println!("offsetY={:.2}", self.visibleRect().origin.y);
+		}
+
 		#[unsafe(method(drawRect:))]
 		fn draw_rect(&self,dirty:NSRect){
 			let bounds=self.bounds();
@@ -34,7 +61,7 @@ objc2::define_class!(
 					NSColor::blackColor().setFill();
 					NSBezierPath::fillRect(rect(pixel,pixel,bounds.size.width-2.*pixel,bounds.size.height-2.*pixel));
 				}
-				Pattern::Scroll=>{draw_rows(bounds,dirty);println!("offsetY={:.2}",self.visibleRect().origin.y);},
+				Pattern::Scroll=>draw_rows(bounds,dirty),
 			}
 		}
 	}
@@ -80,6 +107,9 @@ pub(super) fn background(scroll: bool) -> Result<(), Box<dyn Error>> {
 	let perimeter = env::args().any(|s| s == "--perimeter");
 	let level = if perimeter {
 		CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey)
+	} else if scroll {
+		// Keep the fixture above the app restored after the reference capture.
+		CGWindowLevelForKey(CGWindowLevelKey::FloatingWindowLevelKey)
 	} else {
 		CGWindowLevelForKey(CGWindowLevelKey::NormalWindowLevelKey)
 	};
@@ -109,9 +139,34 @@ pub(super) fn background(scroll: bool) -> Result<(), Box<dyn Error>> {
 				NSScrollView::alloc(mtm),
 				NSRect::new(NSPoint::ZERO, frame.size),
 			);
+			let tracking = unsafe {
+				NSTrackingArea::initWithRect_options_owner_userInfo(
+					NSTrackingArea::alloc(),
+					NSRect::default(),
+					NSTrackingAreaOptions::ActiveAlways
+						| NSTrackingAreaOptions::InVisibleRect
+						| NSTrackingAreaOptions::MouseEnteredAndExited
+						| NSTrackingAreaOptions::MouseMoved,
+					Some(&view),
+					None,
+				)
+			};
 
+			view.addTrackingArea(&tracking);
 			scroll_view.setDocumentView(Some(&view));
 			window.setContentView(Some(&scroll_view));
+
+			let clip = unsafe { view.superview() }.ok_or("Missing fixture clip view.")?;
+
+			clip.setPostsBoundsChangedNotifications(true);
+			unsafe {
+				NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+					&view,
+					objc2::sel!(scrollBoundsChanged:),
+					Some(NSViewBoundsDidChangeNotification),
+					Some(&clip),
+				);
+			}
 		} else {
 			window.setContentView(Some(&view));
 		}

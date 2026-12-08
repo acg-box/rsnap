@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T04:32:18.523Z
+    at: 2026-12-08T16:15:02.865Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -19,6 +19,10 @@ sources:
     resource: repo://apps/rsnap/src/macos/material/classic.rs
   - id: openwiki-source-12c4f520be8b536707de26cf
     resource: repo://apps/rsnap/src/macos/onboarding.rs
+  - id: openwiki-source-9ced39537bb9f4552489be42
+    resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-a1f6f94b41f43c209200b7dd
+    resource: repo://apps/rsnap/src/macos/scroll/input.rs
   - id: openwiki-source-31e122e9e10e37e388e47872
     resource: repo://apps/rsnap/src/macos/settings.rs
   - id: openwiki-source-be04fa668d2a7ec4e81d23b9
@@ -29,7 +33,9 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs
   - id: openwiki-source-d0a393a6fd899c5663bad355
     resource: repo://apps/rsnap/src/macos/settings/preview.rs
-generated: { by: "codex", at: "2026-12-08T04:32:18.523Z" }
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
 ---
 # Settings and App Shell Contract
 
@@ -157,9 +163,9 @@ Defines:
 - Settings must include a Permissions section.
 - Screen Recording permission is required for the current native macOS capture host.
 - Settings must present Screen Recording as required for native capture and Scroll Capture.
-- Settings must not present Accessibility or Input Monitoring as required for Scroll Capture; the
-  current product path uses overlay-local wheel forwarding rather than Accessibility target control
-  or a CGEvent tap.
+- When Scroll Capture starts, Rsnap requests macOS permission to send wheel events to the selected
+  window. If macOS denies access, the capture overlay asks the user to grant access in System
+  Settings and start Scroll Capture again.
 - Quick Screenshot may use a platform event tap for no-focus shortcut and selection input. If the
   platform refuses that event tap, Quick Screenshot must fail closed and emit diagnostic telemetry;
   Settings must not present event-tap access as a required capture permission unless a dedicated

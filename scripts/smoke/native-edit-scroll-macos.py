@@ -26,9 +26,9 @@ def pixels(path):
     return image
 
 
-def click(probe, x, y):
+def mouse(probe, mode, x, y):
     subprocess.run([probe, "mouse"], check=True, env={
-        **os.environ, "PATH_MODE": "click-point", "PATH_POINTS": f"{x},{y}",
+        **os.environ, "PATH_MODE": mode, "PATH_POINTS": f"{x},{y}",
     })
 
 
@@ -62,10 +62,15 @@ def difference(a, b):
 
 
 def exercise(app, probe, tmp, processes, prefs, scroll_only):
-    offsets=[]
-    def record_offset(line):
-        if line.startswith("offsetY="): offsets.append(float(line[8:]))
-    (w, h, scale), events, process = edge.start_session(app, processes, prefs, ["scroll-background"], probe, record_offset)
+    offsets, pointer_events = [], []
+
+    def record_fixture(line):
+        if line.startswith("offsetY="):
+            offsets.append(float(line[8:]))
+        elif line.startswith("pointer="):
+            pointer_events.append(line[8:].strip())
+
+    (w, h, scale), events, process = edge.start_session(app, processes, prefs, ["scroll-background"], probe, record_fixture)
     scale = int(scale)
     x, y, width, height = min(252, max(0, int(w)-528)) + 40, 140, 440, 240
     button_y = y + height + 10 * (30 / 34) + 15
@@ -81,9 +86,13 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only):
         edge.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff .*frozenSelectionEditable=true")
         return cap
 
-    def save(cap):
+    def save(cap, force_focus=True):
         nonlocal seq
-        key("key code 1 using command down")
+        command = "key code 1 using command down"
+        if force_focus:
+            key(command)
+        else:
+            edge.system_events(command)
         edge.await_match(events, rf"captureID={cap} event=capture\.teardown ")
         seq += 1
         return pixels(tmp / f"edit-{seq:04}.png")
@@ -96,14 +105,14 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only):
     tools = toolbar_buttons(x, width)
 
     def choose(tool):
-        click(probe, tools[tool], button_y)
+        mouse(probe, "click-point", tools[tool], button_y)
 
     for name in [] if scroll_only else ["Pen", "Undo", "Redo", "Arrow", "Text", "Mosaic", "Spotlight"]:
         if name != "Pen":
             cap = freeze()
         choose("Pen" if name in ["Undo","Redo"] else name)
         if name == "Text":
-            click(probe,x+92,y+98)
+            mouse(probe, "click-point", x+92, y+98)
             key('keystroke "Rust"\nkey code 36')
         else:
             edge.drag(probe,(x+76,y+60),(x+275,y+161))
@@ -136,18 +145,42 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only):
                 pen=image
         print(f"PASS {name}",flush=True)
 
-    if not scroll_only: cap=freeze()
-    choose("Scroll")
+    if not scroll_only:
+        cap = freeze()
+    center_x, center_y = x + width // 2, y + height // 2
+    mouse(probe, "waypoints", center_x, center_y)
+    pointer_events.clear()
+    edge.system_events("key code 1")
     edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_started ")
-    subprocess.run([probe, "wheel"], check=True, env={
-        **os.environ, "SCROLL_POINT": f"{x+width//2},{y+height//2}", "SCROLL_COUNT":"18",
-        "SCROLL_DELTA_Y":"10", "SCROLL_INTERVAL_MS":"34",
-    })
-    sleep(0.2)
-    stitched=save(cap)
-    if len(offsets) < 2 or offsets[-1] <= offsets[0]:
-        raise ValueError(f"The fixture did not scroll: {offsets}")
-    expected_height = base[1] + round((offsets[-1] - offsets[0]) * scale)
+    mouse(probe, "waypoints", center_x - 40, center_y)
+    mouse(probe, "click-point", center_x, center_y)
+    initial_offset = offsets[-1] if offsets else 0
+    last_offset = initial_offset
+    def wheel(point, delta):
+        subprocess.run([probe, "wheel"], check=True, env={
+            **os.environ, "SCROLL_POINT": f"{point[0]},{point[1]}", "SCROLL_COUNT": "6",
+            "SCROLL_DELTA_Y": str(delta), "SCROLL_INTERVAL_MS": "34",
+        })
+        sleep(0.2)
+        if pointer_events:
+            raise ValueError(f"The fixture received pointer events during scroll capture: {pointer_events}")
+
+    for name, point in (
+        ("inside the selection", (center_x, center_y)),
+        ("over the toolbar", (center_x, button_y)),
+        ("outside the selection", (12, center_y)),
+    ):
+        wheel(point, 10)
+        if not offsets or offsets[-1] <= last_offset:
+            raise ValueError(f"Wheel input {name} did not scroll the fixture: {offsets}")
+        last_offset = offsets[-1]
+
+    wheel((12, center_y), -10)
+    if offsets[-1] >= last_offset:
+        raise ValueError(f"Upward wheel input outside the selection did not rewind the fixture: {offsets}")
+
+    stitched = save(cap, force_focus=False)
+    expected_height = base[1] + round((last_offset - initial_offset) * scale)
     if stitched[:2] != (base[0], expected_height):
         raise ValueError(f"Expected {base[0]}x{expected_height} from the fixture, got {stitched[:2]}")
     if stitched[3]!=reference[3][:stitched[1]]:

@@ -5,7 +5,7 @@ description: Canonical entry point for Rsnap repository knowledge, routing reade
 tags: [rsnap, routing, openwiki]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T17:00:20.991Z
+    at: 2026-12-08T16:23:49.731Z
 sources:
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
@@ -15,7 +15,7 @@ sources:
     resource: repo://Cargo.toml
   - id: openwiki-source-31d9daf46116d19a8dfcb1b8
     resource: repo://tools/rsnap-perf/Cargo.toml
-generated: { by: "codex", at: "2026-12-07T17:00:20.991Z" }
+generated: { by: "codex", at: "2026-12-08T16:23:49.731Z" }
 ---
 # Rsnap OpenWiki Quickstart
 
@@ -69,7 +69,14 @@ Choose additional smoke and performance checks through [Smoke and Performance Va
 
 ## Maintaining this wiki
 
-Update the source that owns a claim, then run `openwiki code --update --print` and review the generated diff against source authority. Direct concept-page edits are reserved for explicit curation or correction. Do not create recurring OpenWiki automation without a separate checked-in decision and correctly routed credentials. Keep secrets, private user data, local environment contents, and machine-specific secret routing out of the wiki.
+Update the source that owns a claim. With the local OpenWiki MCP, start a repository update with
+`openwiki_begin`, submit the page jobs, then call `openwiki_finish`. From a terminal, run
+`openwiki code --update --print`. Review the generated diff against the source. For a full
+repository refresh, check that `openwiki/.last-update.json` records `status: complete`.
+
+Direct concept-page edits are reserved for explicit curation or correction. Do not create recurring
+OpenWiki automation without a separate checked-in decision and correctly routed credentials.
+Keep secrets, private user data, local environment contents, and machine-specific secret routing out of the wiki.
 
 ## Known migration cautions
 

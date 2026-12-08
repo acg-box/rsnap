@@ -203,6 +203,8 @@ impl CaptureSessionCore {
 			ToolbarItemKind::Undo | ToolbarItemKind::Redo | ToolbarItemKind::AutoCenter => {},
 			ToolbarItemKind::Scroll => {
 				if self.frozen_selection_editable {
+					self.scene.status_message = None;
+
 					self.pending_requests.push_back(HostRequest::StartScrollCapture);
 				}
 			},

@@ -1006,7 +1006,7 @@ impl Overlay {
 
 		self.busy = true;
 		cx.spawn_in(w, async move |this, cx| {
-			let result = capture::opened_feed(
+			let feed = capture::opened_feed(
 				m.id,
 				StreamPurpose::Scroll((format == ScreenshotFormat::Hdr).then_some(area)),
 				window_id,
@@ -1015,53 +1015,48 @@ impl Overlay {
 			let _ = this.update_in(cx, |this, w, cx| {
 				this.busy = false;
 
-				let ((x, y, width, height), _) = this.toolbar_layout(r, true);
-				let toolbar = GlobalRect::new(
-					m.origin.x + x as i32,
-					m.origin.y + y as i32,
-					width as u32,
-					height as u32,
-				);
-
-				if let Ok(mut feed) = result
-					&& let Some(scroll) =
-						super::scroll::ScrollCapture::begin(stitcher, r, toolbar, w)
-				{
-					let (tx, rx) = async_channel::bounded::<Preview>(1);
-
-					cx.spawn(async move |this, cx| {
-						while let Ok(preview) = rx.recv().await {
-							if this.update(cx, |this, cx| this.update_scroll(preview, cx)).is_err()
-							{
-								break;
-							}
-						}
-					})
-					.detach();
-					this.scroll_task = Some(cx.background_executor().spawn(scroll::observe(
-						feed.wake.clone(),
-						feed.latest(),
-						scroll.stitcher.clone(),
-						crop,
-						feed.hdr_region.take(),
-						scroll.preview.clone(),
-						tx,
-					)));
-					this.live = Some(feed);
-					this.scroll = Some(scroll);
-
-					platform::capture_event(
-						this.capture_id,
-						"capture.scroll_capture_started",
-						&format!("width={} height={}", crop.width, crop.height),
-					);
-				} else {
-					this.core.handle_host_report(HostReport::StatusMessage {
-						message: "Cannot start scroll capture.".into(),
-					});
-				}
-
 				cx.notify();
+
+				let session = feed.map_err(|_| "Cannot start scroll capture.").and_then(|feed| {
+					scroll::ScrollCapture::begin(stitcher, r, w).map(|scroll| (feed, scroll))
+				});
+				let (mut feed, scroll) = match session {
+					Ok(session) => session,
+					Err(message) => {
+						this.core.handle_host_report(HostReport::StatusMessage {
+							message: message.into(),
+						});
+
+						return;
+					},
+				};
+				let (tx, rx) = async_channel::bounded::<Preview>(1);
+
+				cx.spawn(async move |this, cx| {
+					while let Ok(preview) = rx.recv().await {
+						if this.update(cx, |this, cx| this.update_scroll(preview, cx)).is_err() {
+							break;
+						}
+					}
+				})
+				.detach();
+				this.scroll_task = Some(cx.background_executor().spawn(scroll::observe(
+					feed.wake.clone(),
+					feed.latest(),
+					scroll.stitcher.clone(),
+					crop,
+					feed.hdr_region.take(),
+					scroll.preview.clone(),
+					tx,
+				)));
+				this.live = Some(feed);
+				this.scroll = Some(scroll);
+
+				platform::capture_event(
+					this.capture_id,
+					"capture.scroll_capture_started",
+					&format!("width={} height={}", crop.width, crop.height),
+				);
 			});
 		})
 		.detach();

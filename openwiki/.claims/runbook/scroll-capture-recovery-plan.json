@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:94418a3d8538d7cf21c7cdea120554159e6c26f5a4977999dff17b796b6453d0",
+  "claims": [
+    {
+      "id": "claim_074b4ed4adaf42d2b18da10fd4d60e32",
+      "statement": "The focused macOS smoke starts Scroll Capture with S, checks that background pointer events are blocked, scrolls from inside the selection, over the toolbar, and outside the selection, verifies upward scrolling outside the selection, and compares a Cmd+S export with an independent pixel reference.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L148-L189",
+          "version": "repo-lines-v1:sha256:2c35369508b5f7229a2841497867abd0529903950968c73535eb0dc44745e162:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxY2JlMzY0YTBjMzQ1ZjU4ZDE2OWJjMTZmMGI0N2I1NzhiMjM4NGExMjQyMTQ5ZDI1MDVkMjE0ZGRmZjlhN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkMTQ2MDhjNTg1N2I0NTY0MDkyYmRjZWQ1MzI2MzBkNDA0ZGY2MGRlNDI0YzczZTY4MjU1NTc1YWFhMWQwNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFlNzUxMDYyNDgxNTc3MjRkNmRkYzM4NGVhNGZhNzI3MDAwMjdkZGQ0NDRiNTA0ZThmZmY4MTIyOGM5NjExNzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5M2JkNjZlMmJiNzFmM2I4YTkyNDA2NGJiZjdiMDdjNTkwM2E3NzNmYTRmOGMzNTQ2MDYwMzg2NjcxZDNhNzMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_92a9fad436384d889cf5272f163c2ee1",
+      "statement": "The stitcher verifies overlap with the last committed viewport before extending the export downward. An overlap gap or upward motion leaves the committed image intact.",
+      "evidence": [
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L404-L421",
+          "version": "repo-lines-v1:sha256:5bdfa0c0d548951542d8dd94f514f88df3d77e9b630134b759b89a015f44dbff:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzNWI0ZmQ2YjE3MDRhMzdhYzRiYjQxNGNhM2ZmN2Y1MTEwNmFiYTVlMDE4NTdlOTM2ZGI0MzlmZTA4NzY0MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4MWMxZjQwMzM3MmEwOGJhNTNlYTVlYzRjZjI4YWVjMjBjZTQ3ZmJlNTU1NDlkNWNiMmY2MDUzZmY3NWYxYzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L43-L89",
+          "version": "repo-lines-v1:sha256:82bc6e6b4dceb3d8a8d7ebb71ceb18c3eea0bee5c79ca000449dad7957bf2abb:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkYWJjMWJiZTFhMGYzMGMyZmVhZGFjNzQxZWM5YTE1YzNiZjMwNjc1MDMwM2U1NWZmODJmNWU3MWFlMjIwYTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0ZmMxYTlkZTU5NjdlNTU2ZmVkYTkwMzYyZDFjZTY0MDg0ZmM3MGNiNzE4NzIzMzM5YjQzOTExNWNmNzRhMTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmN2FjN2ZiYjc1MDM1ZTk4MDQ4MWI4NjkwN2U1ZGM2OTY0MzE0MmZjMjJlMGU2OTQ2NDY2YTQ1NDg1MDdmMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5NTZlOTBiZjVmOGE5ZGRjMzg5MTA0MTQ4YTQ1ODhkMmNmMDA4ZmI4NGVmZmQxN2I1NDM5ZTJmM2ZiOGY0YTIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-08T16:15:02.865Z"
+  }
+}

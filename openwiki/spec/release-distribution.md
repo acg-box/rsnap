@@ -7,19 +7,27 @@ owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-07T16:43:02.397Z
+    at: 2026-12-08T16:23:49.731Z
 sources:
+  - id: openwiki-source-5bf61b313e40e57a0303e0dd
+    resource: repo://.github/workflows/language.yml
   - id: openwiki-source-4d1d392666be6dfdd7a91a2e
     resource: repo://.github/workflows/release.yml
+  - id: openwiki-source-7437def7410a3f1ed2549b16
+    resource: repo://.node-version
   - id: openwiki-source-113264ea52f17b4fc8076aee
     resource: repo://apps/rsnap/packaging/sparkle.json
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
     resource: repo://Makefile.toml
   - id: openwiki-source-cab15c5ddc9fa1b90859d34e
     resource: repo://scripts/build-macos.ts
+  - id: openwiki-source-f72569f6a8be504a988a7957
+    resource: repo://scripts/release/package-macos.sh
   - id: openwiki-source-06b039c0939d79e5aedb6eeb
     resource: repo://scripts/release/validate-release-artifacts.py
-generated: { by: "codex", at: "2026-12-07T16:43:02.397Z" }
+  - id: openwiki-source-c1277fb4732ffe2caee1bf70
+    resource: repo://scripts/release/validate-release-source.ts
+generated: { by: "codex", at: "2026-12-08T16:23:49.731Z" }
 ---
 # Release Distribution Contract
 
@@ -61,8 +69,9 @@ Defines:
 - The tag version matches `Cargo.toml` and the Rsnap workspace packages in `Cargo.lock`.
 - The source checks use `scripts/release/validate-release-source.ts`. They verify the actual
   `GITHUB_REF`, `GITHUB_REPOSITORY`, and `GITHUB_SHA` values.
-- The release tools use Node.js 26.13.1, npm 12.2.3, and the exact lockfile dependencies in
-  `package-lock.json`. Production release tools use only the Node.js standard library.
+- The tag workflow runs production release scripts directly with Node.js 26.13.1, as pinned in
+  `.node-version`. These scripts use the Node.js standard library. TypeScript CI uses npm 12.2.3
+  and installs its development dependencies with `npm ci` from `package-lock.json`.
 - `apps/rsnap/packaging/sparkle.json` pins the official Sparkle 2.10.1 archive. The macOS build verifies
   the archive checksum before staging its framework.
 - The built app `CFBundleVersion` and `CFBundleShortVersionString` match the tag version.
@@ -145,7 +154,7 @@ The macOS packaging step uses these organization secrets with effective access t
 - `ACG_MACOS_NOTARY_API_PRIVATE_KEY_P8`
 
 `RSNAP_SPARKLE_PRIVATE_ED_KEY` is an Rsnap repository secret. It contains the private key that
-matches `scripts/release/sparkle-public-ed-key.txt`. The Sparkle private key must not be an
+matches `apps/rsnap/packaging/sparkle-public-ed-key.txt`. The Sparkle private key must not be an
 organization or environment secret.
 
 Repository and environment secrets must not shadow the Apple signing credential names. The

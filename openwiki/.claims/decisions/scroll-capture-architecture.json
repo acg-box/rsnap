@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3a61ddf5bda38b402e0cbd1651791f7d1283094969497ae8bbfb63b01b144eeb",
+  "claims": [
+    {
+      "id": "claim_6beadc87e26d4407878b67635a2dada0",
+      "statement": "Scroll Capture resolves the source window at the center of the frozen selection, then routes wheel events there while the overlay is visible and key. The overlay keeps its mouse hit region.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L24-L56",
+          "version": "repo-lines-v1:sha256:d3a71e65a66dd72b60d340f9828ac026de0660841139b4e82032ae4f8daf4dc3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2OTcxZmY0MGZmMGEwY2YzYzdlNjg5YzMxYTQ3ZDY4NjcwMjdjMDk4YzhhMjU2NDc1M2Q3OWM5OTU2NjQwNzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNzM5NDI2YjE3NTQ4YWY1Nzc1MTI1YjRlMDJhMzIyY2ZmZGFmZDc4NjkwYzY3ZjdkNzZmMjE4YWQwZGU5Y2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5OGZmNGY1MGQ2YWVmNTQ3N2YyNGRiMDQ5MTZkNDFmOGMyZjE5MTJhNTY2NWMyMDg3OGQ1MDk0ODZlM2FlMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFmMTE0MjY0NTY1ZjY0NDUxNzQ5MzVmMGQ3NDI4NmZhNTMyMjM0NTNlMDAyODdlMzAyYzdkYzJkMjUwMjZlNDkifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/scroll/input.rs#L121-L153",
+          "version": "repo-lines-v1:sha256:743687c43114e87193fe384429cbf103059a13433972d0e933b7592bcca38fc8:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzNGJhMmY4NzYxY2U0Y2RiOGEyMGExN2E0NzZlODJkMTNlMzE4NzRkMmNjNWZiYWJhZDgwZTFmMTYyNzc0M2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFiMWRjZjBhODlhMTdkYjI4ZWYzMDQxZDBjY2YxYjgwODIzMjViYzhlYzNiZWRhYjkyOTY0MWQyZDcwOTlkNDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwNDIzZTJmNGQwYTMxYjU3NDBjMjQ5NWVjMjg0MWY4ODllODVlMzM3MGZlZTg0NGRmZTFjMDZmYjQ4MTAwOTAifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/scroll/input.rs#L40-L89",
+          "version": "repo-lines-v1:sha256:c81417bb45dc57e5a8ce37f47c537c37f38b037c0d732494314f80afdcc8af04:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNThlNGRlZWVjOGI1NmIyYTIxMTllNjUyZmIzODUxMDI0OGY5NDljNzZlZmNjYzQ2YzE1OWExN2U5YjI5ODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhMTQzNjE0OTYzYTQxMDE2YWE1NjVlYzM4YThjYWIyYjI2MzkxMmZhYTkzMzRkYjkwOWQzNzk0ZDllYmMzNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhZmM0ZjY3MGJmNDMxZjY4Y2I5NTVkYzg4MThjMzkxMjczZmY1ZjFiOGZhNjQ0NmNmMzUzN2MyMmQzOTMyNzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE0MDEzYWU4Nzk4YTI2MjQ1M2IyOWNiZTNhNjRjOGE4NzQxYWU2YmQ5MDYwZGU5YjM0ZGMzZGFjODViODA3NmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7e89b1124fe6454dbed763b32e2abdb8",
+      "statement": "Scroll Capture requests macOS event-posting access and uses a private Core Graphics entry point to supply the event's window-relative location.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/scroll/input.rs#L141-L149",
+          "version": "repo-lines-v1:sha256:adb9d45ae335b76f9b3a67b5411c99af4a3bb829f6750e79c43c4dc5864f8a12:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODgwNzZlNzJjMWRiOWE0MTUwZWExNDZhYTJiZjA2N2U2NGNjZjc4MjI4N2UxODZkYzVmODI0MWY1M2Q3Yjk0MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjEwYTVhMmUxMzNkM2M4MTlhNDJmNGMzZmRhOTRiZmNkM2U1Yzc4ZmMyNzU4OTFiNmY3M2IxOTBjMmIzN2MwZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGUzZWM4ZWU2ODI4YmFiODg1Y2EwMGFmM2JiZWM2ZTZkMmNmMjhkZjk2ZTBiNTcwOWQ0MWU4MjFiZjJjYWQ0MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWQwZjNmMzlkNjY0Y2IwZTE5NmRjZTE4M2RlYjBjODU1NmM4MTVmNmY1YTVjNDM5OGI2ZWQ2YjYxNjJiZjJlMSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/scroll/input.rs#L170-L176",
+          "version": "repo-lines-v1:sha256:efdd8e519cc9cb6aaf2362dfce283ce2d324da8bb5bb3a702689d16272bf74ce:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI0YmM3NTg4MzRhZjdkZTg3NWUwNzY2MWZjOWI5ZjA5ZDAwMWViMjAwMGMzYWRjNzBjZDkzNzE2MWY3YzYzMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjhkODdlMTI4ODJjY2YwYzY1NzBkOTNiNjgxNzI1MTU5MDdiMzU4MzY3MWQyNjIxODA5NWViYmIwNmZiN2FhYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTU2YTk0ODNmOTA2MThkNTlmMzM5ZGRjMjA3NDBmOTBlNjg5NmEyNDM0NWM2Y2I1MzFlMzdmNTdlZDI2YjY1MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/scroll/input.rs#L56-L67",
+          "version": "repo-lines-v1:sha256:2d3c43b8e161fe96674733af46c6253422639018593a09f4f01b9995a5039a56:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiNTcyMjdhNDJiNGEwZWQxODEwNGQ0NjIwNGJkNWJkN2EyNDMyYzE2MzAwZmNkYzczNGUxYWFiMWQ5MmUxNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ2NjY4ZDgxOGIxZTRiYWNiMTkzYTZkMTZiNGQzNjFlYmEwMDFkNGNkNmVlOTcwNTkzYzU0ZDVhN2Y3OTRhMTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1NDllYmI1N2E4NmVlYWEwNjIyMDc0OGJkY2U0ZDVkZTZlNjNjNTlhOTY2N2YyNTQxNDFjNzc4NTJiY2I0ZDAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_80cba7c0bb89449fb2418a79f5cf0a13",
+      "statement": "The scroll worker reads the latest ScreenCaptureKit frame after a stream wakeup, skips repeated crop signatures, and sends preview updates after a commit or a change in overlap status.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1006-L1053",
+          "version": "repo-lines-v1:sha256:d3510e92d4f664b6ebaae319131e6e9a919daf05565c55e37169123992d65fd7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1MDk4NTY3ZGI3OTU1ODg5N2QwZmFkM2Y5MDRmNzY1MGRmMDBiZmM0MmQwOGI2OWQ4MzlkNDMyODI1YmRjZWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNmYzQ5ZGUzYWI5ZWI0YWUxNzc0Mjg5ZjFhMzIwY2YxZGZmODY0ZGI3MGNiMjY3NGI1NDhhNDc0ZmQwNTUyNDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkZjVmZDEwYmE1ZWEzOTBhZDIwNjY5MjFhNzc4MDllODg5ZWIwYmMyZDVkYTZkYzk1YjVkN2U1YjQxMDExZWUifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/scroll.rs#L96-L173",
+          "version": "repo-lines-v1:sha256:be0bfefc46b2f8875eb2fe7179243daa57ba68bdf48b235029293369d2935763:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3ZmU3MTgwNmJjM2ZjMTJhYjYxZTk3MWQwNDZlNTdiYjBlOTg2YTFhMmM0Y2ZhNzRmNzMyMWI5ZDkxZTc3OTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2ODA2ZjE1NWM1YWMxYWUyNzIyY2EwNmYyYWM5Y2FkY2I4ODFiOTEyM2NiNjI0YTNjMTA0NzViNDQ0OWRjMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4ZmM1NmUzOWRlNjQ0ZWM0NDdhZDM2NWYxMTI1YTM5NTBmMTA1MTM3NzZkMDU5NWM3OGFkMzEzNDc3ZGIyMjkifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-08T16:15:02.865Z"
+  }
+}
