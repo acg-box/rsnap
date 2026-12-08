@@ -14,7 +14,8 @@
 ## OpenWiki Structure
 
 - Follow Open Knowledge Format v0.1.
-- Use `openwiki/quickstart.md` as the canonical agent entry point.
+- Use `openwiki/quickstart.md` as the canonical entry point for local wiki reads when
+  a task needs OpenWiki context under the root `AGENTS.md` instructions.
 - Keep `openwiki/index.md` as the OKF root index with `okf_version: "0.1"`.
 - Keep `index.md` and `log.md` as reserved documents. Give every other generated concept
   Markdown file YAML front matter with a non-empty `type`.
@@ -35,9 +36,9 @@
 - Do not add or authorize recurring OpenWiki automation. Repository automation requires a
   separate checked-in decision and correctly routed credentials.
 - After every code-mode run, review the OpenWiki blocks in root `AGENTS.md` and `CLAUDE.md`.
-  OpenWiki v0.2.3 can restore generic scheduled-workflow wording even when no such workflow is
-  authorized or present. Keep those blocks aligned with the repository's manual,
-  generator-first policy.
+  Keep the conditions for reading OpenWiki in `AGENTS.md` and keep the `@AGENTS.md` import
+  in `CLAUDE.md`. OpenWiki v0.2.3 can restore generic scheduled-workflow wording even when no
+  such workflow is authorized or present. Keep the manual, generator-first update policy.
 - Never include secrets, credentials, private user data, local environment contents, or
   machine-specific secret-routing details.
 
