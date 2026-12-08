@@ -261,34 +261,6 @@ impl DirectSampling {
 	}
 }
 
-#[cfg(test)]
-mod tests {
-	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RectPoints};
-
-	use super::{DirectSampling, contains};
-
-	#[test]
-	fn rounded_corner_uses_the_sampler_aperture() {
-		let sampler = DirectSampling::new(MonitorRect {
-			id: 1,
-			origin: GlobalPoint::new(0, 0),
-			width: 240,
-			height: 200,
-			scale_factor_x1000: 1_000,
-		})
-		.expect("sRGB sampling");
-		let window = GlobalRect::new(20, 30, 120, 110);
-		let corner = RectPoints::new(29, 39, 9, 9);
-		let edge = RectPoints::new(30, 65, 9, 9);
-
-		assert!(
-			sampler.window_interior(window, [0.; 4], corner).is_some_and(|r| contains(r, corner))
-		);
-		assert!(sampler.window_interior(window, [32.; 4], corner).is_none());
-		assert!(sampler.window_interior(window, [32.; 4], edge).is_some_and(|r| contains(r, edge)));
-	}
-}
-
 struct State {
 	proof: DirectProof,
 	stamp: Option<Stamp>,
@@ -375,4 +347,32 @@ fn union((ax, ay, aw, ah): Frame, (bx, by, bw, bh): Frame) -> Frame {
 fn contains(outer: RectPoints, inner: RectPoints) -> bool {
 	outer.contains((inner.x, inner.y))
 		&& outer.contains((inner.x + inner.width - 1, inner.y + inner.height - 1))
+}
+
+#[cfg(test)]
+mod tests {
+	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RectPoints};
+
+	use super::{DirectSampling, contains};
+
+	#[test]
+	fn rounded_corner_uses_the_sampler_aperture() {
+		let sampler = DirectSampling::new(MonitorRect {
+			id: 1,
+			origin: GlobalPoint::new(0, 0),
+			width: 240,
+			height: 200,
+			scale_factor_x1000: 1_000,
+		})
+		.expect("sRGB sampling");
+		let window = GlobalRect::new(20, 30, 120, 110);
+		let corner = RectPoints::new(29, 39, 9, 9);
+		let edge = RectPoints::new(30, 65, 9, 9);
+
+		assert!(
+			sampler.window_interior(window, [0.; 4], corner).is_some_and(|r| contains(r, corner))
+		);
+		assert!(sampler.window_interior(window, [32.; 4], corner).is_none());
+		assert!(sampler.window_interior(window, [32.; 4], edge).is_some_and(|r| contains(r, edge)));
+	}
 }
