@@ -7,6 +7,8 @@ use image::RgbaImage;
 use crate::GlobalPoint;
 use crate::{GlobalRect, RectPoints};
 
+const FLAT_MARGIN_MAX_DELTA: u32 = 2;
+
 /// Error returned when an auto-center image payload is invalid.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AutoCenterImageError {
@@ -33,36 +35,34 @@ enum MarginPattern {
 	Columns(usize),
 }
 impl MarginPattern {
-	fn detect(w: usize, h: usize, pixels: &[u8]) -> Option<Self> {
-		for rows in [true, false] {
-			let (length, span) = if rows { (h, w) } else { (w, h) };
-			let offset = |line: usize, i: usize| 4 * if rows { line * w + i } else { i * w + line };
+	fn detect(w: usize, h: usize, pixels: &[u8], rows: bool) -> Option<Self> {
+		let (length, span) = if rows { (h, w) } else { (w, h) };
+		let offset = |line: usize, i: usize| 4 * if rows { line * w + i } else { i * w + line };
 
-			for period in 1..=32.min(length / 4) {
-				let equal = |a: usize, b: usize, i: usize| {
-					let x = offset(a, i);
-					let y = offset(b, i);
+		for period in 1..=32.min(length / 4) {
+			let equal = |a: usize, b: usize, i: usize| {
+				let x = offset(a, i);
+				let y = offset(b, i);
 
-					pixels[x..x + 4] == pixels[y..y + 4]
-				};
+				pixels[x..x + 4] == pixels[y..y + 4]
+			};
 
-				if !(0..span).step_by((span / 32).max(1)).all(|i| equal(0, period, i)) {
-					continue;
-				}
+			if !(0..span).step_by((span / 32).max(1)).all(|i| equal(0, period, i)) {
+				continue;
+			}
 
-				let repeats = (0..period).all(|line| {
-					let last = line + (length - 1 - line) / period * period;
+			let repeats = (0..period).all(|line| {
+				let last = line + (length - 1 - line) / period * period;
 
-					(0..span).all(|i| {
-						equal(line, line + period, i)
-							&& equal(line, last, i)
-							&& equal(line, last - period, i)
-					})
-				});
+				(0..span).all(|i| {
+					equal(line, line + period, i)
+						&& equal(line, last, i)
+						&& equal(line, last - period, i)
+				})
+			});
 
-				if repeats {
-					return Some(if rows { Self::Rows(period) } else { Self::Columns(period) });
-				}
+			if repeats {
+				return Some(if rows { Self::Rows(period) } else { Self::Columns(period) });
 			}
 		}
 
@@ -87,6 +87,15 @@ impl MarginPattern {
 
 		pixel == &pixels[4 * first..4 * first + 4] && pixel == &pixels[4 * last..4 * last + 4]
 	}
+	fn explains(
+		patterns: &[Option<Self>],
+		width: usize,
+		pixels: &[u8],
+		x: usize,
+		y: usize,
+	) -> bool {
+		patterns.iter().flatten().any(|pattern| pattern.matches(width, pixels, x, y))
+	}
 }
 
 /// Background sampled from the original selection. Use the same colors when
@@ -99,7 +108,7 @@ pub struct SelectionBackground {
 	threshold: u32,
 	flat: bool,
 	protected: RectPoints,
-	pattern: Option<MarginPattern>,
+	patterns: [Option<MarginPattern>; 2],
 }
 impl SelectionBackground {
 	/// Check that a proposed frame retains all detected original detail, including isolated pixels.
@@ -123,10 +132,21 @@ impl SelectionBackground {
 		x: u32,
 		y: u32,
 	) -> bool {
-		!self.matches(offset.0 + i64::from(x), offset.1 + i64::from(y), scan.get_pixel(x, y).0)
-			|| self.pattern.is_some_and(|p| {
-				!p.matches(scan.width() as usize, scan.as_raw(), x as usize, y as usize)
-			})
+		let rgba = scan.get_pixel(x, y).0;
+
+		if self.flat && color(rgba) == self.corners[0] {
+			return false;
+		}
+
+		!self.matches(offset.0 + i64::from(x), offset.1 + i64::from(y), rgba)
+			|| (self.patterns.iter().any(Option::is_some)
+				&& !MarginPattern::explains(
+					&self.patterns,
+					scan.width() as usize,
+					scan.as_raw(),
+					x as usize,
+					y as usize,
+				))
 	}
 
 	/// Test a pixel at an offset from the original selection, including offsets outside it.
@@ -150,14 +170,15 @@ impl SelectionBackground {
 	}
 }
 
-/// A frame centered on the selected subject and constrained to the display.
+/// A frame centered on the selected subject along each usable display axis.
 pub struct CenterPlacement {
-	/// The centered frame at the original size.
+	/// The planned frame at the original size.
 	pub frame: GlobalRect,
 	subject: GlobalRect,
+	centered: (bool, bool),
 }
 impl CenterPlacement {
-	/// Translate at the original size. Keep the original selection if the move would leave the display.
+	/// Translate each axis at the original size if its centered bounds fit the display.
 	pub fn new(
 		original: GlobalRect,
 		pixel_size: (u32, u32),
@@ -183,16 +204,20 @@ impl CenterPlacement {
 				+ i64::try_from((u64::from(end) * u64::from(points)).div_ceil(u64::from(pixels)))
 					.ok()?;
 			let start = (lo + hi - i64::from(points)).div_euclid(2);
+			let fits = |start: i64| {
+				start >= i64::from(edge)
+					&& start + i64::from(points) <= i64::from(edge) + i64::from(extent)
+			};
+			let centered = i32::try_from(start).ok().filter(|_| fits(start));
+			let position = centered.unwrap_or(origin);
 
-			if start < i64::from(edge)
-				|| start + i64::from(points) > i64::from(edge) + i64::from(extent)
-			{
+			if !fits(position.into()) {
 				return None;
 			}
 
-			Some((i32::try_from(start).ok()?, i32::try_from(lo).ok()?, (hi - lo) as u32))
+			Some((position, i32::try_from(lo).ok()?, (hi - lo) as u32, centered.is_some()))
 		};
-		let (x, sx, sw) = axis(
+		let (x, sx, sw, horizontal) = axis(
 			original.x,
 			original.width,
 			pixel_size.0,
@@ -201,7 +226,7 @@ impl CenterPlacement {
 			screen.x,
 			screen.width,
 		)?;
-		let (y, sy, sh) = axis(
+		let (y, sy, sh, vertical) = axis(
 			original.y,
 			original.height,
 			pixel_size.1,
@@ -210,15 +235,47 @@ impl CenterPlacement {
 			screen.y,
 			screen.height,
 		)?;
+		let frame = GlobalRect::new(x, y, original.width, original.height);
 
-		Some(Self {
-			frame: GlobalRect::new(x, y, original.width, original.height),
+		(frame != original).then_some(Self {
+			frame,
 			subject: GlobalRect::new(sx, sy, sw, sh),
+			centered: (horizontal, vertical),
+		})
+	}
+
+	/// Check the planned frame and try single-axis moves if the combined move is unsafe.
+	/// If both alternatives pass, keep the one with the larger area.
+	pub fn best_safe_frame(
+		&self,
+		original: GlobalRect,
+		mut check: impl FnMut(&Self) -> Option<GlobalRect>,
+	) -> Option<GlobalRect> {
+		check(self).or_else(|| {
+			if self.frame.x == original.x || self.frame.y == original.y {
+				return None;
+			}
+
+			[
+				Self {
+					frame: GlobalRect { x: original.x, ..self.frame },
+					subject: self.subject,
+					centered: (false, true),
+				},
+				Self {
+					frame: GlobalRect { y: original.y, ..self.frame },
+					subject: self.subject,
+					centered: (true, false),
+				},
+			]
+			.iter()
+			.filter_map(check)
+			.max_by_key(|frame| u64::from(frame.width) * u64::from(frame.height))
 		})
 	}
 
 	/// Find the largest centered subrectangle that excludes new foreground pixels.
-	/// For each possible horizontal trim, the remaining obstacles determine the vertical trim.
+	/// Keep the original bounds on axes where the subject could not be centered.
 	pub fn avoid_new_content(
 		&self,
 		original: GlobalRect,
@@ -228,8 +285,9 @@ impl CenterPlacement {
 		let r = self.frame;
 		let sx = (self.subject.x - r.x) as u32;
 		let sy = (self.subject.y - r.y) as u32;
-		let max_x = sx.min(r.width - sx - self.subject.width);
-		let max_y = sy.min(r.height - sy - self.subject.height);
+		let (horizontal, vertical) = self.centered;
+		let max_x = if horizontal { sx.min(r.width - sx - self.subject.width) } else { 0 };
+		let max_y = if vertical { sy.min(r.height - sy - self.subject.height) } else { 0 };
 		let mut cuts = vec![0; max_x as usize + 2];
 
 		for y in 0..size.1 {
@@ -249,7 +307,12 @@ impl CenterPlacement {
 			}
 		}
 
-		let mut best = self.subject;
+		let mut best = GlobalRect::new(
+			if horizontal { self.subject.x } else { r.x },
+			if vertical { self.subject.y } else { r.y },
+			if horizontal { self.subject.width } else { r.width },
+			if vertical { self.subject.height } else { r.height },
+		);
 		let mut dy = 0;
 
 		for dx in (0..=max_x).rev() {
@@ -340,18 +403,19 @@ pub fn analyze_content(
 	}
 
 	let threshold = (noise * 2 + 3).clamp(5, 24);
-	// A rendered gradient can have an exact, repeating dither pattern. Learn it
-	// from both margins so a one-pixel mark in the interior remains protected.
-	let repeat = (!flat).then(|| MarginPattern::detect(w, h, rgba)).flatten();
+	// Check both axes so a solid top edge cannot hide a pattern across a row.
+	let rows = MarginPattern::detect(w, h, rgba, true);
+	let columns =
+		(flat || rows.is_none()).then(|| MarginPattern::detect(w, h, rgba, false)).flatten();
+	let patterns = [rows, columns];
+	let repeats = |x, y| MarginPattern::explains(&patterns, w, rgba, x, y);
+	let detail_threshold = if flat { FLAT_MARGIN_MAX_DELTA } else { threshold };
 	let mut protected = (w, h, 0, 0);
 	let Some(rect) = connected_bounds(w, h, |x, y| {
 		let bg = if flat { solid } else { background(x, y) };
 		let residual = distance(pixel(x, y), bg);
 
-		if residual > 0
-			&& (residual > threshold
-				|| repeat.is_none_or(|pattern| !pattern.matches(w, rgba, x, y)))
-		{
+		if residual > 0 && (residual > detail_threshold || !repeats(x, y)) {
 			protected.0 = protected.0.min(x);
 			protected.1 = protected.1.min(y);
 			protected.2 = protected.2.max(x + 1);
@@ -375,8 +439,18 @@ pub fn analyze_content(
 			corners,
 			width,
 			height,
-			threshold: if flat { 0 } else { threshold },
-			pattern: repeat,
+			threshold: if flat {
+				perimeter
+					.iter()
+					.map(|&(x, y)| (x, y, distance(pixel(x, y), solid)))
+					.filter(|&(x, y, residual)| residual <= detail_threshold && repeats(x, y))
+					.map(|(_, _, residual)| residual)
+					.max()
+					.unwrap_or(0)
+			} else {
+				threshold
+			},
+			patterns,
 			flat,
 			protected: RectPoints::new(
 				protected.0 as u32,
@@ -605,7 +679,7 @@ mod tests {
 	}
 
 	#[test]
-	fn screen_edges_do_not_authorize_a_crop() {
+	fn keeps_the_original_selection_when_no_axis_can_move() {
 		let screen = GlobalRect::new(-200, -100, 300, 200);
 
 		for (original, subject) in [
@@ -613,11 +687,61 @@ mod tests {
 			(GlobalRect::new(0, -25, 100, 60), RectPoints::new(181, 50, 10, 20)),
 			(GlobalRect::new(-50, -100, 100, 60), RectPoints::new(90, 2, 20, 10)),
 			(GlobalRect::new(-50, 40, 100, 60), RectPoints::new(90, 108, 20, 10)),
+			(GlobalRect::new(0, 40, 100, 60), RectPoints::new(181, 108, 10, 10)),
 		] {
 			assert!(
 				auto_center::CenterPlacement::new(original, (200, 120), subject, screen).is_none()
 			);
 		}
+	}
+
+	#[test]
+	fn centers_one_axis_when_the_other_hits_a_screen_edge() {
+		let screen = GlobalRect::new(-200, -100, 300, 200);
+
+		for (x, y, subject, target) in [
+			(-200, -25, RectPoints::new(1, 30, 10, 20), (-200, -35)),
+			(0, -25, RectPoints::new(181, 30, 10, 20), (0, -35)),
+			(-50, -100, RectPoints::new(50, 2, 20, 10), (-70, -100)),
+			(-50, 40, RectPoints::new(50, 108, 20, 10), (-70, 40)),
+		] {
+			let original = GlobalRect::new(x, y, 100, 60);
+			let plan =
+				auto_center::CenterPlacement::new(original, (200, 120), subject, screen).unwrap();
+
+			assert_eq!(plan.frame, GlobalRect::new(target.0, target.1, 100, 60));
+		}
+	}
+
+	#[test]
+	fn incoming_foreground_cannot_trim_the_blocked_axis() {
+		let screen = GlobalRect::new(-200, -100, 300, 200);
+		let original = GlobalRect::new(-50, 40, 100, 60);
+		let subject = RectPoints::new(50, 108, 20, 10);
+		let plan =
+			auto_center::CenterPlacement::new(original, (200, 120), subject, screen).unwrap();
+
+		assert_eq!(
+			plan.avoid_new_content(original, (200, 120), |x, y| x < 20 && y < 8),
+			GlobalRect::new(-60, 40, 80, 60)
+		);
+	}
+
+	#[test]
+	fn tries_the_other_axis_when_the_combined_frame_would_clip_detail() {
+		let original = GlobalRect::new(-200, 40, 100, 60);
+		let screen = GlobalRect::new(-350, 0, 400, 240);
+		let subject = RectPoints::new(40, 30, 40, 40);
+		let plan =
+			auto_center::CenterPlacement::new(original, (200, 120), subject, screen).unwrap();
+		let detail = crate::GlobalPoint::new(-105, 45);
+
+		assert_eq!(
+			plan.best_safe_frame(original, |candidate| {
+				candidate.frame.contains(detail).then_some(candidate.frame)
+			}),
+			Some(GlobalRect::new(-200, 35, 100, 60))
+		);
 	}
 
 	#[test]
@@ -639,6 +763,52 @@ mod tests {
 		assert!(bg.preserves_detail(source, source));
 		assert!(!bg.matches(-1, 0, [179, 180, 180, 255]));
 		assert!(!bg.preserves_detail(source, RectPoints::new(90, 100, 100, 80)));
+	}
+
+	#[test]
+	fn centers_both_axes_with_repeating_variations_in_dark_margins() {
+		let screen = GlobalRect::new(0, 0, 300, 240);
+		let original = GlobalRect::new(100, 100, 100, 80);
+		let subject = RectPoints::new(18, 21, 48, 22);
+		let subject_on_screen = RectPoints::new(118, 121, 48, 22);
+		let source = RectPoints::new(100, 100, 100, 80);
+		let plan = auto_center::CenterPlacement::new(original, (100, 80), subject, screen).unwrap();
+		let center = |delta: u8| {
+			let pixel = |x, y| {
+				if subject_on_screen.contains((x, y)) {
+					Rgba([33, 33, 38, 255])
+				} else if (146..159).contains(&y) && x % 4 < 2 {
+					Rgba([9 + delta, 9, 14, 255])
+				} else {
+					Rgba([9, 9, 14, 255])
+				}
+			};
+			let image = RgbaImage::from_fn(source.width, source.height, |x, y| {
+				pixel(x + source.x, y + source.y)
+			});
+			let (content, background) =
+				auto_center::analyze_content(100, 80, image.as_raw()).unwrap();
+			let bg = background.unwrap();
+
+			assert_eq!(content, auto_center::AutoCenterContent::Subject(subject));
+
+			plan.best_safe_frame(original, |candidate| {
+				let r = candidate.frame;
+				let scan = RgbaImage::from_fn(r.width, r.height, |x, y| {
+					pixel(x + r.x as u32, y + r.y as u32)
+				});
+				let offset = (i64::from(r.x - original.x), i64::from(r.y - original.y));
+				let safe = candidate.avoid_new_content(original, (r.width, r.height), |x, y| {
+					bg.exterior_foreground(&scan, offset, x, y)
+				});
+				let target = RectPoints::new(safe.x as u32, safe.y as u32, safe.width, safe.height);
+
+				bg.preserves_detail(source, target).then_some(safe)
+			})
+		};
+
+		assert_eq!(center(2), Some(GlobalRect::new(92, 92, 100, 80)));
+		assert_eq!(center(3), Some(GlobalRect::new(100, 92, 100, 80)));
 	}
 
 	#[test]

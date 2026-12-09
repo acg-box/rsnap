@@ -14,6 +14,7 @@ use crate::macos::material::{self, Backdrop};
 use crate::macos::overlay::chrome::{self, HALO};
 use crate::macos::overlay::{Overlay, Phase};
 use crate::macos::platform;
+use crate::macos::scroll::Mode;
 use crate::macos::selection::Selection;
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::Rgb;
@@ -24,16 +25,13 @@ use rsnap_capture_core::{
 impl Overlay {
 	fn capture_surface(&self, cx: &mut Context<Self>) -> Stateful<Div> {
 		let live = self.core.scene_model().mode == CaptureMode::Live;
-		let scrolling = self.scroll.is_some();
 
 		if let Some(material) = &self.material {
-			material
-				.selection
-				.set_hit_region(scrolling || (live && (self.quick || !material.liquid)));
+			material.selection.set_hit_region(live && (self.quick || !material.liquid));
 		}
 
 		gpui::div()
-			.bg(if (live || scrolling) && self.material.is_none() {
+			.bg(if live && self.material.is_none() {
 				gpui::rgba(0x00000001)
 			} else {
 				gpui::rgba(0)
@@ -165,7 +163,7 @@ impl Overlay {
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
 		let dragging = !frozen && scene.live_selection_preview.is_some();
-		let show_primary = frozen || (!self.quick && !dragging);
+		let show_primary = self.scroll_choice.is_none() && (frozen || (!self.quick && !dragging));
 		let m = self.frame.monitor;
 		let selection = scene
 			.frozen_selection
@@ -182,7 +180,7 @@ impl Overlay {
 			}
 
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
-				Some(image) if self.scroll.is_some() => {
+				Some(image) if self.scroll.is_some() && self.scroll_choice.is_none() => {
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
 				},
 				Some(_) => Backdrop::Frozen,
@@ -461,6 +459,15 @@ impl Overlay {
 }
 impl Render for Overlay {
 	fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		if self.scroll_choice.is_none()
+			&& self.scroll.as_ref().is_some_and(|scroll| scroll.mode == Mode::Manual)
+		{
+			return gpui::div()
+				.id("manual-scroll")
+				.size_full()
+				.child(self.manual_scroll_surface(cx));
+		}
+
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
 		let m = self.frame.monitor;
@@ -471,7 +478,7 @@ impl Render for Overlay {
 			return root;
 		}
 		if self.frame.native_image.is_some()
-			&& self.scroll.is_none()
+			&& (self.scroll.is_none() || self.scroll_choice.is_some())
 			&& self.material.is_none()
 			&& let Some(image) = self.frame.render_image()
 		{
@@ -513,7 +520,10 @@ impl Render for Overlay {
 		} else {
 			fallback = self.update_live_at(primary, dark);
 		}
-		if frozen {
+
+		if let Some(frame) = self.scroll_choice {
+			root = root.child(self.scroll_choices(frame, cx));
+		} else if frozen {
 			if let Some(preview) = scene.frozen_selection.and_then(|r| self.minimap(r, dark)) {
 				root = root.child(preview);
 			}
@@ -528,14 +538,14 @@ impl Render for Overlay {
 			root = self.live_chrome(root, primary, fallback, dark);
 		}
 
-		if let Some(message) = scene
-			.status_message
-			.clone()
-			.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
+		if self.scroll_choice.is_none()
+			&& let Some(message) = scene
+				.status_message
+				.clone()
+				.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
 		{
 			root = root.child(chrome::status_message(primary, grows_up, m.height as f32, message));
 		}
-
 		if self.editor.as_ref().is_some_and(|e| e.editing_text()) {
 			let entity = cx.entity();
 			let focus = self.focus.clone();

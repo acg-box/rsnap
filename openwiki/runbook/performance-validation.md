@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T16:15:02.865Z
+    at: 2026-12-09T02:03:07.426Z
 sources:
   - id: openwiki-source-ce7947d1a24326073b0fedb3
     resource: repo://scripts/smoke/lib/desktop-probe.sh
@@ -15,7 +15,7 @@ sources:
     resource: repo://scripts/smoke/macos.sh
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
+generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
 ---
 # Performance Validation Runbook
 
@@ -56,6 +56,8 @@ Use the smallest command that matches the regression surface:
 - Scroll Capture entry, pointer routing, and stitched export on a deterministic scroll source.
   Build with `./scripts/build_and_run.sh smoke`, then run
   `python3 scripts/smoke/native-edit-scroll-macos.py target/rsnap-smoke-host/Rsnap.app --scroll-only`.
+  This command checks manual scrolling. Add `--scroll-anywhere` to test wheel forwarding
+  on a desktop with event-posting access.
   Use the bundle path printed by the build if Cargo uses a custom target directory.
 - General local deterministic performance sweep before or after a change:
   `scripts/perf/local.sh`

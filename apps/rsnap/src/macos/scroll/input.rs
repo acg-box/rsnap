@@ -12,11 +12,11 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 use objc2_core_foundation::{
 	CFArray, CFDictionary, CFMachPort, CFNumber, CFRetained, CFRunLoop, CFRunLoopSource, CFString,
-	CFType, CGPoint, CGRect, kCFRunLoopCommonModes,
+	CFType, CGPoint, CGRect, CGSize, kCFRunLoopCommonModes,
 };
 use objc2_core_graphics::{
 	CGDisplayBounds, CGEvent, CGEventField, CGEventTapLocation, CGEventTapOptions,
-	CGEventTapPlacement, CGEventTapProxy, CGEventType, CGMainDisplayID,
+	CGEventTapPlacement, CGEventTapProxy, CGEventType, CGMainDisplayID, CGRectContainsRect,
 	CGRectMakeWithDictionaryRepresentation, CGRequestPostEventAccess, CGWindowListCopyWindowInfo,
 	CGWindowListOption, kCGWindowBounds, kCGWindowOwnerPID,
 };
@@ -32,28 +32,38 @@ const NO_TARGET: &str = "Select an area inside the window you want to scroll.";
 // the delivery window in the Core Graphics event record.
 const DELIVERY_WINDOW: CGEventField = CGEventField(51);
 
+#[derive(Clone, Copy)]
+pub(in crate::macos) struct ManualSource {
+	pub id: u32,
+	bounds: CGRect,
+}
+impl ManualSource {
+	pub fn find(window: &Window, selection: GlobalRect) -> Result<Self, &'static str> {
+		let (_, _, id) = source_window(window, selection)?;
+		let (_, bounds) = window_info(id).ok_or(NO_TARGET)?;
+		let rect = CGRect::new(
+			CGPoint::new(selection.x.into(), selection.y.into()),
+			CGSize::new(selection.width.into(), selection.height.into()),
+		);
+
+		if !CGRectContainsRect(bounds, rect) {
+			return Err(NO_TARGET);
+		}
+
+		Ok(Self { id, bounds })
+	}
+	pub(super) fn aligned(self) -> bool {
+		window_info(self.id).is_some_and(|(_, bounds)| bounds == self.bounds)
+	}
+}
+
 pub(super) struct WheelInput {
 	source: CFRetained<CFRunLoopSource>,
 	route: Rc<Route>,
 }
 impl WheelInput {
 	pub(super) fn begin(window: &Window, selection: GlobalRect) -> Result<Self, &'static str> {
-		let overlay =
-			platform::native_view(window).and_then(|view| view.window()).ok_or(CANNOT_ROUTE)?;
-		let screen_point = CGPoint::new(
-			f64::from(selection.x) + f64::from(selection.width) / 2.,
-			f64::from(selection.y) + f64::from(selection.height) / 2.,
-		);
-		let appkit_point = CGPoint::new(
-			screen_point.x,
-			CGDisplayBounds(CGMainDisplayID()).size.height - screen_point.y,
-		);
-		let number = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
-			appkit_point,
-			overlay.windowNumber(),
-			overlay.mtm(),
-		);
-		let number = u32::try_from(number).map_err(|_| NO_TARGET)?;
+		let (overlay, screen_point, number) = source_window(window, selection)?;
 		let (pid, bounds) = window_info(number).ok_or(NO_TARGET)?;
 		let window_point =
 			CGPoint::new(screen_point.x - bounds.origin.x, screen_point.y - bounds.origin.y);
@@ -61,9 +71,7 @@ impl WheelInput {
 			.ok_or("Scroll capture is unavailable on this macOS version.")?;
 
 		if !CGRequestPostEventAccess() {
-			return Err(
-				"Allow Rsnap to control your Mac in System Settings, then start scroll capture again.",
-			);
+			return Err("Allow event posting, or scroll in the original window.");
 		}
 
 		let route = Rc::new(Route {
@@ -165,6 +173,27 @@ fn window_info(number: u32) -> Option<(pid_t, CGRect)> {
 
 	unsafe { CGRectMakeWithDictionaryRepresentation(Some(&dict), &mut bounds) }
 		.then_some((pid, bounds))
+}
+
+fn source_window(
+	window: &Window,
+	selection: GlobalRect,
+) -> Result<(Retained<NSWindow>, CGPoint, u32), &'static str> {
+	let overlay =
+		platform::native_view(window).and_then(|view| view.window()).ok_or(CANNOT_ROUTE)?;
+	let point = CGPoint::new(
+		f64::from(selection.x) + f64::from(selection.width) / 2.,
+		f64::from(selection.y) + f64::from(selection.height) / 2.,
+	);
+	let appkit_point =
+		CGPoint::new(point.x, CGDisplayBounds(CGMainDisplayID()).size.height - point.y);
+	let number = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
+		appkit_point,
+		overlay.windowNumber(),
+		overlay.mtm(),
+	);
+
+	Ok((overlay, point, u32::try_from(number).map_err(|_| NO_TARGET)?))
 }
 
 fn window_location_setter() -> Option<SetWindowLocation> {

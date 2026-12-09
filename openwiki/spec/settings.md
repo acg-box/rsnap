@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T16:15:02.865Z
+    at: 2026-12-09T02:03:07.426Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -21,6 +21,8 @@ sources:
     resource: repo://apps/rsnap/src/macos/onboarding.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
+    resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
   - id: openwiki-source-31e122e9e10e37e388e47872
@@ -35,7 +37,7 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/preview.rs
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
+generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
 ---
 # Settings and App Shell Contract
 
@@ -163,9 +165,9 @@ Defines:
 - Settings must include a Permissions section.
 - Screen Recording permission is required for the current native macOS capture host.
 - Settings must present Screen Recording as required for native capture and Scroll Capture.
-- When Scroll Capture starts, Rsnap requests macOS permission to send wheel events to the selected
-  window. If macOS denies access, the capture overlay asks the user to grant access in System
-  Settings and start Scroll Capture again.
+- **Scroll in Original Window** uses the existing Screen Recording permission. Rsnap requests
+  permission to send wheel events only when the user chooses **Scroll from Anywhere**. If macOS
+  denies access, the chooser keeps the original-window option available.
 - Quick Screenshot may use a platform event tap for no-focus shortcut and selection input. If the
   platform refuses that event tap, Quick Screenshot must fail closed and emit diagnostic telemetry;
   Settings must not present event-tap access as a required capture permission unless a dedicated

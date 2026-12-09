@@ -13,7 +13,9 @@ use objc2_foundation::{NSArray, NSDictionary};
 use objc2_vision::{VNGenerateForegroundInstanceMaskRequest, VNImageRequestHandler};
 
 use crate::macos::capture::DesktopFrame;
-use rsnap_capture_core::auto_center::{self, AutoCenterContent, CenterPlacement};
+use rsnap_capture_core::auto_center::{
+	self, AutoCenterContent, CenterPlacement, SelectionBackground,
+};
 use rsnap_capture_core::{GlobalRect, RectPoints};
 
 pub(super) fn selection(frame: &DesktopFrame, original: GlobalRect) -> Option<GlobalRect> {
@@ -35,11 +37,19 @@ pub(super) fn selection(frame: &DesktopFrame, original: GlobalRect) -> Option<Gl
 	let m = frame.monitor;
 	let screen = GlobalRect::new(m.origin.x, m.origin.y, m.width, m.height);
 	let plan = CenterPlacement::new(original, size, subject, screen)?;
-	let r = plan.frame;
 
-	if r == original {
-		return Some(original);
-	}
+	plan.best_safe_frame(original, |candidate| {
+		safe_placement(frame, original, candidate, background)
+	})
+}
+
+fn safe_placement(
+	frame: &DesktopFrame,
+	original: GlobalRect,
+	plan: &CenterPlacement,
+	background: Option<SelectionBackground>,
+) -> Option<GlobalRect> {
+	let r = plan.frame;
 
 	if let Some(bg) = background {
 		let scan = frame.crop(r)?;

@@ -7,13 +7,15 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T16:15:02.865Z
+    at: 2026-12-09T02:03:07.426Z
 sources:
+  - id: openwiki-source-79d9b10438446e2566065c9c
+    resource: repo://apps/rsnap/examples/desktop_probe/input.rs
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
+generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
 ---
 # Scroll-Capture Recovery Plan
 
@@ -21,10 +23,12 @@ Use this runbook to diagnose scroll input, a stalled preview, or an incorrect st
 
 ## Check entry and input
 
-1. Drag a selection over scrollable content. Keep the center of the selection inside the part of the window you intend to scroll.
-2. Choose **Scroll** or press **S**. If macOS requests permission, allow Rsnap to send scroll events in System Settings, then start Scroll Capture again.
-3. Check for `capture.scroll_capture_started`. Move the pointer inside the selection, over the toolbar, and outside the selection. At each position, wheel input should scroll the same source window. Moving or clicking the pointer over the capture overlay must leave the background alone.
-4. Press **⌘S** with the pointer outside the selection. Rsnap should save the stitched image and close the capture.
+1. Drag a selection inside one scrollable window.
+2. Keep the pointer still and press **S**. Check that the chooser appears and the capture overlay keeps the mouse hit target.
+3. Choose **Scroll in Original Window**. Check for `capture.scroll_capture_started` with `mode=manual`. The chooser becomes a compact panel at the same position. Move the pointer to a scrollable part of the source window, then scroll. The pointer can be outside the selected crop while it remains over the source's scrollable area.
+4. Click **Save** in the compact panel. Rsnap should save the stitched image and close the capture.
+
+To test **Scroll from Anywhere**, choose that option in step 3. Grant event-posting access if macOS asks. Check wheel input inside the selection, over the toolbar, and outside the source window. Check that **⌘S** saves without changing focus.
 
 ## Check image growth
 
@@ -40,9 +44,11 @@ Run the stitcher tests, then run the scroll smoke on an unlocked macOS desktop.
 cargo test -p rsnap-capture-core scroll_stitching
 app="$(scripts/build_and_run.sh smoke | tail -n 1)"
 python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only
+# Optional forwarding check. This mode requires event-posting permission.
+python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only --scroll-anywhere
 ```
 
-The desktop smoke starts Scroll Capture with **S**. It checks background pointer isolation, downward scrolling from three pointer positions, upward scrolling from outside the selection, and **⌘S** without forcing focus. It compares the stitched export pixel for pixel with an independent reference. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
+The default desktop smoke samples the WindowServer hit target around **S** and while the chooser becomes the compact panel. It checks that the panel receives wheel input over its own controls and the source scrolls directly when the pointer is over the source. It tests scroll and rewind from outside the selection and saves through the panel. The optional test checks wheel forwarding outside the source window and **⌘S** without forcing focus. Both tests compare the stitched export pixel for pixel with an independent reference. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
 
 For release validation, use a representative scrolling app to check toolbar entry, slow scrolling, a fast flick, upward rewind, and resumed growth after overlap returns. Observe the preview while scrolling and inspect the saved image for missing rows or seams.
 

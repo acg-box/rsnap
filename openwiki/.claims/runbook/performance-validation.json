@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0766bc5f0e4a078bd1e3b1f8ae4b470011602a5a600415874a998a652060330d",
+  "pageVersion": "sha256:fd7605aa808b0290719144d74f070e27d821a4b920c907a99cc29ca9cd3ee868",
   "claims": [
     {
       "id": "claim_bf08affce3f64b979952c687286977b5",
@@ -14,21 +14,21 @@
     },
     {
       "id": "claim_d786c75ef5784a6084c6e523774543a4",
-      "statement": "The native edit and scroll smoke supports a focused scroll-only run against a supplied app bundle and can build its desktop input probe.",
+      "statement": "The native edit and scroll smoke runs against a supplied app bundle, can build its desktop input probe, and offers a focused manual-scroll check with an optional event-posting check.",
       "evidence": [
         {
           "resource": "repo://scripts/smoke/lib/desktop-probe.sh#L1-L8",
           "version": "repo-lines-v1:sha256:2b21bada5e720da2a998c7ded54f855d174f6f070e7a981ccfa0c4b15ff54c2d:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQ5NWZjMDRhODBjOTUyZjQ5Y2U0MTg4NjI3YzUzYjBmYmU4YzQ0MDQxYjk1MmQ1OTJhY2QxZGU5OTg2MTQ2NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmQ4MDdiYjAxZTNmNjJjODMzMjBiZGU3M2M4YmZkNjAwZmZhYjk0MmFkNWU5NDZhM2U4NTA3ZDRkNGYyYTAwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         },
         {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L192-L214",
-          "version": "repo-lines-v1:sha256:9dfaa25cf40ed8869ca387e3340de9cd169c67565abd7612dc577fe106694f64:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyZTMxMjU3ZGMwYWUxZDU5MzAzN2MyODBjOWFkNTA4MTliOGE2YzhjZjcyOGJlMDcxNmQwMGEzZWVjYzA0YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3Nzc5MjgxMjBmNWEwOTcxMWQyYmU0YmI0OWE2ZDA0YTg0Mzg4ZGYyYzBhYWM1NDJjZjQ5NjQzYWM0NWZkOGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1ZGQ1NmNhOWFlNDdlOWZjMTYwMzc5ZDhjYWE1M2NkNGFlNTc1MWFjYTU2MjE0ODQ1YmZhZjE3MWM4MGZhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlMmRjMTJjMmRjZjk5OTViYWNjZGQ0N2MxM2IwMzFkMDgxZDA5NTMyODIyM2RkNDAwZWNlYmNlNzA2NDgxNjQifQ"
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L284-L306",
+          "version": "repo-lines-v1:sha256:f95a2b05bdedd51e961f97af51108322e27c7e2e8a676912bcc3fcf0bde4161c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyZTMxMjU3ZGMwYWUxZDU5MzAzN2MyODBjOWFkNTA4MTliOGE2YzhjZjcyOGJlMDcxNmQwMGEzZWVjYzA0YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0OGYyNDk1OWI0YzFhYzZhNWMwOTVhZjFlZTA0MDYxODkzN2RkNDBjZjQ3ZWVhYjI3NTI0ZDMxN2U1YWE5YWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1ZGQ1NmNhOWFlNDdlOWZjMTYwMzc5ZDhjYWE1M2NkNGFlNTc1MWFjYTU2MjE0ODQ1YmZhZjE3MWM4MGZhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhNjZjOWU2NTA0MTVjNmI0NDkxM2RhMzZlMTU2MDYyNjdkNTYzMmRmYWIyYjY4Y2ExZmIzZDBlZWU3ZmNkMzUifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-08T16:15:02.865Z"
+    "at": "2026-12-09T02:03:07.426Z"
   }
 }

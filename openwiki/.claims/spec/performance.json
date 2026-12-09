@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:5e3436a234a2c3bdc044a380975e5fc2869ed621b04563343c63fb79f724316a",
+  "pageVersion": "sha256:fb74a0729089d92eb85a18630f9f18fceb8387739cbecbd82e1ab055832f8bb4",
   "claims": [
     {
       "id": "claim_540a5c390ae04490a5c65b8c0128eee1",
-      "statement": "The scroll-only native smoke exercises desktop wheel routing, pointer isolation, upward rewind, and pixel continuity at export.",
+      "statement": "The scroll-only native smoke checks hit ownership at keyboard entry and manual handoff, upward rewind, and pixel continuity at export. Direct source scrolling is the default test, with an opt-in check for wheel forwarding across the desktop.",
       "evidence": [
         {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L148-L189",
-          "version": "repo-lines-v1:sha256:2c35369508b5f7229a2841497867abd0529903950968c73535eb0dc44745e162:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxY2JlMzY0YTBjMzQ1ZjU4ZDE2OWJjMTZmMGI0N2I1NzhiMjM4NGExMjQyMTQ5ZDI1MDVkMjE0ZGRmZjlhN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkMTQ2MDhjNTg1N2I0NTY0MDkyYmRjZWQ1MzI2MzBkNDA0ZGY2MGRlNDI0YzczZTY4MjU1NTc1YWFhMWQwNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFlNzUxMDYyNDgxNTc3MjRkNmRkYzM4NGVhNGZhNzI3MDAwMjdkZGQ0NDRiNTA0ZThmZmY4MTIyOGM5NjExNzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5M2JkNjZlMmJiNzFmM2I4YTkyNDA2NGJiZjdiMDdjNTkwM2E3NzNmYTRmOGMzNTQ2MDYwMzg2NjcxZDNhNzMifQ"
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L183-L281",
+          "version": "repo-lines-v1:sha256:a5723643dcec0bdf344f48b91917505a79f6967a78135c338b26cf63e29f999b:eyJzZWxlY3RlZExpbmVDb3VudCI6OTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNDg3NjNjNTdiMGQwZTI2YzYyZDgwZDI5Mjk3ODRjYmYxMGU5ZDUwM2RiNWJkOTdiOWRmMjczOThjMjY2NjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkMTQ2MDhjNTg1N2I0NTY0MDkyYmRjZWQ1MzI2MzBkNDA0ZGY2MGRlNDI0YzczZTY4MjU1NTc1YWFhMWQwNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRhNGY0YmVjYzczYjkyNjg4NWRkM2M2YWJlMGQzNzc4MGE0ODRjMDcwZDE0OTkwYWU4MWU4OGM5N2MxNmFlOGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5M2JkNjZlMmJiNzFmM2I4YTkyNDA2NGJiZjdiMDdjNTkwM2E3NzNmYTRmOGMzNTQ2MDYwMzg2NjcxZDNhNzMifQ"
         },
         {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L192-L209",
-          "version": "repo-lines-v1:sha256:470064e22fea3c92b0fb9046327ab87c37427b70a69021cf56897bd4bdeed7cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyZTMxMjU3ZGMwYWUxZDU5MzAzN2MyODBjOWFkNTA4MTliOGE2YzhjZjcyOGJlMDcxNmQwMGEzZWVjYzA0YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2NTc5ZDcyM2Y5ODk2MTkxM2E2YTIwMWViOWUzNGM4YjAxYTIxZTJmZDE1NDFjZWNlODY5ZjQzMTZiM2U1MjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1ZGQ1NmNhOWFlNDdlOWZjMTYwMzc5ZDhjYWE1M2NkNGFlNTc1MWFjYTU2MjE0ODQ1YmZhZjE3MWM4MGZhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2NzEzMTZkNmM5NjAxMDllYTE0N2ViMjMzODViNjc3MTJiYzhlZGYyZjY2Njk5ODgyOTEzNmY2MTJkYTYzYjMifQ"
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L284-L306",
+          "version": "repo-lines-v1:sha256:f95a2b05bdedd51e961f97af51108322e27c7e2e8a676912bcc3fcf0bde4161c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyZTMxMjU3ZGMwYWUxZDU5MzAzN2MyODBjOWFkNTA4MTliOGE2YzhjZjcyOGJlMDcxNmQwMGEzZWVjYzA0YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0OGYyNDk1OWI0YzFhYzZhNWMwOTVhZjFlZTA0MDYxODkzN2RkNDBjZjQ3ZWVhYjI3NTI0ZDMxN2U1YWE5YWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1ZGQ1NmNhOWFlNDdlOWZjMTYwMzc5ZDhjYWE1M2NkNGFlNTc1MWFjYTU2MjE0ODQ1YmZhZjE3MWM4MGZhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhNjZjOWU2NTA0MTVjNmI0NDkxM2RhMzZlMTU2MDYyNjdkNTYzMmRmYWIyYjY4Y2ExZmIzZDBlZWU3ZmNkMzUifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-08T16:15:02.865Z"
+    "at": "2026-12-09T02:03:07.426Z"
   }
 }
