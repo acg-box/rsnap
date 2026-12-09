@@ -2,6 +2,8 @@
 //! when the selected content moves. A bounded notification coalesces late frames.
 mod input;
 
+pub(super) use input::ManualSource;
+
 use std::sync::{Arc, Mutex};
 
 use async_channel::Receiver;
@@ -31,24 +33,42 @@ pub(super) struct ScrollCapture {
 	pub preview: Preview,
 	pub hint: Hint,
 	pub hint_timer: Option<Task<()>>,
-	_input: input::WheelInput,
+	pub mode: Mode,
+	_input: Option<input::WheelInput>,
 }
 impl ScrollCapture {
 	pub fn begin(
 		stitcher: ScrollImages,
 		selection: GlobalRect,
 		w: &Window,
+		mode: Mode,
 	) -> Result<Self, &'static str> {
 		let preview = Preview::new(&stitcher.sdr);
-		let input = input::WheelInput::begin(w, selection)?;
+		let input =
+			(mode == Mode::Anywhere).then(|| input::WheelInput::begin(w, selection)).transpose()?;
 
 		Ok(Self {
 			preview,
 			hint: Hint::Quiet,
 			hint_timer: None,
 			stitcher: Arc::new(Mutex::new(stitcher)),
+			mode,
 			_input: input,
 		})
+	}
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Mode {
+	Manual,
+	Anywhere,
+}
+impl Mode {
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::Manual => "manual",
+			Self::Anywhere => "anywhere",
+		}
 	}
 }
 
@@ -58,12 +78,14 @@ pub(super) enum Hint {
 	Pending,
 	Gap,
 	Reconnected,
+	SourceChanged,
 }
 impl Hint {
 	pub fn message(self) -> Option<&'static str> {
 		match self {
 			Self::Gap => Some("Return to the last captured section."),
 			Self::Reconnected => Some("Overlap found. Continue scrolling down."),
+			Self::SourceChanged => Some("The source window changed. Save the capture so far."),
 			_ => None,
 		}
 	}
@@ -93,22 +115,32 @@ impl Preview {
 	}
 }
 
+pub(super) struct ScrollFrames {
+	pub wake: Receiver<()>,
+	pub latest: Arc<Latest>,
+	pub hdr_region: Option<HdrRegion>,
+	pub manual_source: Option<ManualSource>,
+}
+
+pub(super) enum Update {
+	Preview(Preview),
+	SourceChanged,
+}
+
 pub(super) async fn observe(
-	wake: Receiver<()>,
-	latest: Arc<Latest>,
+	frames: ScrollFrames,
 	stitcher: Arc<Mutex<ScrollImages>>,
 	crop: RectPoints,
-	hdr_region: Option<HdrRegion>,
 	mut preview: Preview,
-	previews: Sender<Preview>,
+	updates: Sender<Update>,
 ) {
 	let offsets: Vec<_> = scroll_stitching::scroll_sample_columns(crop.width as usize)
 		.map(|x| 4 * (x + crop.x as usize))
 		.collect();
 	let mut last_signal = None;
 
-	while wake.recv().await.is_ok() {
-		let Some(pixels) = latest.snapshot() else {
+	while frames.wake.recv().await.is_ok() {
+		let Some(pixels) = frames.latest.snapshot() else {
 			continue;
 		};
 		let Some(signal) =
@@ -120,8 +152,13 @@ pub(super) async fn observe(
 		if last_signal == Some(signal) {
 			continue;
 		}
+		if frames.manual_source.is_some_and(|source| !source.aligned()) {
+			let _ = updates.force_send(Update::SourceChanged);
 
-		let (image, native) = if let Some(region) = &hdr_region {
+			break;
+		}
+
+		let (image, native) = if let Some(region) = &frames.hdr_region {
 			let Ok(Ok(viewport)) = region.capture().recv().await else {
 				continue;
 			};
@@ -161,12 +198,12 @@ pub(super) async fn observe(
 
 					preview = Preview::new(&stitcher.sdr);
 
-					let _ = previews.force_send(preview.clone());
+					let _ = updates.force_send(Update::Preview(preview.clone()));
 				},
 				Ok(_) if preview.gap != stitcher.sdr.overlap_missing() => {
 					preview.gap = stitcher.sdr.overlap_missing();
 
-					let _ = previews.force_send(preview.clone());
+					let _ = updates.force_send(Update::Preview(preview.clone()));
 				},
 				Err(e) => tracing::debug!(%e,"Scroll frame rejected"),
 				_ => {},

@@ -48,6 +48,24 @@ type ContentCallback = DynBlock<dyn Fn(*mut SCShareableContent, *mut NSError)>;
 
 type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, MonitorRect);
 
+#[derive(Clone, Copy)]
+pub(super) enum StreamPurpose {
+	DirectPointer,
+	/// A display-local seed, or the current system pointer when the stream opens.
+	#[cfg(feature = "hud-bench")]
+	Pointer(Option<CGPoint>),
+	Scroll(Option<RectPoints>),
+	ManualScroll {
+		source: u32,
+		hdr_region: Option<RectPoints>,
+	},
+}
+
+enum WindowFilter {
+	Exclude(Option<u32>),
+	Include(u32),
+}
+
 #[derive(Clone)]
 pub(super) struct DesktopFrame {
 	pub format: ScreenshotFormat,
@@ -167,15 +185,6 @@ impl HdrRegion {
 
 		rx
 	}
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum StreamPurpose {
-	DirectPointer,
-	/// A display-local seed, or the current system pointer when the stream opens.
-	#[cfg(feature = "hud-bench")]
-	Pointer(Option<CGPoint>),
-	Scroll(Option<RectPoints>),
 }
 
 /// Convert only the requested image into sRGB. Core Graphics retains the full
@@ -316,7 +325,8 @@ pub(super) fn stream_configuration(format: ScreenshotFormat) -> Retained<SCStrea
 pub(super) fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> Task<CaptureResult> {
 	capture_task(move || async move {
 		let content = shareable_content(request_capture_window).await?;
-		let (filter, config, monitor) = capture_target(&content, display, Some(overlay), format)?;
+		let (filter, config, monitor) =
+			capture_target(&content, display, WindowFilter::Exclude(Some(overlay)), format)?;
 
 		capture_snapshot(&filter, &config, monitor, format)
 			.recv()
@@ -461,10 +471,15 @@ fn start_live(
 		let result = (unsafe { content.as_ref() })
 			.ok_or_else(|| error_message(error, "Cannot start the live sample stream."))
 			.and_then(|content| {
-				let excluded =
-					(!matches!(purpose, StreamPurpose::DirectPointer)).then_some(overlay);
+				let windows = match purpose {
+					// Direct pointer frames include the overlay so WindowServer can supply the
+					// composed display. The pointer reader verifies the sampled footprint.
+					StreamPurpose::DirectPointer => WindowFilter::Exclude(None),
+					StreamPurpose::ManualScroll { source, .. } => WindowFilter::Include(source),
+					_ => WindowFilter::Exclude(Some(overlay)),
+				};
 				let (filter, config, monitor) =
-					capture_target(content, display, excluded, ScreenshotFormat::Sdr)?;
+					capture_target(content, display, windows, ScreenshotFormat::Sdr)?;
 				let mut feed = match purpose {
 					StreamPurpose::DirectPointer => {
 						LiveFeed::start_direct(&filter, &config, monitor)?
@@ -482,7 +497,7 @@ fn start_live(
 
 						LiveFeed::start_pointer(&filter, &config, monitor, point)?
 					},
-					StreamPurpose::Scroll(_) => {
+					StreamPurpose::Scroll(_) | StreamPurpose::ManualScroll { .. } => {
 						unsafe {
 							config.setMinimumFrameInterval(CMTime::new(1, 120));
 						}
@@ -491,7 +506,9 @@ fn start_live(
 					},
 				};
 
-				if let StreamPurpose::Scroll(Some(rect)) = purpose {
+				if let StreamPurpose::Scroll(Some(rect))
+				| StreamPurpose::ManualScroll { hdr_region: Some(rect), .. } = purpose
+				{
 					feed.hdr_region = Some(HdrRegion::new(filter, rect, monitor.scale_factor()));
 				}
 
@@ -500,7 +517,11 @@ fn start_live(
 		let _ = tx.try_send(result);
 	});
 
-	request_capture_window(&callback);
+	if matches!(purpose, StreamPurpose::ManualScroll { .. }) {
+		request_on_screen_windows(&callback);
+	} else {
+		request_capture_window(&callback);
+	}
 
 	rx
 }
@@ -513,7 +534,7 @@ fn error_message(error: *mut NSError, fallback: &str) -> String {
 fn capture_target(
 	content: &SCShareableContent,
 	display_id: u32,
-	overlay: Option<u32>,
+	windows: WindowFilter,
 	format: ScreenshotFormat,
 ) -> Result<Target, String> {
 	unsafe {
@@ -522,7 +543,7 @@ fn capture_target(
 			.iter()
 			.find(|d| d.displayID() == display_id)
 			.ok_or("The selected display is no longer available.")?;
-		let filter = capture_filter(content, &display, overlay)?;
+		let filter = capture_filter(content, &display, windows)?;
 		let (monitor, config) = display_configuration(&display, &filter, format);
 
 		Ok((filter, config, monitor))
@@ -532,28 +553,41 @@ fn capture_target(
 fn capture_filter(
 	content: &SCShareableContent,
 	display: &SCDisplay,
-	overlay: Option<u32>,
+	windows: WindowFilter,
 ) -> Result<Retained<SCContentFilter>, String> {
 	unsafe {
-		// Direct pointer frames include the overlay so WindowServer can supply the
-		// composed display. The pointer reader verifies the sampled footprint.
-		let excluded = if let Some(id) = overlay {
-			let window = content
-				.windows()
-				.iter()
-				.find(|window| window.windowID() == id)
-				.ok_or("ScreenCaptureKit has not registered the capture window.")?;
+		let find_window = |id| content.windows().iter().find(|window| window.windowID() == id);
+		let filter = match windows {
+			WindowFilter::Exclude(overlay) => {
+				let excluded = if let Some(id) = overlay {
+					let window = find_window(id)
+						.ok_or("ScreenCaptureKit has not registered the capture window.")?;
 
-			NSArray::from_slice(&[&*window])
-		} else {
-			NSArray::new()
+					NSArray::from_slice(&[&*window])
+				} else {
+					NSArray::new()
+				};
+
+				SCContentFilter::initWithDisplay_excludingWindows(
+					SCContentFilter::alloc(),
+					display,
+					&excluded,
+				)
+			},
+			WindowFilter::Include(id) => {
+				let window =
+					find_window(id).ok_or("The selected window is no longer available.")?;
+				let included = NSArray::from_slice(&[&*window]);
+
+				SCContentFilter::initWithDisplay_includingWindows(
+					SCContentFilter::alloc(),
+					display,
+					&included,
+				)
+			},
 		};
 
-		Ok(SCContentFilter::initWithDisplay_excludingWindows(
-			SCContentFilter::alloc(),
-			display,
-			&excluded,
-		))
+		Ok(filter)
 	}
 }
 
@@ -604,7 +638,8 @@ async fn quick_frame(display: u32, format: ScreenshotFormat) -> CaptureResult {
 	let content = shareable_content(request_on_screen_windows);
 	let candidates = windows::candidates()?;
 	let content = content.await?;
-	let (filter, config, monitor) = capture_target(&content, display, None, format)?;
+	let (filter, config, monitor) =
+		capture_target(&content, display, WindowFilter::Exclude(None), format)?;
 	let snapshot = capture_snapshot(&filter, &config, monitor, format);
 	let windows = windows::resolve(candidates, Some(&content)).await;
 	let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;

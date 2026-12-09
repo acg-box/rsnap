@@ -7,23 +7,31 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T16:15:02.865Z
+    at: 2026-12-09T02:34:14.290Z
 sources:
+  - id: openwiki-source-6523a502b466adc3db6ecdba
+    resource: repo://apps/rsnap/src/macos/capture.rs
   - id: openwiki-source-b1a999a33b8f2e928027f156
     resource: repo://apps/rsnap/src/macos/capture/window_image.rs
   - id: openwiki-source-6c2ae84d0642db6366a3b18c
     resource: repo://apps/rsnap/src/macos/capture/windows.rs
+  - id: openwiki-source-621b77884dc0e1fff93ed3ce
+    resource: repo://apps/rsnap/src/macos/center.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
   - id: openwiki-source-a86858fc7fb00bc2bdb613e6
     resource: repo://apps/rsnap/src/macos/overlay/hover_outline.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
+  - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
+    resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
+  - id: openwiki-source-fa028fce47030fb1da3e5a7d
+    resource: repo://packages/rsnap-capture-core/src/auto_center.rs
   - id: openwiki-source-a4648eab7f1a0a1162e1e600
     resource: repo://packages/rsnap-capture-core/src/session.rs
-generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
+generated: { by: "codex", at: "2026-12-09T02:33:14.300Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -203,6 +211,13 @@ product level rather than binding itself to a particular window toolkit or shell
 - Frozen editability is a property of the committed selection. It is true only for live drag region
   captures and false for point-selected window/fullscreen captures. All edits stay on the current
   monitor, and thin edited captures down to `1x1` remain valid.
+- **C** centers the subject horizontally and vertically when both moves fit on the display and
+  preserve the original detail. If only one axis can be centered safely, keep the other axis at
+  its original position. If neither axis can be centered safely, keep the original selection.
+  On a flat background, a color variation counts as background only if it matches the repeating
+  pattern at both opposite margins. Each channel can differ from the sampled flat background by
+  at most two levels on the 8-bit premultiplied RGBA scale. Isolated detail that differs from the
+  background remains protected. The subject detector uses its own threshold for connected pixels.
 - Frozen toolbar placement and expansion invariants are governed by
   [`openwiki/spec/frozen-toolbar-layout.md`](./frozen-toolbar-layout.md).
 - Pen behavior is governed by [`openwiki/spec/annotation-pen.md`](./annotation-pen.md).
@@ -239,18 +254,23 @@ product level rather than binding itself to a particular window toolkit or shell
 
 Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.md) to verify this contract.
 
-- On macOS, choose **Scroll** or press plain `s` from an editable dragged-region freeze.
-  The frozen selection becomes the stitch base.
+- Choose **Scroll** or press plain `s` from an editable dragged-region freeze to open the mode
+  chooser. The frozen selection becomes the stitch base. The full overlay keeps mouse ownership
+  while it shows the chooser.
 - Scroll capture uses ordered monitor-region frames from the native platform capture API as the
   source of truth for committed downward growth.
-- When Scroll Capture starts, Rsnap selects the window beneath the center of the selection.
-  While the capture overlay is visible and key, wheel input goes to that window from any
-  pointer position, including over the toolbar or outside the selection.
-- The overlay keeps its focus and pointer hit region. Movement and clicks over the overlay
-  stay with the overlay. Wheel forwarding leaves the physical pointer in place.
-- Scroll Capture requires macOS permission to send wheel events to the source app. If it cannot
-  start because macOS denies access, the overlay tells the user to grant access in System Settings
-  and try again.
+- Rsnap selects the source window beneath the center of the selection. **Scroll in Original
+  Window** is the primary choice. The selection must fit inside the source window. When the
+  user starts manual capture, the overlay shrinks to the chooser's position. Mouse ownership
+  at the start button stays with the overlay through this change. The pointer can then move
+  into the original window and scroll normally. The compact panel provides Copy, Save, and
+  Cancel controls.
+- Manual capture uses Screen Recording. It limits the frame stream to the source window.
+  If the source window moves or changes size, preserve the accumulated image for copy or save.
+- **Scroll from Anywhere** requests permission to send wheel events only when the user selects
+  that mode. While the full overlay is visible and key, Rsnap forwards wheel events from any
+  pointer position to the source window. The overlay keeps movement and clicks over its surface.
+  Wheel forwarding leaves the physical pointer in place.
 - Wheel deltas move the source viewport. Only verified image overlap can extend the stitched image.
 - Pairwise image registration plus overlap proof between adjacent ordered frames is the
   source of truth for downward scroll progress, viewport reacquisition, and append eligibility.
@@ -266,7 +286,7 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
   must not intentionally cold-start the live frame stream when a usable stream is already active.
   Seconds-stale live frames must be rejected by source frame age or sequence metadata instead of
   being treated as current content.
-- Active scroll-capture toolbar Liquid Glass is a required scroll UI surface. It MUST seed from
+- The Liquid Glass toolbar for **Scroll from Anywhere** MUST seed from
   real frozen display content before first reveal so it does not flash or remain as a solid
   tint/material-only toolbar. While scroll capture is active, the toolbar backdrop MUST continue
   sampling from native live region frames at interactive cadence. It MUST NOT stall for seconds and
@@ -287,7 +307,9 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - Preview, `Space`, and save/export must all render from the same committed stitched canvas.
   Provisional or preview-only state must never produce a different clipboard or saved result from
   what the user sees.
-- `Space` copies the stitched image and exits. `⌘S` saves it and exits. `Esc` cancels the capture.
+- In Manual Scroll Capture, use the compact panel to copy, save, or cancel even when the
+  source window has keyboard focus. While Rsnap has keyboard focus, `Space` copies, `⌘S`
+  saves, and `Esc` cancels.
 - Run the deterministic stitcher tests and the focused native scroll smoke before a release
   acceptance run with a touchpad.
 

@@ -7,11 +7,11 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-08T16:15:02.865Z
+    at: 2026-12-09T02:03:07.426Z
 sources:
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-08T16:15:02.865Z" }
+generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
 ---
 # Rsnap Performance Contract
 
@@ -275,8 +275,9 @@ Required behavior:
 
 Current desktop smoke:
 
-- `scripts/smoke/native-edit-scroll-macos.py` with `--scroll-only` checks keyboard entry, pointer
-  isolation, wheel routing, upward rewind, and pixel continuity in the stitched export.
+- `scripts/smoke/native-edit-scroll-macos.py` with `--scroll-only` checks native hit ownership
+  during keyboard entry and the manual handoff, direct source scrolling, upward rewind, and
+  pixel continuity in the stitched export. Add `--scroll-anywhere` for the wheel-forwarding check.
   See the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.md) for the build
   and test commands.
 

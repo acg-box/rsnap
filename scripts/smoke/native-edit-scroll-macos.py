@@ -12,6 +12,7 @@ from time import monotonic, sleep
 from contextlib import nullcontext
 
 from lib.png_pixels import png_rgb_rows
+from lib.window_list import visible_windows
 
 spec = importlib.util.spec_from_file_location("edge_driver", Path(__file__).with_name("native-drag-edges-macos.py"))
 edge = importlib.util.module_from_spec(spec)
@@ -61,7 +62,36 @@ def difference(a, b):
     return len(xs), (min(xs), min(ys), max(xs), max(ys))
 
 
-def exercise(app, probe, tmp, processes, prefs, scroll_only):
+def check_pointer_ownership(probe, events, point, pointer_events, transition, description):
+    def host_windows():
+        return {row["kCGWindowNumber"] for row in visible_windows()
+                if row.get("kCGWindowOwnerPID") == events.host.pid}
+
+    allowed = host_windows()
+    with subprocess.Popen([probe, "watch-hit", f"{point[0]},{point[1]}"], text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as watcher:
+        first = watcher.stdout.readline()
+        try:
+            if not first or int(first) not in allowed:
+                raise ValueError(f"Capture did not own the pointer before {description}: {first.strip()}")
+            pointer_events.clear()
+            transition()
+            sleep(0.3)
+        finally:
+            changes, _ = watcher.communicate(input="", timeout=3)
+
+    if watcher.returncode:
+        raise RuntimeError(f"WindowServer hit probe failed: {watcher.returncode}")
+    allowed |= host_windows()
+    hits = [int(value) for value in changes.splitlines()]
+    if any(hit not in allowed for hit in hits):
+        raise ValueError(f"Capture lost the pointer during {description}: {[int(first), *hits]}")
+    if pointer_events:
+        raise ValueError(f"The fixture received pointer events during {description}: {pointer_events}")
+    print(f"PASS capture retained the stationary pointer during {description}", flush=True)
+
+
+def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
     offsets, pointer_events = [], []
 
     def record_fixture(line):
@@ -86,10 +116,12 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only):
         edge.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff .*frozenSelectionEditable=true")
         return cap
 
-    def save(cap, force_focus=True):
+    def save(cap, force_focus=True, button=None):
         nonlocal seq
         command = "key code 1 using command down"
-        if force_focus:
+        if button is not None:
+            mouse(probe, "click-point", *button)
+        elif force_focus:
             key(command)
         else:
             edge.system_events(command)
@@ -149,37 +181,97 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only):
         cap = freeze()
     center_x, center_y = x + width // 2, y + height // 2
     mouse(probe, "waypoints", center_x, center_y)
-    pointer_events.clear()
-    edge.system_events("key code 1")
-    edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_started ")
-    mouse(probe, "waypoints", center_x - 40, center_y)
-    mouse(probe, "click-point", center_x, center_y)
+
+    def open_scroll_choices():
+        edge.system_events("key code 1")
+        edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_ready ")
+
+    check_pointer_ownership(
+        probe, events, (center_x, center_y), pointer_events,
+        open_scroll_choices, "scroll mode selection",
+    )
+
+    mode = "anywhere" if scroll_anywhere else "manual"
+
+    def wait_for_scroll():
+        edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_started .*\bmode={mode}\b")
+
+    save_button = None
+    if scroll_anywhere:
+        print("Checking scroll from anywhere", flush=True)
+
+        def start_anywhere():
+            edge.system_events("key code 36 using option down")
+            wait_for_scroll()
+
+        check_pointer_ownership(
+            probe, events, (center_x, center_y), pointer_events,
+            start_anywhere, "scroll from anywhere handoff",
+        )
+        mouse(probe, "waypoints", center_x - 40, center_y)
+        mouse(probe, "click-point", center_x, center_y)
+        downward_points = (
+            ("inside the selection", (center_x, center_y)),
+            ("over the toolbar", (center_x, button_y)),
+            ("outside the source window", (12, center_y)),
+        )
+        rewind = (12, center_y)
+    else:
+        print("Checking manual scrolling", flush=True)
+        # The 336-point-wide picker is centered 12 points below this selection.
+        panel_y = y + height + 12
+        start_button = (center_x, panel_y + 56)
+        mouse(probe, "waypoints", *start_button)
+
+        def start_manual():
+            mouse(probe, "click-point", *start_button)
+            wait_for_scroll()
+
+        check_pointer_ownership(
+            probe, events, start_button, pointer_events,
+            start_manual, "manual scroll handoff",
+        )
+        panels = (row["kCGWindowBounds"] for row in visible_windows()
+                  if row.get("kCGWindowOwnerPID") == events.host.pid)
+        panel = next((bounds for bounds in panels
+                      if abs(bounds["Width"] - 336) <= 2 and abs(bounds["Height"] - 122) <= 2), None)
+        if panel is None:
+            raise ValueError("Manual scrolling did not leave a compact control panel.")
+        save_button = (round(panel["X"] + 297), round(panel["Y"] + 98))
+        downward_points = (
+            ("inside the selection", (center_x, center_y)),
+            ("outside the selection in the source window", (center_x, y - 20)),
+        )
+        rewind = (center_x, y - 20)
+
     initial_offset = offsets[-1] if offsets else 0
     last_offset = initial_offset
+
     def wheel(point, delta):
         subprocess.run([probe, "wheel"], check=True, env={
             **os.environ, "SCROLL_POINT": f"{point[0]},{point[1]}", "SCROLL_COUNT": "6",
             "SCROLL_DELTA_Y": str(delta), "SCROLL_INTERVAL_MS": "34",
         })
         sleep(0.2)
-        if pointer_events:
-            raise ValueError(f"The fixture received pointer events during scroll capture: {pointer_events}")
+        if scroll_anywhere and pointer_events:
+            raise ValueError(f"The fixture received pointer events during scroll from anywhere: {pointer_events}")
 
-    for name, point in (
-        ("inside the selection", (center_x, center_y)),
-        ("over the toolbar", (center_x, button_y)),
-        ("outside the selection", (12, center_y)),
-    ):
+    if save_button is not None:
+        wheel(save_button, 10)
+        if (offsets[-1] if offsets else 0) != initial_offset:
+            raise ValueError(f"Wheel input over the controls reached the source window: {offsets}")
+
+    for name, point in downward_points:
         wheel(point, 10)
         if not offsets or offsets[-1] <= last_offset:
             raise ValueError(f"Wheel input {name} did not scroll the fixture: {offsets}")
         last_offset = offsets[-1]
 
-    wheel((12, center_y), -10)
+    wheel(rewind, -10)
     if offsets[-1] >= last_offset:
         raise ValueError(f"Upward wheel input outside the selection did not rewind the fixture: {offsets}")
 
-    stitched = save(cap, force_focus=False)
+    stitched = save(cap, force_focus=False, button=save_button)
     expected_height = base[1] + round((last_offset - initial_offset) * scale)
     if stitched[:2] != (base[0], expected_height):
         raise ValueError(f"Expected {base[0]}x{expected_height} from the fixture, got {stitched[:2]}")
@@ -195,6 +287,8 @@ def main():
     parser.add_argument("--probe",type=Path)
     parser.add_argument("--artifacts",type=Path,help="Empty directory for synthetic exports and debug images")
     parser.add_argument("--scroll-only",action="store_true")
+    parser.add_argument("--scroll-anywhere", action="store_true",
+                        help="Exercise the optional mode that requires macOS event-posting access")
     args=parser.parse_args()
     protect_desktop()
     subprocess.run([sys.executable,edge.LIB/"session-unlocked.py"],check=True)
@@ -209,7 +303,7 @@ def main():
                    outputFilenamePrefix="edit",hudGlassEnabled="YES",hudGlassMode="liquid_glass",toolbarPlacement="bottom",captureFrameEffectEnabled="NO")
         with edge.smoke_host(args.app.resolve(), prefs) as (app, overrides):
             try:
-                exercise(app,probe.resolve(),tmp,procs,overrides,args.scroll_only)
+                exercise(app,probe.resolve(),tmp,procs,overrides,args.scroll_only,args.scroll_anywhere)
             finally:
                 for proc in reversed(procs):
                     proc.terminate()

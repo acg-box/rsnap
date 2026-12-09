@@ -156,7 +156,9 @@ def start_session(app, processes, settings, fixture_args, probe, on_fixture=None
          f'processIdentifier == {host.pid} AND subsystem == "box.acg.rsnap" AND '
          '(eventMessage CONTAINS "event=capture_timing.start_capture " OR '
          'eventMessage CONTAINS "event=capture_timing.frozen_first_display_handoff " OR '
-         'eventMessage CONTAINS "event=capture.teardown " OR eventMessage CONTAINS "event=capture.scroll_capture_started ")'],
+         'eventMessage CONTAINS "event=capture.teardown " OR '
+         'eventMessage CONTAINS "event=capture.scroll_capture_ready " OR '
+         'eventMessage CONTAINS "event=capture.scroll_capture_started ")'],
         stdout=subprocess.PIPE, text=True,
     )
     processes.append(log)

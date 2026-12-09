@@ -33,11 +33,11 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 | Pixel inspection | Read the sRGB hex color at the pointer. Press **Tab** for the 9 × 9 magnifier. The on-screen controls support Liquid Glass on macOS 26. |
 | Capture an open menu | Press **⌥⇧X**. Quick Screenshot keeps the source app in focus while you select. |
 | Mark up a capture | Use the toolbar to add an arrow, pen stroke, text, or spotlight, or hide a detail with mosaic. Use **⌘Z** and **⌘⇧Z** to undo and redo. |
-| Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject when Rsnap can keep it in the frame. |
-| Capture a scrolling area | Select the content, choose **Scroll** or press **S**, then scroll with the pointer anywhere on screen. Rsnap stitches the area into one image. Keep fixed sidebars outside the selection. |
+| Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject on each axis where it fits. |
+| Capture a scrolling area | Select the content and press **S**. Choose **Scroll in Original Window**, then scroll in the source window. Use the floating controls to copy or save the result. Keep fixed sidebars outside the selection. |
 | Copy or save | Use **Space** or **⌘S**. Press **Esc** to close the capture. |
 
-If macOS asks for permission when you start scroll capture, allow Rsnap to send scroll events in System Settings and try again.
+**Scroll in Original Window** uses the existing Screen Recording permission. Choose **Scroll from Anywhere** if you want to scroll with the pointer anywhere on screen. macOS requires permission to send scroll events for this option.
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
 

@@ -6,6 +6,7 @@ mod direct_proof;
 mod hover_outline;
 mod pointer;
 mod recovery;
+mod scroll_view;
 mod snapshot_window;
 mod text_input;
 mod toast;
@@ -42,9 +43,11 @@ use crate::macos::export::ScreenshotFormat;
 use crate::macos::export::{Delivery, Export};
 use crate::macos::frame_effect::FrameEffect;
 use crate::macos::hdr;
+use crate::macos::material::Frame;
 use crate::macos::ocr;
-use crate::macos::scroll::{self, ScrollImages};
-use crate::macos::scroll::{Hint, Preview};
+use crate::macos::scroll::Hint;
+use crate::macos::scroll::{self, ScrollFrames, ScrollImages};
+use crate::macos::selection;
 use crate::macos::settings::{self, QuickEscape};
 use crate::macos::stream::LiveFeed;
 use crate::macos::{
@@ -86,6 +89,8 @@ pub(super) struct Overlay {
 	undo_frames: Vec<GlobalRect>,
 	redo_frames: Vec<(GlobalRect, Option<super::editor::Editor>)>,
 	editable: bool,
+	scroll_choice: Option<Frame>,
+	scroll_error: Option<&'static str>,
 	scroll: Option<super::scroll::ScrollCapture>,
 	scroll_task: Option<Task<()>>,
 	transform: Option<FrozenSelectionTransformInput>,
@@ -158,6 +163,8 @@ impl Overlay {
 			undo_frames: Vec::new(),
 			redo_frames: Vec::new(),
 			editable: false,
+			scroll_choice: None,
+			scroll_error: None,
 			scroll: None,
 			scroll_task: None,
 			transform: None,
@@ -453,7 +460,7 @@ impl Overlay {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> bool {
-		if self.busy || self.scroll.is_some() {
+		if self.busy || self.scroll_choice.is_some() || self.scroll.is_some() {
 			return false;
 		}
 		if self.core.scene_model().mode == CaptureMode::Frozen {
@@ -530,7 +537,7 @@ impl Overlay {
 					self.stop_live_samples();
 					window.remove_window();
 				},
-				HostRequest::StartScrollCapture => self.start_scroll(window, cx),
+				HostRequest::StartScrollCapture => self.choose_scroll(cx),
 				HostRequest::PerformHostEffect(effect) => self.export(effect, window, cx),
 				_ => {},
 			}
@@ -602,6 +609,10 @@ impl Overlay {
 		let Some(view) = platform::native_view(window) else { return };
 		let view = Message::retain(view);
 		let Some(native) = view.window() else { return };
+
+		// Register the editor for mouse input before Scroll Capture can reveal
+		// transparent pixels. The native window keeps the hit region across frames.
+		native.setIgnoresMouseEvents(false);
 
 		// AppKit can synchronously call back into GPUI while making the editor key.
 		cx.spawn(async move |this, cx| {
@@ -973,12 +984,62 @@ impl Overlay {
 			self.refresh_edit(w, cx);
 		}
 	}
-	fn start_scroll(&mut self, w: &Window, cx: &mut Context<Self>) {
-		if self.scroll.is_some() || self.editor.as_ref().is_some_and(|e| !e.is_empty()) {
+	fn choose_scroll(&mut self, cx: &mut Context<Self>) {
+		if self.busy || self.scroll.is_some() || self.editor.as_ref().is_some_and(|e| !e.is_empty())
+		{
 			return;
 		}
 
 		let Some(r) = self.core.scene_model().frozen_selection else { return };
+
+		self.scroll_choice = Some(self.scroll_controls_frame(r));
+		self.scroll_error = None;
+
+		platform::capture_event(self.capture_id, "capture.scroll_capture_ready", "mode=choice");
+
+		cx.notify();
+	}
+	fn cancel_scroll_choice(&mut self, cx: &mut Context<Self>) {
+		self.scroll_choice = None;
+		self.scroll_error = None;
+
+		cx.notify();
+	}
+	fn begin_scroll(&mut self, mode: scroll::Mode, w: &Window, cx: &mut Context<Self>) {
+		let Some(frame) = self.scroll_choice.filter(|_| !self.busy) else { return };
+		let Some(r) = self.core.scene_model().frozen_selection else { return };
+		let manual = if mode == scroll::Mode::Manual {
+			let ready = scroll::ManualSource::find(w, r).and_then(|source| {
+				platform::native_view(w)
+					.and_then(|view| view.window())
+					.and_then(|native| {
+						let display = native.screen()?.frame();
+						let (x, y, width, height) = frame;
+						let panel = selection::rect(
+							display.origin.x + f64::from(x),
+							display.max().y - f64::from(y + height),
+							width.into(),
+							height.into(),
+						);
+
+						Some((source, native, panel))
+					})
+					.ok_or("Could not open the scroll capture controls.")
+			});
+
+			match ready {
+				Ok(ready) => Some(ready),
+				Err(message) => {
+					self.scroll_error = Some(message);
+
+					cx.notify();
+
+					return;
+				},
+			}
+		} else {
+			None
+		};
 		let Some(base) = self.frame.crop(r) else { return };
 		let Ok(stitcher) = ScrollStitchSession::new(base.into_image(), 192) else {
 			return;
@@ -1002,67 +1063,110 @@ impl Overlay {
 		);
 		let crop = area.scaled(m.scale_factor());
 		let window_id = self.window_id;
-		let format = self.frame.format;
+		let capture_id = self.capture_id;
+		let hdr_region = (self.frame.format == ScreenshotFormat::Hdr).then_some(area);
+		let source = manual.as_ref().map(|(source, _, _)| *source);
+		let purpose = source.map_or(StreamPurpose::Scroll(hdr_region), |source| {
+			StreamPurpose::ManualScroll { source: source.id, hdr_region }
+		});
 
 		self.busy = true;
+		self.scroll_error = None;
+
+		cx.notify();
+
 		cx.spawn_in(w, async move |this, cx| {
-			let feed = capture::opened_feed(
-				m.id,
-				StreamPurpose::Scroll((format == ScreenshotFormat::Hdr).then_some(area)),
-				window_id,
-			)
-			.await;
-			let _ = this.update_in(cx, |this, w, cx| {
-				this.busy = false;
-
-				cx.notify();
-
+			let feed = capture::opened_feed(m.id, purpose, window_id).await;
+			let started = this.update_in(cx, |this, w, cx| {
 				let session = feed.map_err(|_| "Cannot start scroll capture.").and_then(|feed| {
-					scroll::ScrollCapture::begin(stitcher, r, w).map(|scroll| (feed, scroll))
+					scroll::ScrollCapture::begin(stitcher, r, w, mode).map(|scroll| (feed, scroll))
 				});
-				let (mut feed, scroll) = match session {
+				let (feed, scroll) = match session {
 					Ok(session) => session,
 					Err(message) => {
-						this.core.handle_host_report(HostReport::StatusMessage {
-							message: message.into(),
-						});
+						this.busy = false;
+						this.scroll_error = Some(message);
 
-						return;
+						cx.notify();
+
+						return false;
 					},
 				};
-				let (tx, rx) = async_channel::bounded::<Preview>(1);
 
-				cx.spawn(async move |this, cx| {
-					while let Ok(preview) = rx.recv().await {
-						if this.update(cx, |this, cx| this.update_scroll(preview, cx)).is_err() {
-							break;
-						}
-					}
-				})
-				.detach();
-				this.scroll_task = Some(cx.background_executor().spawn(scroll::observe(
-					feed.wake.clone(),
-					feed.latest(),
-					scroll.stitcher.clone(),
-					crop,
-					feed.hdr_region.take(),
-					scroll.preview.clone(),
-					tx,
-				)));
-				this.live = Some(feed);
-				this.scroll = Some(scroll);
+				this.observe_scroll(feed, scroll, source, crop, cx);
+
+				true
+			});
+
+			if started.is_ok_and(|started| started) {
+				if let Some((_, native, panel)) = manual {
+					// The compact panel retains the clicked area. Resize outside the
+					// update because AppKit can call GPUI back synchronously.
+					native.setHidesOnDeactivate(false);
+					native.setFrame_display(panel, true);
+				}
+
+				let _ = this.update_in(cx, |this, _, cx| {
+					this.busy = false;
+					this.scroll_choice = None;
+
+					cx.notify();
+				});
 
 				platform::capture_event(
-					this.capture_id,
+					capture_id,
 					"capture.scroll_capture_started",
-					&format!("width={} height={}", crop.width, crop.height),
+					&format!("mode={} width={} height={}", mode.name(), crop.width, crop.height),
 				);
-			});
+			}
 		})
 		.detach();
 	}
-	fn update_scroll(&mut self, preview: Preview, cx: &mut Context<Self>) {
+	fn observe_scroll(
+		&mut self,
+		mut feed: LiveFeed,
+		scroll: scroll::ScrollCapture,
+		source: Option<scroll::ManualSource>,
+		crop: RectPoints,
+		cx: &mut Context<Self>,
+	) {
+		let (tx, rx) = async_channel::bounded(1);
+
+		cx.spawn(async move |this, cx| {
+			while let Ok(update) = rx.recv().await {
+				if this.update(cx, |this, cx| this.update_scroll(update, cx)).is_err() {
+					break;
+				}
+			}
+		})
+		.detach();
+		self.scroll_task = Some(cx.background_executor().spawn(scroll::observe(
+			ScrollFrames {
+				wake: feed.wake.clone(),
+				latest: feed.latest(),
+				hdr_region: feed.hdr_region.take(),
+				manual_source: source,
+			},
+			scroll.stitcher.clone(),
+			crop,
+			scroll.preview.clone(),
+			tx,
+		)));
+		self.live = Some(feed);
+		self.scroll = Some(scroll);
+	}
+	fn update_scroll(&mut self, update: scroll::Update, cx: &mut Context<Self>) {
 		let Some(scroll) = &mut self.scroll else { return };
+		let scroll::Update::Preview(preview) = update else {
+			scroll.hint_timer.take();
+
+			scroll.hint = Hint::SourceChanged;
+
+			self.live.take();
+			cx.notify();
+
+			return;
+		};
 		let changed = preview.gap != scroll.preview.gap;
 
 		scroll.preview = preview;
@@ -1212,6 +1316,24 @@ impl Overlay {
 
 		let stroke = &event.keystroke;
 
+		if self.scroll_choice.is_some() && self.scroll.is_none() {
+			match stroke.key.as_str() {
+				"escape" if self.busy => self.dispatch(HostEvent::CancelRequested, window, cx),
+				"escape" => self.cancel_scroll_choice(cx),
+				"enter" if !stroke.modifiers.platform && !stroke.modifiers.control => {
+					let mode = if stroke.modifiers.alt {
+						scroll::Mode::Anywhere
+					} else {
+						scroll::Mode::Manual
+					};
+
+					self.begin_scroll(mode, window, cx);
+				},
+				_ => {},
+			}
+
+			return;
+		}
 		if stroke.modifiers.platform && stroke.key == "z" {
 			self.tool(
 				if stroke.modifiers.shift { ToolbarItemKind::Redo } else { ToolbarItemKind::Undo },

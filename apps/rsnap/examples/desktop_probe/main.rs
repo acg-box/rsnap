@@ -14,10 +14,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		Some("check-display") => mask::check(),
 		Some("mouse") => input::mouse(),
 		Some("wheel") => input::wheel(),
+		Some("watch-hit") => input::watch_hit(),
 		Some("background") => fixture::background(false),
 		Some("scroll-background") => fixture::background(true),
 		Some("pasteboard") => fixture::pasteboard(),
-		_ => Err("Expected mouse, wheel, background, scroll-background or pasteboard.".into()),
+		_ => {
+			Err("Expected mouse, wheel, watch-hit, background, scroll-background or pasteboard."
+				.into())
+		},
 	}
 }
 #[cfg(not(target_os = "macos"))]

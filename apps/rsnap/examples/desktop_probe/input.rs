@@ -3,15 +3,22 @@ use std::fs;
 use std::{
 	env,
 	error::Error,
+	io,
+	sync::{
+		Arc,
+		atomic::{AtomicBool, Ordering},
+	},
 	thread,
 	time::{Duration, Instant},
 };
 
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
-	CGEvent, CGEventFilterMask, CGEventSource, CGEventSourceStateID, CGEventSuppressionState,
-	CGEventTapLocation, CGEventType, CGMouseButton, CGScrollEventUnit, CGWarpMouseCursorPosition,
-	kCGEventFilterMaskPermitAllEvents,
+	CGDisplayBounds, CGEvent, CGEventFilterMask, CGEventSource, CGEventSourceStateID,
+	CGEventSuppressionState, CGEventTapLocation, CGEventType, CGMainDisplayID, CGMouseButton,
+	CGScrollEventUnit, CGWarpMouseCursorPosition, kCGEventFilterMaskPermitAllEvents,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -123,6 +130,41 @@ pub(super) fn wheel() -> Result<()> {
 		CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&e));
 
 		wait(number("SCROLL_INTERVAL_MS", 28));
+	}
+
+	Ok(())
+}
+
+pub(super) fn watch_hit() -> Result<()> {
+	let p = point(&env::args().nth(2).ok_or("Expected x,y")?)?;
+	let p = CGPoint::new(p.x, CGDisplayBounds(CGMainDisplayID()).size.height - p.y);
+	let mtm = MainThreadMarker::new().ok_or("Expected the main thread")?;
+
+	NSApplication::sharedApplication(mtm)
+		.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+
+	let done = Arc::new(AtomicBool::new(false));
+	let stop = done.clone();
+
+	thread::spawn(move || {
+		// The driver closes stdin when the transition has finished.
+		let _ = io::stdin().read_line(&mut String::new());
+
+		stop.store(true, Ordering::Relaxed);
+	});
+
+	let mut previous = None;
+
+	while !done.load(Ordering::Relaxed) {
+		let window = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(p, 0, mtm);
+
+		if previous != Some(window) {
+			println!("{window}");
+
+			previous = Some(window);
+		}
+
+		wait(5);
 	}
 
 	Ok(())
