@@ -34,8 +34,8 @@ impl Hover {
 
 		Some(Self { current: Cell::new(None), sweep: Sweep::new(&parent, rates)? })
 	}
-	pub fn update(&self, area: Option<NSRect>, dark: bool, scale: f64, corners: [f64; 4]) {
-		let next = area.map(|rect| Appearance { rect, dark, scale, corners });
+	pub fn update(&self, area: Option<NSRect>, dark: bool, scale: f64) {
+		let next = area.map(|rect| Appearance { rect, dark, scale });
 		let previous = self.current.replace(next);
 
 		if previous == next {
@@ -50,7 +50,7 @@ impl Hover {
 		}
 
 		if let Some(rect) = area {
-			self.sweep.start(rect, dark, scale, corners);
+			self.sweep.start(rect, dark, scale);
 		}
 
 		CATransaction::commit();
@@ -62,5 +62,4 @@ struct Appearance {
 	rect: NSRect,
 	dark: bool,
 	scale: f64,
-	corners: [f64; 4],
 }

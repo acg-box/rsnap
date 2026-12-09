@@ -384,26 +384,6 @@ pub(super) fn begin_selection(
 	Ok((frame, prepare))
 }
 
-/// Measure the visible corners once for a settled hover target.
-pub(super) async fn window_corners(id: u32, bounds: GlobalRect) -> Option<[f64; 4]> {
-	capture_task(move || async move {
-		future::race(
-			async {
-				let content = shareable_content(request_on_screen_windows).await.ok()?;
-
-				windows::capture_corners(&content, id, bounds).await
-			},
-			async {
-				Timer::after(Duration::from_millis(250)).await;
-
-				None
-			},
-		)
-		.await
-	})
-	.await
-}
-
 pub(super) async fn opened_feed(
 	display: u32,
 	purpose: StreamPurpose,

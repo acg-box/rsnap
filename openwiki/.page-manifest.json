@@ -55,11 +55,11 @@
       "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078"
     },
     "/openwiki/spec/capture-session.md": {
-      "pageVersion": "sha256:e0d6f9b2d6f7665ea940c9fb6fa7809bc72ccf2bf0e9d60241d9001ca03accf9",
+      "pageVersion": "sha256:a634018fd70a4c437289b9fe4017cd9e592df3dc040f9fe20ef8a38b09e64fbb",
       "completedBy": "codex",
-      "completedRunId": "8434786d-abef-4924-b0cb-6f1d8969f8b9",
-      "gitHead": "b59abf413db67cbdb7339a7175d0f23c94268499",
-      "sourceFingerprint": "sha256:bd1d110bb5ef7a3b9973337139d8a7d302ef6d2048f382eddbeee3e00b1797f4"
+      "completedRunId": "3545c948-ad05-4569-90ed-2197c9ec58ae",
+      "gitHead": "dd1eaab96b219ea0a6edf7d2bd376cd8f0783dcf",
+      "sourceFingerprint": "sha256:c7e6e66cdc4212ac6645cf56772a39a78d4cc3859723841c04ce0f703f435594"
     },
     "/openwiki/spec/performance.md": {
       "gitHead": "b59abf413db67cbdb7339a7175d0f23c94268499",

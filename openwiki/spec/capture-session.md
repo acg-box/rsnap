@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-09T02:34:14.290Z
+    at: 2026-12-09T04:07:50.078Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -17,21 +17,25 @@ sources:
     resource: repo://apps/rsnap/src/macos/capture/windows.rs
   - id: openwiki-source-621b77884dc0e1fff93ed3ce
     resource: repo://apps/rsnap/src/macos/center.rs
+  - id: openwiki-source-e58e4b9690575e5ce49c3aac
+    resource: repo://apps/rsnap/src/macos/hover.rs
+  - id: openwiki-source-aef67f9cc4fbc36c461c5288
+    resource: repo://apps/rsnap/src/macos/hover/sweep.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
-  - id: openwiki-source-a86858fc7fb00bc2bdb613e6
-    resource: repo://apps/rsnap/src/macos/overlay/hover_outline.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
+  - id: openwiki-source-a559d90c4643fd3afae58e3b
+    resource: repo://apps/rsnap/src/macos/selection.rs
   - id: openwiki-source-fa028fce47030fb1da3e5a7d
     resource: repo://packages/rsnap-capture-core/src/auto_center.rs
   - id: openwiki-source-a4648eab7f1a0a1162e1e600
     resource: repo://packages/rsnap-capture-core/src/session.rs
-generated: { by: "codex", at: "2026-12-09T02:33:14.300Z" }
+generated: { by: "codex", at: "2026-12-09T04:07:50.078Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -110,13 +114,11 @@ product level rather than binding itself to a particular window toolkit or shell
   - pixel color `rgb(r,g,b)` under the cursor
 - During fast pointer movement, the live HUD and loupe must remain visually coherent; they MUST
   NOT flash through a solid white, blank, or material-only intermediate state.
-- Hovering over a window in live mode shows an obvious targeting outline that follows the current
-  target, remains legible in light and dark themes, and does not require moving away to another
-  window before the current target becomes active.
-- The hover outline and its mask follow the corner radii detected from the window's alpha.
-  On first hover, the outline starts as a rectangle and follows the corners when the background
-  sample is ready. If the window shape cannot be determined, the outline stays rectangular.
-  A sample result applies only while the same window and bounds are still the active target.
+- Hovering over a window in live mode immediately highlights the current target. The outline and
+  the opening in the dimmed area share the target window's rectangle with four square corners.
+  A 2.5-point band changes color and travels clockwise at 900 points per second. The band uses
+  distinct light and dark palettes. With Reduce Motion, the dimmed surroundings still identify
+  the target.
 - Moving the pointer to live-mode desktop space with no recognized window MUST clear the window
   targeting outline and mask immediately; the previous recognized window must not remain highlighted
   as a stale target.

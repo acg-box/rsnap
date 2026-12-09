@@ -1,13 +1,7 @@
 //! Move one light band around the window while its color changes.
-use std::array;
-use std::{
-	cell::{Cell, OnceCell},
-	f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, SQRT_2},
-	ptr,
-};
+use std::{cell::Cell, ptr};
 
-use objc2::{Message as _, rc::Retained};
-use objc2_app_kit::{NSBezierPath, NSColor};
+use objc2::rc::Retained;
 use objc2_core_foundation::{CFData, CFRetained, CFType};
 use objc2_core_graphics::{
 	CGAffineTransformMake, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider,
@@ -16,7 +10,7 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSValue};
 use objc2_quartz_core::{
 	CABasicAnimation, CACurrentMediaTime, CAFrameRateRange, CALayer, CAMediaTiming,
-	CAMediaTimingFunction, CAShapeLayer, kCAMediaTimingFunctionLinear,
+	CAMediaTimingFunction, kCAMediaTimingFunctionLinear,
 };
 
 thread_local! {
@@ -36,9 +30,7 @@ const BAND_RADIUS: f32 = 0.053;
 const DIRECTIONS: [(f64, f64); 4] = [(1., 0.), (0., -1.), (-1., 0.), (0., 1.)];
 
 pub(super) struct Sweep {
-	parent: Retained<CALayer>,
 	edges: [Retained<CALayer>; 4],
-	corners: OnceCell<[Corner; 4]>,
 	strips: [CFRetained<CGImage>; 2],
 	rates: Option<CAFrameRateRange>,
 	cycle: Cell<Option<(f64, f64)>>,
@@ -54,14 +46,7 @@ impl Sweep {
 			layer
 		});
 
-		Some(Self {
-			parent: parent.retain(),
-			edges,
-			corners: OnceCell::new(),
-			strips,
-			rates,
-			cycle: Cell::new(None),
-		})
+		Some(Self { edges, strips, rates, cycle: Cell::new(None) })
 	}
 	pub fn stop(&self) {
 		self.cycle.set(None);
@@ -72,15 +57,8 @@ impl Sweep {
 			edge.setHidden(true);
 			edge.removeAllAnimations();
 		}
-
-		if let Some(corners) = self.corners.get() {
-			for corner in corners {
-				corner.container.setHidden(true);
-				corner.strip.removeAllAnimations();
-			}
-		}
 	}
-	pub fn start(&self, area: NSRect, dark: bool, scale: f64, corners: [f64; 4]) {
+	pub fn start(&self, area: NSRect, dark: bool, scale: f64) {
 		let x = area.origin.x;
 		let y = area.origin.y;
 		let w = area.size.width;
@@ -95,8 +73,7 @@ impl Sweep {
 		self.hide_layers();
 
 		let half = STROKE_WIDTH / 2.;
-		let radii = corners.map(|r| if r > half { r.min(w.min(h) / 2.) } else { 0. });
-		let perimeter = 2. * (w + h) - radii.iter().sum::<f64>() * (2. - FRAC_PI_2);
+		let perimeter = 2. * (w + h);
 		let vertices = [
 			NSPoint::new(x, y + h),
 			NSPoint::new(x + w, y + h),
@@ -107,38 +84,17 @@ impl Sweep {
 		let mut offset = 0.;
 
 		for (i, (edge, direction)) in self.edges.iter().zip(DIRECTIONS).enumerate() {
-			let next = (i + 1) % 4;
+			// The horizontal strips cover the square joins without overlapping the vertical strips.
 			let shift = if i % 2 == 0 { -half } else { half };
-			// A horizontal strip owns a square corner. Rounded corners have their own mask.
-			let start = if radii[i] == 0. { shift } else { radii[i] };
-			let end = if radii[next] == 0. { shift } else { radii[next] };
 			let extent = if i % 2 == 0 { w } else { h };
-			let length = extent - start - end;
+			let length = extent - 2. * shift;
 
-			if length > 0. {
-				edge.setPosition(advance(vertices[i], direction, start));
-				edge.setBounds(rect(0., 0., length, STROKE_WIDTH));
+			edge.setPosition(advance(vertices[i], direction, shift));
+			edge.setBounds(rect(0., 0., length, STROKE_WIDTH));
 
-				animate(edge, offset + start - radii[i], length);
-			}
+			animate(edge, offset + shift, length);
 
-			offset += extent - radii[i] - radii[next];
-
-			let radius = radii[next];
-
-			if radius > 0. {
-				let corners =
-					self.corners.get_or_init(|| array::from_fn(|_| Corner::new(&self.parent)));
-				let corner = &corners[next];
-				let arc = FRAC_PI_2 * radius;
-				let overscan = corner.place(vertices[next], i, radius, scale);
-
-				animate(&corner.strip, offset - overscan, arc + 2. * overscan);
-
-				corner.container.setHidden(false);
-
-				offset += arc;
-			}
+			offset += extent;
 		}
 	}
 	fn animation(&self, perimeter: f64, dark: bool, scale: f64) -> impl Fn(&CALayer, f64, f64) {
@@ -196,70 +152,6 @@ impl Sweep {
 			layer.addAnimation_forKey(&animation, Some(key));
 			layer.setHidden(false);
 		}
-	}
-}
-
-struct Corner {
-	container: Retained<CALayer>,
-	mask: Retained<CAShapeLayer>,
-	strip: Retained<CALayer>,
-}
-impl Corner {
-	fn new(parent: &CALayer) -> Self {
-		let container = CALayer::layer();
-		let mask = CAShapeLayer::layer();
-		let strip = strip_layer(&container);
-
-		mask.setFillColor(None);
-		mask.setStrokeColor(Some(&NSColor::whiteColor().CGColor()));
-		mask.setLineWidth(STROKE_WIDTH);
-		unsafe { container.setMask(Some(&mask)) };
-		container.setHidden(true);
-		parent.addSublayer(&container);
-
-		Self { container, mask, strip }
-	}
-	fn place(&self, vertex: NSPoint, incoming: usize, radius: f64, scale: f64) -> f64 {
-		let from = DIRECTIONS[incoming];
-		let to = DIRECTIONS[(incoming + 1) % 4];
-		let center = advance(advance(vertex, from, -radius), to, radius);
-		let half = STROKE_WIDTH / 2.;
-		let x = vertex.x.min(center.x) - half;
-		let y = vertex.y.min(center.y) - half;
-		let extent = radius + STROKE_WIDTH;
-		let center = NSPoint::new(center.x - x, center.y - y);
-		let vertex = NSPoint::new(vertex.x - x, vertex.y - y);
-		let start_angle = 90. - 90. * incoming as f64;
-		let path = NSBezierPath::bezierPath();
-
-		path.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
-			center,
-			radius,
-			start_angle,
-			start_angle - 90.,
-			true,
-		);
-		self.container.setFrame(rect(x, y, extent, extent));
-		self.mask.setFrame(rect(0., 0., extent, extent));
-		self.mask.setContentsScale(scale);
-		self.mask.setPath(Some(&path.CGPath()));
-
-		// Only this small quarter-ring has a mask. Project its arc onto its chord
-		// and give the texture exactly one arc length between the two joins.
-		let dx = (from.0 + to.0) * FRAC_1_SQRT_2;
-		let dy = (from.1 + to.1) * FRAC_1_SQRT_2;
-		let start = advance(advance(vertex, from, -radius), (dx, dy), -half);
-
-		self.strip.setPosition(start);
-		self.strip.setAffineTransform(CGAffineTransformMake(dx, dy, -dy, dx, 0., 0.));
-		self.strip.setBounds(rect(
-			0.,
-			0.,
-			radius * SQRT_2 + STROKE_WIDTH,
-			2. * radius * (1. - FRAC_1_SQRT_2) + STROKE_WIDTH,
-		));
-
-		half * FRAC_PI_2 / SQRT_2
 	}
 }
 
