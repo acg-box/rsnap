@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e0d6f9b2d6f7665ea940c9fb6fa7809bc72ccf2bf0e9d60241d9001ca03accf9",
+  "pageVersion": "sha256:a634018fd70a4c437289b9fe4017cd9e592df3dc040f9fe20ef8a38b09e64fbb",
   "claims": [
     {
       "id": "claim_92dc7708046d4356b91a9f74f97003ca",
@@ -15,15 +15,15 @@
           "version": "repo-lines-v1:sha256:c9b9fa75816378446d7d9818aa921f3cbc29206e16005a3ad3a8d70099bdc71b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1Y2UxYWJiMTExYjNmYzFhYjcxZTY2MTI0NGQzNTEyM2FhYzk1OTljZDI3ODJiZTZiOWUwNjczNGJkYTM1ODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI0ZTVjYTdlYzU1MjIzZGIwODNhYTFjMzQxZDQzNzA1MDk2ZmRlNWRlOTQyODMyZjk0YjgwY2IzZDM1MGE4NTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIyNzE2Nzc3MjBiNjJkYjRhY2RkMWYyMDczNjg2NmUyNjlkNDA1Y2Y3OTYxYmNhMDg2ODQ4MmI0MDU0MmZmNTcifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L117-L150",
+          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L115-L148",
           "version": "repo-lines-v1:sha256:349e427efadc58c89ef35dc23492b26c5edc789faff4ba92bde69d305a84a9de:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4YjlmOGMyYTkyMDZmZjQyMjU4NjJjZTY1NTdkNjk0MDk5MTViNGMyNTkwMDA0OGIyMGY1ZTRhODk3ODg5NzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMzE2OWEzMzk5MmQyOGRmMmE3MDY4ZjdmZDk2OTYzNzgyYWE4OGRkNmQzMTdkZGRiYmMxYjU0YTU0ODNiOWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0MTdjY2IwNzljZjNmMzE3MGFiMTUzYWMxZTUxZTBmNTc4Y2M0YmU4ZTRjMTMyMDc4NTM4ZGNmNmM0NGQ4OTIifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L227-L239",
+          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L192-L204",
           "version": "repo-lines-v1:sha256:64962cead7ab3b6915823fada68fcb908531866f8719e6a9ffa0abcaeaae038b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyMDE5OTQ3NmYzZDZmYzY4Yzg0ODg4NjA3ODcxMmZlYzAwYjFkYjdjMGRjYWI3MjJlN2QxYTQ2MTczYTMyYTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVkNDNmZGU4MDZlMTAyMjczNmYyNzVmYWE0Zjk2ZTU5NWE0NDFkMTZlMzUyNDkyOGEzZWI4NDBkNzU3YWJmMTYifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L708-L755",
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L702-L749",
           "version": "repo-lines-v1:sha256:5922964fe66085db430de8cae30eada85a5496b34a0795afaa67c2aeec19e5df:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjYzQxZmE4YjU5MjBhMzVjMDk5NjUxMjI0MzQ5OWRmYzk3NTNiYWI1NGQ1MWMwYTM5OWVjODVmZWQ2NTJkNzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyMWFmNzM4YWMxZjVkYWNhNTZhZjRlMjgzMmQ4YTUyY2Y5NmI1MjM3ODNkZDA2MzllZDNjN2NjZjRlZmExZjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxYjY3OTJmNGRmZmYzYTdjZWYzYWUyYmNkOGFmZWJjZDkzZDA0YTNiNDhlZGJjYWY0YzY3YTc2NDRlMTdkZmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkxOTZhNjg2OGZlNmQ4ZGM3NDgwOTg0ZjcwZTQ5ODY2NzQ1ZGY2ZDY5NWQyMWY3NjhjN2Q3MjY5NDZhMWJjMTMifQ"
         },
         {
@@ -34,23 +34,31 @@
     },
     {
       "id": "claim_a1ffe79d2119449a9eb342b39416b8d0",
-      "statement": "Hover targeting starts with a rectangular outline and mask, then follows the corners inferred from native window alpha. An unsupported shape keeps the rectangle. An asynchronous result can update the outline only while the same window and bounds are the active target.",
+      "statement": "Live window targeting uses the same square-corner rectangle for the animated outline and the opening in the dimmed area. A 2.5-point color band travels clockwise around it at 900 points per second with light and dark palettes. With Reduce Motion, the dimmed surroundings identify the window without the animated band.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L152-L183",
-          "version": "repo-lines-v1:sha256:f7c6b777f4e7a8add775dfdd798044d1081f96cc82777128181ccec3521a5cb6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiMThiYzY2YTY1MjllZWU0MzU2NDAwODNlNmEyMWIwNWI4MjM0MzQ1ZTUyYjc5YzExMTYyYTU5MWZiYWU0YjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiM2IzYjc0ZjI5OWMyOGMyZTA5NzZkNzBlMTYxYzNmOWIyNTE0N2U1N2YwNzAxMWU3MTYzZTUzZWM3MTg0MTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmMzQwMDMyOGM0MWE0NGFkNzEwMTc4N2RiMmY1ZjY2MGI0NGQ1MjExMDUxNDRkYWZkOWYzYjI2OWJjMDJjY2IifQ"
+          "resource": "repo://apps/rsnap/src/macos/hover.rs#L20-L35",
+          "version": "repo-lines-v1:sha256:e6baa91fd1fa1ef421bab35a6340467bff7ddbd029bac11e7c94aeecdd80320e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1ODkzYjliYzA5NjM1Yzg4ZDNhZTllYjk2YmNkNTU5NTFlZWQzZTFjNTg4YzM3MzQ5YmU5YjcyMDE2YmFkYzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkNDc4NjUxYzM4MTg4MDQ0MDUzMGZlYmNiOTIyNDBkMmJmOWNiNGViNzMyNjU2NzM2ZDkzZTgwZWFhYTcyOTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyMGQ3ZjY1NjIwMTI1MzBjMWE2ODcwNWQ1ZGQ2NjFkNDFkYTUyYTU2NzY3Y2MwMjE1YTNkNDUxNGQxOGM4ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlOGUxMDIyYmJjZmMyNzlkYTU3Y2JjMGRhN2ZkOTQyYjYwNGYzYTU0ZTY2Y2I4N2UyZDY1MzIxYWI2ZDc3ZGUifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay/hover_outline.rs#L34-L54",
-          "version": "repo-lines-v1:sha256:c8b192d9181812d645bec21e988b5cebe539afdc384257f3054938846f81df59:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2OTcxZmY0MGZmMGEwY2YzYzdlNjg5YzMxYTQ3ZDY4NjcwMjdjMDk4YzhhMjU2NDc1M2Q3OWM5OTU2NjQwNzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQwNTZhMjhkZmU4NzIxZjRhMjEyNGQ0OGJhMzhjZDEzYjM5MzdmYTc0ZWE0ZjFmNTRhOGM5YTAyNzFlNWRmMmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxZDNjMWE0MzY1NTE4NjM0ODQwZDMyMzVhMjNmNDM2NDMwMTQwNzkyNDU1YmFhZmY4MDJjODI2OTE5MTUxNWIifQ"
+          "resource": "repo://apps/rsnap/src/macos/hover/sweep.rs#L16-L30",
+          "version": "repo-lines-v1:sha256:e51bf5b2f0afe100fd9a721309bbd98bea2bb1d73b5456664ae6f0c5759e3579:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4ODg0OGM2YWQ5ZWI4ODFjMzIzYTI4NmM2NmQ3ZGVmYjlhNWMzOTk2NTU0NTQ1NTY0NzE2NjFhMjljMWUxZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExNmFiMGYyMWJhYTRiY2NmNmM2NzI4N2U5YmNmMTk0NTNjZDQ1ZjZiYzYzOWZmZmZkZjJiYjY4YjVlYWY2ZjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ2MDhhMzZhOThmMGM1NmJlMjMwYjhjYWRjZDc3ZmQzMmJjZTEyZDA4MzM3YjkwMGU0YjZkOTg0MGIyMWVkZjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ1MDMwYWMwNWM2Yzk0ZGEyYjU2YzFiYjM1Y2RlM2JlMTgzY2UyYWFjNzMwNDRjODEwZmEyMWQzZjdlMGNkODcifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay/hover_outline.rs#L79-L101",
-          "version": "repo-lines-v1:sha256:c8ff7a022b8c6ab5e3dff560777b52400bd97886f85bcb4b8250674de08f9bb1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmMzZmMDBjZDg4NDg0YWUwNTYxYjcwMmUxMjEwNjEwOWNiYjE5ZmI1ZTZhNGQ2ZmNmM2E0ODcwZGQ3N2IwOWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwZGY4MWIwNDZmNTgwNjU5MzhkNDk0ZWFlMTJlNTdjMDQwMmRlZTU1NjYwZjYwZDM2MDk0NjA2OGVlYzIzYzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4ZDRhM2E4NzVhNzVlMjY4NWJhZDg0YzFiYzJkODliNDU5ZTY5YWE0ODkzZjMzNGQ5ZmEzZTE5YzAyNjcwMTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjMjhhM2Q3ODQ3Njk4ZjkyYmNkNjU0NDQzMmZkZWFlMmI1ODE0MTc5ZjQ0NTcwZTg4NDUzMzk3ZWJhMGE1ZTAifQ"
+          "resource": "repo://apps/rsnap/src/macos/hover/sweep.rs#L73-L104",
+          "version": "repo-lines-v1:sha256:8a523503e38bb5c7c14c990c2eb21448bc3812c8b317cd0b307973357b2dd4d9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxODFiYjNjYzIwYzZhMTdhMWI3NTFjNDQ4MDFlOTQyZWM4YmU5MGQ4OWRkMjViYWZhN2EyNDBiOTUxOTk0NWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyNjFmZWYyZTE1OGE3NTc0NGZiN2NhMzdjZTRmOGYxYWE5NTMyNWRiMmFkNzhkNjYyN2RhN2JiZjliMjcwZmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVkOTU4ZDA5MDY1NDdjNTYzYzZiODg2ZDJiZDNlMTFhNDI4NzU2YmRkYmZkMjIwYzhhMmJmOGFiZDk3MTE2MWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY0NTI5YzM4YzQ3ZmMzN2EwYzViNTU4ODg1Yjg1MWQ3OWUwNDMyZDc2NTJjY2E0ZjFhNzAyNzA0ZGM4NDQ4YzEifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L319-L351",
-          "version": "repo-lines-v1:sha256:235a8abe95f0de7d95a92504764ddd521829994ca9a54ed77055a66218e80faa:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU4YmVhNmRmYmNiZTg1MWNmYzhmYTE0ODI0NjE5ZTA4YjlhZjUyNGNkOGNlMDA0YTZhMThkNjA2YWZhZDM3NzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1MzVjZmMzYTVjM2E4OGIzODVmZWE4MDgyYmM4OTk5MWZmODI3MDNjNmE5YjdiNGM0YjIwOGYxMDYzMmEyMTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhOGNlMzZhOWRiM2Q3NzdjM2Q4ZjY1YmNmNjRmNWZiMjM1ZmVmYTQ3ZWQ2YjE5OGIzM2ZjMWQ4OTJiN2JjMGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVhZTk2YTc1Yjg2OWU1OGJkODI5NTFmZmZjNjc4MDJmMTA4NGNhY2E5NzNkMDBhNWIxMGMwOWE3NWUzZTE1ZmIifQ"
+          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L162-L170",
+          "version": "repo-lines-v1:sha256:daddb23416c123124a734e7922e5780f237048a598b800d5ce08889758f349fa:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODA5M2YzMmQ2NmFlYWRjMDNmY2RkOTI1MzRiNzM1Y2M0NmZjNWM1NDYzNTFmZDZhMjVjMDYzNmY0MzJmZGRmMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGEwZjcyNWI1MWE5YjE2YzEzZGRkNGYzNzM4MzU0NDMyYzE5NWY0ODMyMDc3OGMzMGEzY2M5ZjA5NWFiNDMyMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzIzMTg4ODBlY2RjMGQ4ZDQ0Y2U0N2E0YTdkYTAwMmE5NGM5NjYxNzRkOTNmZjdmMzljOGMyNjkwNjVlMjU1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzg2Yzk0NmI5NGY1ZGQyZTE5ZWFiOTVhZTE4NzY5NWI0YjE1ZTc1ZmNiOGUyMTRlNTQxZDYxMWNjODMwMDlmNSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L211-L236",
+          "version": "repo-lines-v1:sha256:332f67372a88f2b806fbcb935b15664275b1739cb6f6e4cdaac2dd850bc6d8ad:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjOThiM2RhN2Q0NjM2NDllOTgwMGFjNWI3OWIxOTg2MWIxY2NkNDU0MzdiYTkzN2MxOWM3YWM1N2MzY2FjMWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5ODMxM2VjNzY0NTU3NjE5MTkwMGY4NmY3MmZmMDA4MmYyYzFiMmE4YjMzYmJlNDRkYTkwZDdhOTRlZDA1NGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExZjNmMWViOWFlNWM3ZjdkMDRlNmZlYmViNDI0ZmNjZjQwOTNiNjU3MWU3YTcyOTAxNjkxMDc2ODUzNGE2ODIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5ZmM4ZWQyZjdiNWE2MTJjNzQwNGY5ZGE0NGEwYzU4ZThiYzg0OTI3NDRlN2Y5YzI3MGY1YjdjOWM2NzY2MjgifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/selection.rs#L239-L258",
+          "version": "repo-lines-v1:sha256:2f3cbf5d6e1d2403163cceb4b82b9e6b40f79f9421f5f0fd94c54d9f833b6879:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjYjg2N2EyNWVjMjhkMGNkMTc3YWU0NDAxZWFkNWRiNDYxN2ZkZjFlNTJhODE2OThlN2EwZDgzMTNkMWRiNTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkMTM0MTY1NzA5ZTI3N2NmNDMzNTNhYzQ1ODg2ZmYzYjVhNTQxZjAxZTcyMjc2NDk0MzRmNzA3MDQ0Yjc3NjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzMTk2YzYxMGJhNDJjNjk4M2VmMmRjOWJmOWE0NDg2MTUxODM4YjdkOWM4NGZkZjNlODIwZjQ1YzcwZWViNmUifQ"
         }
       ]
     },
@@ -59,7 +67,7 @@
       "statement": "Scroll from Anywhere forwards wheel input from any pointer position to the source window beneath the center of the frozen selection while the full capture overlay remains visible and key. The native editor keeps mouse movement and clicks over its surface.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L608-L625",
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L602-L619",
           "version": "repo-lines-v1:sha256:30c70e84e422bcb40fdbeda80011aa1584f8ea8f87d60bd1ac324e3088cc2423:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExYzlhMDJlMTVmMDIyY2E3NzRkMzBkYWVkNmFkOWY2NWU1MzE3ZTE4ZDMxYmQyY2RkNGIxNTZhNjZjZTA2YmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3ZTFjN2VhM2M3MDYyNDk5ZTcyMzQ1N2UzZTA2MzAyMmEzM2MwOWEwMDhlZGU3OGRhMmU4NTBhMGIwOWRjMjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyMjY4NmE3ODI4MzU4ZTdlOWYyMjJiMzNiZTBmYTRmZWJhNGJhMDMzODRjMjMzN2EyNGQ5MTZiYTc2ODAxMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzN2I2YWE0OGMzNTU5NjdiN2NhNjYwMzlkNmJlZjlhMWFkNjNjN2NkMDJlY2MwN2Y0ODk1YzgwZTM5YTllMTEifQ"
         },
         {
@@ -81,15 +89,15 @@
       "statement": "Pressing S keeps the frozen capture overlay over the source. Manual Scroll Capture shrinks it to compact controls after the user starts that mode, keeps hit ownership at the start button, and captures the original window with Screen Recording alone.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/capture.rs#L571-L589",
+          "resource": "repo://apps/rsnap/src/macos/capture.rs#L551-L569",
           "version": "repo-lines-v1:sha256:1eeb71335fa86e5fba831741df269559e85a6f64857d9f89199702948728ab83:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxZGJlNzNlNjZhOWUxN2Q1Y2E1MmJmZjUzZDkxMTU1MmRlZmRkMDA2MDNiYTgzZjY0NmRjOTNiYTdkNDJjODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNiYmQ2ZmFlODkzYzQzNTczOWI1YmYxYTY0ZTg4ODAyZTg0YTVkMTYzMTNjNDEzMWJhZGMxMDU2N2ExZjk1ZmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2NjE5ZDlmOTM0YWZiM2VlYTdlZmY3MWJjZWMzNzU5M2IwZjBhMWRhZDQ0NGVmMGViOGY2M2YzOTA3MTJjZDIifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1064-L1123",
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1058-L1117",
           "version": "repo-lines-v1:sha256:0349e5235574aa51a5b1081427dd72ddef65411846e8a4219bb8dc077613eb47:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlZGZjMDIyYTYzYWQ1ODllYTRmY2ZkMzg2NzM1YWQ1YjI3OGMwM2NmYWVkNTY4M2M4OTMwMDM5MTY3NjA4N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3OGFlYmYzMzJkMGI0ZmFiY2ExNTM3Y2FjNGU5Nzc3ZGY3ODQ5ZGI2NzY0NzM1OTcwNzZmMDk3Yzc1Mzc2ZTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA2ZTY4MjYwMzE4ZmE1YmRhOTU4NDA2YzEzOTkxZmZjMzQ4N2JhZjE1MjUwZTZlNzRjZDI0ODdlZTI2YjRmMWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmMWZlNjBlNGMwODQ1ZjcxYjZkZDM1N2IzNjM4NWRhN2IyZTlhYTRhMjU0YmZlM2M2NWY4N2E0MTAzMWYxODIifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L987-L1032",
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L981-L1026",
           "version": "repo-lines-v1:sha256:508d87a713f3afbaa0f738d78f5589508855843bd509f6dcea7252daa1a96941:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhOTQ0NGUwZmZhMDE1OTEyY2MzMGQ1MmQxZWVmYmJiMWVlNzgyYmNiY2RhMDA2N2JmZTQwNDYyN2Y3ZWM5MjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmYjI1NGY3OTg4OGNjMjk0MjBkMGU3ZjdjYTlkN2E1NzExNTA2MDhlNjMzNGZmNzU5OTg2NTI0YTUwOWZmNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM4MWI4ZjdhYzc3YzhhMjgyNmFiODJlYmRhOGRiMzZmM2QwNGFhZjhkZjdhYTcxYjMwYmZmZjQ4MjUwNDM1OTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYzNTEwNjg4MGRhOGJhMWI2YzQyZDZmYTI2MTFhMzQ4YWIyZjZkNTQ3OTVlMGNiMDYyM2I5ZTdiN2VhNmIzOTIifQ"
         },
         {
@@ -149,6 +157,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-09T02:34:14.290Z"
+    "at": "2026-12-09T04:07:50.078Z"
   }
 }

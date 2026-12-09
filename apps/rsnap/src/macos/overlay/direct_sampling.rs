@@ -25,7 +25,7 @@ type Sample = (Option<Rgb>, Option<RgbaImage>);
 // The glass host clips its live material to this same padded footprint.
 pub(in crate::macos) const PANEL_GUARD: f32 = 16.;
 
-// The native hover outline can extend beyond the selected window's border.
+// Keep the hover sweep and antialiased shade boundary outside the sampling area.
 const HOVER_GUARD: f32 = 8.;
 
 pub(super) struct DirectSampling {
@@ -60,7 +60,6 @@ impl DirectSampling {
 		pointer: (f32, f32),
 		panels: [Option<Frame>; 2],
 		highlight: Option<GlobalRect>,
-		corners: [f64; 4],
 	) {
 		let Some(center) = self.center(pointer) else {
 			self.hide(mat);
@@ -68,7 +67,7 @@ impl DirectSampling {
 			return;
 		};
 		let hole = self.around(center, 4);
-		let interior = self.interior(mat, highlight, corners, hole);
+		let interior = self.interior(mat, highlight);
 		let aperture =
 			(!interior.is_some_and(|clear| contains(clear, hole))).then(|| self.around(center, 5));
 
@@ -177,13 +176,7 @@ impl DirectSampling {
 		))
 	}
 
-	fn interior(
-		&self,
-		mat: &Material,
-		highlight: Option<GlobalRect>,
-		corners: [f64; 4],
-		hole: RectPoints,
-	) -> Option<RectPoints> {
+	fn interior(&self, mat: &Material, highlight: Option<GlobalRect>) -> Option<RectPoints> {
 		if !mat.liquid {
 			// Classic Glass uses a faint screen-wide hit region.
 			return None;
@@ -191,32 +184,18 @@ impl DirectSampling {
 
 		let Some(window) = highlight else { return Some(self.display) };
 
-		self.window_interior(window, corners, hole)
+		self.window_interior(window)
 	}
 
-	fn window_interior(
-		&self,
-		window: GlobalRect,
-		corners: [f64; 4],
-		hole: RectPoints,
-	) -> Option<RectPoints> {
-		let (x, y, w, h) = (
+	fn window_interior(&self, window: GlobalRect) -> Option<RectPoints> {
+		let frame = (
 			(window.x - self.monitor.origin.x) as f32,
 			(window.y - self.monitor.origin.y) as f32,
 			window.width as f32,
 			window.height as f32,
 		);
-		let corner = corners.into_iter().fold(0., f64::max) as f32;
 
-		if corner <= HOVER_GUARD {
-			return self.pixels(inset((x, y, w, h), HOVER_GUARD));
-		}
-
-		// Either straight central strip is clear. Use the small sampling aperture near a corner.
-		[(HOVER_GUARD, corner), (corner, HOVER_GUARD)].into_iter().find_map(|(dx, dy)| {
-			self.pixels((x + dx, y + dy, w - 2. * dx, h - 2. * dy))
-				.filter(|safe| contains(*safe, hole))
-		})
+		self.pixels(inset(frame, HOVER_GUARD))
 	}
 
 	fn around(&self, (x, y): (u32, u32), radius: u32) -> RectPoints {
@@ -355,7 +334,7 @@ mod tests {
 	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RectPoints};
 
 	#[test]
-	fn rounded_corner_uses_the_sampler_aperture() {
+	fn window_interior_keeps_the_shade_edge_outside_the_sample() {
 		let sampler = DirectSampling::new(MonitorRect {
 			id: 1,
 			origin: GlobalPoint::new(0, 0),
@@ -364,20 +343,10 @@ mod tests {
 			scale_factor_x1000: 1_000,
 		})
 		.expect("sRGB sampling");
-		let window = GlobalRect::new(20, 30, 120, 110);
-		let corner = RectPoints::new(29, 39, 9, 9);
-		let edge = RectPoints::new(30, 65, 9, 9);
+		let interior =
+			sampler.window_interior(GlobalRect::new(20, 30, 120, 110)).expect("shade opening");
 
-		assert!(
-			sampler
-				.window_interior(window, [0.; 4], corner)
-				.is_some_and(|r| direct_sampling::contains(r, corner))
-		);
-		assert!(sampler.window_interior(window, [32.; 4], corner).is_none());
-		assert!(
-			sampler
-				.window_interior(window, [32.; 4], edge)
-				.is_some_and(|r| direct_sampling::contains(r, edge))
-		);
+		assert!(direct_sampling::contains(interior, RectPoints::new(28, 38, 9, 9)));
+		assert!(!direct_sampling::contains(interior, RectPoints::new(27, 38, 9, 9)));
 	}
 }

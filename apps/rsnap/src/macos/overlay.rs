@@ -3,7 +3,6 @@ pub(super) mod direct_sampling;
 pub(super) mod display_clock;
 
 mod direct_proof;
-mod hover_outline;
 mod pointer;
 mod recovery;
 mod scroll_view;
@@ -55,7 +54,6 @@ use crate::macos::{
 	platform::{self, hover},
 };
 use direct_sampling::DirectSampling;
-use hover_outline::HoverOutlines;
 use pointer::PendingPointer;
 use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::RectPoints;
@@ -82,7 +80,6 @@ pub(super) struct Overlay {
 	core: CaptureSessionCore,
 	frame: DesktopFrame,
 	window_shape: Option<WindowShape>,
-	hover_outlines: HoverOutlines,
 	focus: FocusHandle,
 	editor: Option<super::editor::Editor>,
 	edit_task: Option<Task<()>>,
@@ -154,7 +151,6 @@ impl Overlay {
 			core,
 			frame,
 			window_shape: None,
-			hover_outlines: HoverOutlines::default(),
 			input: None,
 			pending_pointer: Default::default(),
 			material: None,
@@ -416,7 +412,6 @@ impl Overlay {
 		let hover = self.live_pointer_event(self.pointer, Phase::Move);
 
 		self.core.handle_host_event(hover);
-		self.track_hover_outline(window, cx);
 		cx.notify();
 	}
 
@@ -478,7 +473,6 @@ impl Overlay {
 
 		if phase.is_motion() && self.material.is_some() {
 			self.core.handle_host_event(event);
-			self.track_hover_outline(window, cx);
 
 			true
 		} else {

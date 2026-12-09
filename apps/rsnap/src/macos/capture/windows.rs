@@ -1,6 +1,4 @@
 //! Build the selection map once, in WindowServer front-to-back order.
-mod outline;
-
 use block2::RcBlock;
 use objc2::AnyThread as _;
 use objc2::rc::Retained;
@@ -149,39 +147,6 @@ pub(super) async fn capture_shape(
 	window_image::align_shape(&image, x, y, clip.width, clip.height)
 }
 
-pub(super) async fn capture_corners(
-	content: &SCShareableContent,
-	id: u32,
-	bounds: GlobalRect,
-) -> Option<[f64; 4]> {
-	let current = window_bounds(id)?;
-
-	if current != bounds {
-		return None;
-	}
-
-	let rect = CGRect::new(
-		CGPoint::new(f64::from(bounds.x), f64::from(bounds.y)),
-		CGSize::new(f64::from(bounds.width), f64::from(bounds.height)),
-	);
-
-	if !unsafe { content.displays().iter().any(|d| CGRectContainsRect(d.frame(), rect)) } {
-		return None;
-	}
-
-	let source = unsafe { content.windows().iter().find(|window| window.windowID() == id) }?;
-	let (width, height) = outline::sample_size(bounds.width, bounds.height);
-
-	if width.min(height) < 8 {
-		return None;
-	}
-
-	let (filter, config) = isolated_window(&source, width, height, ScreenshotFormat::Sdr);
-	let pixels = window_pixels(&filter, &config).await?;
-
-	pixels.with_pixels(|frame| outline::fit(frame, bounds.width, bounds.height)).flatten()
-}
-
 fn window_rect(id: Option<u32>, rect: CGRect) -> WindowRect {
 	WindowRect {
 		window_id: id,
@@ -265,27 +230,6 @@ fn alpha_bounds(pixels: BgraFrameView<'_>, origin: CGPoint) -> Option<CGRect> {
 			CGSize::new((right - left) as f64, (bottom - top) as f64),
 		)
 	})
-}
-
-async fn window_pixels(
-	filter: &SCContentFilter,
-	config: &SCStreamConfiguration,
-) -> Option<ScreenPixels> {
-	let (tx, rx) = async_channel::bounded(1);
-	let callback = RcBlock::new(move |sample: *mut CMSampleBuffer, _: *mut NSError| {
-		let pixels = unsafe { sample.as_ref().and_then(|s| s.image_buffer()) }.map(ScreenPixels);
-		let _ = tx.try_send(pixels);
-	});
-
-	unsafe {
-		SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(
-			filter,
-			config,
-			Some(&callback),
-		);
-	}
-
-	rx.recv().await.ok()?
 }
 
 // The Dock can own a transparent display-sized window. Read its alpha once at
