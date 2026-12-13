@@ -26,6 +26,7 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSAttributedString, NSDictionary, NSPoint, NSRect, NSString};
 use objc2_quartz_core::{CALayer, CATransaction};
 
+use crate::macos::overlay::chrome::TOOLBAR_HEIGHT;
 use crate::macos::selection;
 use rsnap_capture_core::Rgb;
 
@@ -180,10 +181,11 @@ impl Chrome {
 		let h = bounds.size.height;
 		let Some(g) = NSGraphicsContext::currentContext() else { return };
 		let cg = g.CGContext();
-		let scale = 30. / 34.;
+		let row = f64::from(TOOLBAR_HEIGHT);
+		let scale = row / 34.;
 		let pitch = 28. * scale;
 		let start = w * 0.5 - (items.len() - 1) as f64 * pitch * 0.5;
-		let center_y = if above { 15. } else { h - 15. };
+		let center_y = if above { row * 0.5 } else { h - row * 0.5 };
 
 		for (i, &(glyph, selected, enabled)) in items.iter().enumerate() {
 			let font = NSFont::fontWithName_size(
@@ -193,14 +195,21 @@ impl Chrome {
 			let Some(font) = font else { continue };
 			let opacity = if !enabled {
 				if self.dark { 72. } else { 82. }
-			} else if selected {
-				255.
 			} else if self.dark {
 				160.
 			} else {
 				182.
 			};
-			let parameters = attrs(&font, &self.ink(opacity / 255.));
+			let color = if selected && enabled {
+				if self.dark {
+					NSColor::colorWithSRGBRed_green_blue_alpha(0.43, 0.73, 1., 1.)
+				} else {
+					NSColor::colorWithSRGBRed_green_blue_alpha(0., 0.37, 0.86, 1.)
+				}
+			} else {
+				self.ink(opacity / 255.)
+			};
+			let parameters = attrs(&font, &color);
 			let text = unsafe {
 				NSAttributedString::initWithString_attributes(
 					NSAttributedString::alloc(),

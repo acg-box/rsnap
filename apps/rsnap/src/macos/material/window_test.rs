@@ -211,11 +211,9 @@ impl Fixture {
 			scene,
 			Scene::Toolbar | Scene::Expanded | Scene::Collapsed | Scene::Scroll | Scene::Scrolled
 		);
-		let source_image = if matches!(scene, Scene::Scrolled | Scene::BareScrolled) {
-			&self.next
-		} else {
-			&self.pattern
-		};
+		// Keep the window behind the toolbar still. Only the live crop can
+		// reverse the stripe colors during the scroll and return sequence.
+		let source_image = if scene == Scene::BareScrolled { &self.next } else { &self.pattern };
 
 		CATransaction::begin();
 		CATransaction::setDisableActions(true);
@@ -234,8 +232,9 @@ impl Fixture {
 
 				Backdrop::Frozen
 			},
-			Scene::Scroll => Backdrop::Scrolling(&self.pattern, None),
-			Scene::Scrolled => Backdrop::Scrolling(&self.pattern, self.pixels.clone()),
+			Scene::Scroll | Scene::Scrolled => {
+				Backdrop::Scrolling(&self.pattern, self.pixels.clone())
+			},
 			_ => Backdrop::Live,
 		};
 		let loupe = if scene.loupe() {
@@ -508,16 +507,18 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 	let mut report = Report::new(dir);
 	// The bare second pattern is also a real, isolated ScreenCaptureKit source for scrolling.
 	let mut seed = None;
+	let mut original = None;
 	let mut quick = None;
 
 	for tick in iter::once(11).chain((0..8).flat_map(|cycle| {
-		[0, 1, 2, 3, 4, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+		[0, 1, 2, 3, 4, 3, 4, 5, 6, 7, 8, 9, 10, 9, 11, 12]
 			.map(move |step| cycle * Scene::ALL.len() + step)
 	})) {
 		handle
 			.update(cx, |v, _, cx| {
 				v.tick = tick;
-				v.pixels = seed.clone();
+				v.pixels =
+					if Scene::at(tick) == Scene::Scroll { original.clone() } else { seed.clone() };
 				v.quick = quick.clone();
 
 				cx.notify();
@@ -549,7 +550,9 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 				if native_tick == tick && metal_tick == tick {
 					found = true;
 
-					if tick == Scene::BareScrolled as usize && seed.is_none() {
+					if tick == Scene::Bare as usize && original.is_none() {
+						original = Some(pixels);
+					} else if tick == Scene::BareScrolled as usize && seed.is_none() {
 						seed = Some(pixels);
 						quick = Some(recorder.snapshot(MONITOR).await.map_err(Error::msg)?);
 					}

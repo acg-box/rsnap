@@ -12,8 +12,9 @@ use image::imageops;
 use crate::measurement::PerfCaseResult;
 use rsnap_capture_core::{
 	self, BgraFrameView, CaptureFrameBackgroundKind, CaptureFrameRenderImageRef,
-	CaptureFrameRenderKind, CaptureFrameSourceKind, DisplayPointRect, FrozenSelectionTransformKind,
-	RectPoints, frozen_overlay_export,
+	CaptureFrameRenderKind, CaptureFrameSourceKind, DisplayPointRect, FrozenOverlayExportElement,
+	FrozenOverlayExportMosaic, FrozenSelectionTransformKind, MosaicStyle, RectPoints,
+	frozen_overlay_export,
 };
 use rsnap_capture_core::{ScrollStitchObserveOutcome, ScrollStitchSession};
 
@@ -44,7 +45,6 @@ fn run_export_cases(results: &mut Vec<PerfCaseResult>) -> Result<()> {
 
 	verify_export_round_trip(&image)?;
 	verify_crop_exactness(&image)?;
-	verify_mosaic_patch()?;
 	verify_frozen_overlay_export(&image)?;
 	verify_bgra_frame_sampling(&bgra_frame, bgra_bytes_per_row)?;
 	verify_capture_frame_plan()?;
@@ -94,18 +94,13 @@ fn run_core_export_perf_cases(results: &mut Vec<PerfCaseResult>, image: &RgbaIma
 		},
 	)?);
 	results.push(measurement::time_case(
-		"frozen_mosaic_light_privacy_patch_960x540",
-		1_000,
-		Duration::from_millis(120),
+		"pixelate_960x540_in_1440x900",
+		10,
+		Duration::from_millis(300),
 		|| {
-			let patch = rsnap_capture_core::frozen_mosaic_light_privacy_patch(
-				1_440,
-				900,
-				DisplayPointRect::new(240.5, 160.25, 960.0, 540.0),
-			)
-			.ok_or_else(|| eyre::eyre!("mosaic patch performance fixture is invalid"))?;
+			let rendered = pixelated_capture(image)?;
 
-			Ok(fixtures::checksum_bytes(patch.as_raw()))
+			Ok(fixtures::checksum_bytes(rendered.as_raw()))
 		},
 	)?);
 	results.push(measurement::time_case(
@@ -414,24 +409,31 @@ fn verify_crop_exactness(image: &RgbaImage) -> Result<()> {
 	Ok(())
 }
 
-fn verify_mosaic_patch() -> Result<()> {
-	let patch = rsnap_capture_core::frozen_mosaic_light_privacy_patch(
-		100,
-		80,
-		DisplayPointRect::new(4.2, 9.1, 28.4, 21.0),
+fn pixelated_capture(image: &RgbaImage) -> Result<RgbaImage> {
+	let mosaic = FrozenOverlayExportMosaic {
+		rect: DisplayPointRect::new(240., 160., 960., 540.),
+		style: MosaicStyle::Pixelate,
+	};
+
+	frozen_overlay_export::render_frozen_overlay_export_rgba(
+		image.width(),
+		image.height(),
+		image.as_raw(),
+		DisplayPointRect::new(0., 0., 1_440., 900.),
+		&[FrozenOverlayExportElement::Mosaic(mosaic)],
 	)
-	.ok_or_else(|| eyre::eyre!("mosaic patch fixture is invalid"))?;
-
-	eyre::ensure!(patch.dimensions() == (3, 3), "mosaic patch dimensions changed");
-	eyre::ensure!(
-		patch.as_raw()[..12] == [211, 211, 211, 255, 205, 205, 205, 255, 202, 201, 199, 255],
-		"mosaic patch seeded color bytes changed"
-	);
-
-	Ok(())
 }
 
 fn verify_frozen_overlay_export(image: &RgbaImage) -> Result<()> {
+	let pixelated = pixelated_capture(image)?;
+
+	eyre::ensure!(
+		pixelated.get_pixel(239, 200) == image.get_pixel(239, 200)
+			&& pixelated.get_pixel(240, 200) != image.get_pixel(240, 200)
+			&& pixelated.get_pixel(240, 200) == pixelated.get_pixel(247, 207),
+		"pixelation missed a block or changed pixels outside the mask"
+	);
+
 	let rendered = frozen_overlay_export::render_frozen_overlay_export_rgba(
 		image.width(),
 		image.height(),

@@ -42,7 +42,7 @@ pub use self::{
 		FrozenOverlayEditRect, FrozenOverlayEditSession, FrozenOverlayEditSnapshot,
 		FrozenOverlayEditSpotlight, FrozenOverlayEditSpotlightStyle, FrozenOverlayEditStrokeStyle,
 		FrozenOverlayEditStyle, FrozenOverlayEditText, FrozenOverlayEditTextStyle,
-		FrozenOverlayTextEdit,
+		FrozenOverlayTextEdit, MosaicStyle,
 	},
 	frozen_overlay_export::{
 		FrozenOverlayExportArrow, FrozenOverlayExportElement, FrozenOverlayExportMosaic,
@@ -56,7 +56,6 @@ pub use self::{
 		WindowRect,
 	},
 	minimap::{ScrollMinimapInput, ScrollMinimapPlan, scroll_minimap_plan},
-	mosaic::frozen_mosaic_light_privacy_patch,
 	protocol::{
 		CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, HudModel,
 		SceneModel, SessionConfig, ToolbarItemKind, ToolbarItemModel,

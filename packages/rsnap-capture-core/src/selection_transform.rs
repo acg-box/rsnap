@@ -65,43 +65,46 @@ pub fn frozen_selection_transform_hit_test(
 
 	let handle_radius = handle_radius.max(0.0);
 	let edge_tolerance = edge_tolerance.max(0.0);
-	let left = selection.x;
-	let right = max_x(selection);
-	let top = max_y(selection);
-	let bottom = selection.y;
+	let left = (point_x - selection.x).abs();
+	let right = (point_x - max_x(selection)).abs();
+	let top = (point_y - max_y(selection)).abs();
+	let bottom = (point_y - selection.y).abs();
 
-	if (point_x - left).abs() <= handle_radius && (point_y - top).abs() <= handle_radius {
-		return Some(FrozenSelectionTransformKind::ResizeTopLeft);
+	// Opposite handles can overlap on a small selection.
+	if left.min(right) <= handle_radius && top.min(bottom) <= handle_radius {
+		return Some(match (left <= right, top <= bottom) {
+			(true, true) => FrozenSelectionTransformKind::ResizeTopLeft,
+			(false, true) => FrozenSelectionTransformKind::ResizeTopRight,
+			(true, false) => FrozenSelectionTransformKind::ResizeBottomLeft,
+			(false, false) => FrozenSelectionTransformKind::ResizeBottomRight,
+		});
 	}
-	if (point_x - right).abs() <= handle_radius && (point_y - top).abs() <= handle_radius {
-		return Some(FrozenSelectionTransformKind::ResizeTopRight);
+
+	let inside_x = (selection.x..=max_x(selection)).contains(&point_x);
+	let inside_y = (selection.y..=max_y(selection)).contains(&point_y);
+
+	if inside_y && left.min(right) <= edge_tolerance {
+		return Some(if left <= right {
+			FrozenSelectionTransformKind::ResizeLeft
+		} else {
+			FrozenSelectionTransformKind::ResizeRight
+		});
 	}
-	if (point_x - left).abs() <= handle_radius && (point_y - bottom).abs() <= handle_radius {
-		return Some(FrozenSelectionTransformKind::ResizeBottomLeft);
+	if inside_x && top.min(bottom) <= edge_tolerance {
+		return Some(if top <= bottom {
+			FrozenSelectionTransformKind::ResizeTop
+		} else {
+			FrozenSelectionTransformKind::ResizeBottom
+		});
 	}
-	if (point_x - right).abs() <= handle_radius && (point_y - bottom).abs() <= handle_radius {
-		return Some(FrozenSelectionTransformKind::ResizeBottomRight);
-	}
-	if point_y >= bottom && point_y <= top && (point_x - left).abs() <= edge_tolerance {
-		return Some(FrozenSelectionTransformKind::ResizeLeft);
-	}
-	if point_y >= bottom && point_y <= top && (point_x - right).abs() <= edge_tolerance {
-		return Some(FrozenSelectionTransformKind::ResizeRight);
-	}
-	if point_x >= left && point_x <= right && (point_y - top).abs() <= edge_tolerance {
-		return Some(FrozenSelectionTransformKind::ResizeTop);
-	}
-	if point_x >= left && point_x <= right && (point_y - bottom).abs() <= edge_tolerance {
-		return Some(FrozenSelectionTransformKind::ResizeBottom);
-	}
-	if point_x >= left && point_x < right && point_y >= bottom && point_y < top {
+	if inside_x && inside_y {
 		return Some(FrozenSelectionTransformKind::Move);
 	}
 
 	None
 }
 
-/// Resolves the transformed frozen selection constrained to the monitor bounds.
+/// Apply a whole-point drag to the frozen selection within the monitor bounds.
 #[must_use]
 pub fn frozen_selection_transform_rect(
 	input: FrozenSelectionTransformInput,
@@ -119,8 +122,10 @@ pub fn frozen_selection_transform_rect(
 	let selection = input.initial_selection;
 	let monitor = input.monitor_frame;
 	let min_size = input.minimum_size;
-	let delta_x = input.point_x - input.initial_pointer_x;
-	let delta_y = input.point_y - input.initial_pointer_y;
+	// Round the displacement once. Rounding the origin and size separately
+	// moves the opposite edge on a half-point drag.
+	let delta_x = (input.point_x - input.initial_pointer_x).round();
+	let delta_y = (input.point_y - input.initial_pointer_y).round();
 
 	match input.kind {
 		FrozenSelectionTransformKind::Move => clamped_rect(
@@ -298,6 +303,58 @@ mod tests {
 				180.0, 120.0, selection, 12.0, 4.0
 			),
 			Some(FrozenSelectionTransformKind::Move)
+		);
+	}
+
+	#[test]
+	fn overlapping_handles_and_edges_pick_the_nearer_side() {
+		let hit = |x, y, width, height| {
+			selection_transform::frozen_selection_transform_hit_test(
+				x,
+				y,
+				DisplayPointRect::new(-40., -20., width, height),
+				12.,
+				4.,
+			)
+		};
+
+		assert_eq!(
+			hit(-30., -19., 11., 10.),
+			Some(FrozenSelectionTransformKind::ResizeBottomRight)
+		);
+		assert_eq!(hit(-36., 10., 5., 60.), Some(FrozenSelectionTransformKind::ResizeRight));
+		assert_eq!(hit(-10., -19., 60., 5.), Some(FrozenSelectionTransformKind::ResizeBottom));
+		assert_eq!(
+			hit(-50.5, -30.5, 60., 60.),
+			Some(FrozenSelectionTransformKind::ResizeBottomLeft)
+		);
+	}
+
+	#[test]
+	fn half_point_drags_keep_the_opposite_edges_and_move_size() {
+		let input = FrozenSelectionTransformInput {
+			kind: FrozenSelectionTransformKind::ResizeTopLeft,
+			initial_selection: DisplayPointRect::new(100., -200., 200., 100.),
+			monitor_frame: DisplayPointRect::new(-300., -200., 600., 400.),
+			initial_pointer_x: 100.,
+			initial_pointer_y: -100.,
+			point_x: 100.5,
+			point_y: -100.5,
+			minimum_size: 1.,
+		};
+
+		assert_eq!(
+			selection_transform::frozen_selection_transform_rect(input),
+			Some(DisplayPointRect::new(101., -200., 199., 99.))
+		);
+		assert_eq!(
+			selection_transform::frozen_selection_transform_rect(FrozenSelectionTransformInput {
+				kind: FrozenSelectionTransformKind::Move,
+				point_x: -50.5,
+				point_y: 40.5,
+				..input
+			}),
+			Some(DisplayPointRect::new(-51., -59., 200., 100.))
 		);
 	}
 

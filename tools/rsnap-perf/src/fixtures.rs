@@ -15,7 +15,7 @@ use rsnap_capture_core::{
 use rsnap_capture_core::{
 	FrozenOverlayEditColor, FrozenOverlayEditPoint, FrozenOverlayEditRect,
 	FrozenOverlayEditSession, FrozenOverlayEditSpotlightStyle, FrozenOverlayEditStrokeStyle,
-	FrozenOverlayEditStyle, FrozenOverlayEditTextStyle,
+	FrozenOverlayEditStyle, FrozenOverlayEditTextStyle, MosaicStyle,
 };
 use rsnap_capture_core::{
 	FrozenOverlayExportArrow, FrozenOverlayExportElement, FrozenOverlayExportMosaic,
@@ -40,6 +40,7 @@ pub(crate) fn frozen_overlay_export_fixture() -> Vec<FrozenOverlayExportElement>
 	vec![
 		FrozenOverlayExportElement::Mosaic(FrozenOverlayExportMosaic {
 			rect: DisplayPointRect::new(180.0, 160.0, 320.0, 180.0),
+			style: MosaicStyle::Solid,
 		}),
 		FrozenOverlayExportElement::Spotlight(FrozenOverlayExportSpotlight {
 			rect: DisplayPointRect::new(760.0, 180.0, 360.0, 240.0),
@@ -240,6 +241,7 @@ fn frozen_overlay_edit_selection() -> FrozenOverlayEditRect {
 
 fn frozen_overlay_edit_style() -> FrozenOverlayEditStyle {
 	FrozenOverlayEditStyle {
+		mosaic: MosaicStyle::Solid,
 		stroke: FrozenOverlayEditStrokeStyle {
 			stroke_width_points: 3.0,
 			color: FrozenOverlayEditColor::Blue,

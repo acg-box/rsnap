@@ -227,26 +227,7 @@ pub(super) fn stitch(strips: &[CFRetained<CGImage>]) -> Result<CFRetained<CGImag
 	image(&ctx)
 }
 
-fn bounds(width: usize, height: usize) -> CGRect {
-	CGRect::new(CGPoint::ZERO, CGSize::new(width as f64, height as f64))
-}
-
-fn canvas(width: usize, height: usize) -> Result<CFRetained<CGContext>> {
-	let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceExtendedLinearITUR_2020 }))
-		.ok_or_eyre("Missing extended linear color space.")?;
-	let flags = CGImageAlphaInfo::PremultipliedLast.0
-		| CGImageComponentInfo::Float.0
-		| CGImageByteOrderInfo::Order16Little.0;
-
-	unsafe { CGBitmapContextCreate(ptr::null_mut(), width, height, 16, 0, Some(&space), flags) }
-		.ok_or_eyre("Cannot allocate the HDR image.")
-}
-
-fn image(context: &CGContext) -> Result<CFRetained<CGImage>> {
-	CGBitmapContextCreateImage(Some(context)).ok_or_eyre("Cannot render the HDR image.")
-}
-
-fn sdr_layer(bitmap: &RgbaImage) -> Result<CFRetained<CGImage>> {
+pub(super) fn sdr_layer(bitmap: &RgbaImage) -> Result<CFRetained<CGImage>> {
 	let data = CFData::from_bytes(bitmap.as_raw());
 	let provider =
 		CGDataProvider::with_cf_data(Some(&data)).ok_or_eyre("Invalid annotation pixels.")?;
@@ -269,6 +250,25 @@ fn sdr_layer(bitmap: &RgbaImage) -> Result<CFRetained<CGImage>> {
 		)
 	}
 	.ok_or_eyre("Invalid annotation image.")
+}
+
+fn bounds(width: usize, height: usize) -> CGRect {
+	CGRect::new(CGPoint::ZERO, CGSize::new(width as f64, height as f64))
+}
+
+fn canvas(width: usize, height: usize) -> Result<CFRetained<CGContext>> {
+	let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceExtendedLinearITUR_2020 }))
+		.ok_or_eyre("Missing extended linear color space.")?;
+	let flags = CGImageAlphaInfo::PremultipliedLast.0
+		| CGImageComponentInfo::Float.0
+		| CGImageByteOrderInfo::Order16Little.0;
+
+	unsafe { CGBitmapContextCreate(ptr::null_mut(), width, height, 16, 0, Some(&space), flags) }
+		.ok_or_eyre("Cannot allocate the HDR image.")
+}
+
+fn image(context: &CGContext) -> Result<CFRetained<CGImage>> {
+	CGBitmapContextCreateImage(Some(context)).ok_or_eyre("Cannot render the HDR image.")
 }
 
 #[cfg(test)]
@@ -369,11 +369,11 @@ mod tests {
 			rsnap_capture_core::RgbaExportImage::from_image(capture::draw_rgba(&source).unwrap()),
 		);
 
-		editor.begin(ToolbarItemKind::Mosaic, 130., 8., selection);
+		editor.begin(ToolbarItemKind::Mosaic, 130., 8., selection, Default::default());
 		editor.drag(178., 55., selection);
 		editor.end(selection);
 
-		let edit = editor.job(selection);
+		let edit = editor.job(selection, Default::default());
 		let edited = hdr::compose(source.clone(), Some(&edit), None, false, 1_000).unwrap();
 		let strip = hdr::bottom_strip(&edited, 32).unwrap();
 		let result = hdr::stitch(&[source, strip]).unwrap();

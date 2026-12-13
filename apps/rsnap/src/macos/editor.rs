@@ -11,12 +11,12 @@ use rsnap_capture_core::FrozenOverlayEditElement;
 use rsnap_capture_core::FrozenOverlayEditPoint;
 use rsnap_capture_core::{
 	DisplayPointRect, FrozenOverlayEditSession, FrozenOverlayEditStyle, FrozenOverlayEditText,
-	FrozenOverlayExportElement, GlobalRect, RgbaExportImage, ToolbarItemKind,
+	FrozenOverlayEditTextStyle, FrozenOverlayExportElement, GlobalRect, RgbaExportImage,
+	ToolbarItemKind,
 };
 
 pub(super) struct Editor {
 	edits: FrozenOverlayEditSession,
-	pub style: FrozenOverlayEditStyle,
 	base: Arc<RgbaExportImage>,
 	pub preview: Option<Arc<RenderImage>>,
 	pub rendering: bool,
@@ -26,7 +26,6 @@ impl Editor {
 	pub fn new(image: RgbaExportImage) -> Self {
 		Self {
 			edits: Default::default(),
-			style: Default::default(),
 			base: Arc::new(image),
 			preview: None,
 			rendering: false,
@@ -42,8 +41,15 @@ impl Editor {
 	pub fn is_empty(&self) -> bool {
 		!self.edits.keeps_frozen_selection_fixed()
 	}
-	pub fn begin(&mut self, tool: ToolbarItemKind, x: f64, y: f64, r: GlobalRect) -> bool {
-		self.edits.begin(tool, FrozenOverlayEditPoint::new(x, y), rect(r), self.style)
+	pub fn begin(
+		&mut self,
+		tool: ToolbarItemKind,
+		x: f64,
+		y: f64,
+		r: GlobalRect,
+		style: FrozenOverlayEditStyle,
+	) -> bool {
+		self.edits.begin(tool, FrozenOverlayEditPoint::new(x, y), rect(r), style)
 	}
 	pub fn drag(&mut self, x: f64, y: f64, r: GlobalRect) -> bool {
 		self.edits.update(FrozenOverlayEditPoint::new(x, y), rect(r))
@@ -66,10 +72,10 @@ impl Editor {
 	pub fn replace_text(&mut self, r: Range<usize>, s: &str) {
 		self.edits.replace_text_range(r, s);
 	}
-	pub fn finish_text(&mut self) -> bool {
-		self.edits.commit_text_edit(self.style.text)
+	pub fn finish_text(&mut self, style: FrozenOverlayEditTextStyle) -> bool {
+		self.edits.commit_text_edit(style)
 	}
-	pub fn job(&self, selection: GlobalRect) -> RenderJob {
+	pub fn job(&self, selection: GlobalRect, text_style: FrozenOverlayEditTextStyle) -> RenderJob {
 		let state = self.edits.snapshot();
 		let mut elements = state.elements;
 
@@ -85,7 +91,7 @@ impl Editor {
 			elements.push(FrozenOverlayEditElement::Text(FrozenOverlayEditText {
 				anchor: text.anchor,
 				text: text.text,
-				style: self.style.text,
+				style: text_style,
 			}));
 		}
 
@@ -108,14 +114,17 @@ pub(super) struct RenderJob {
 	elements: Vec<FrozenOverlayExportElement>,
 }
 impl RenderJob {
+	pub fn has_mosaic(&self) -> bool {
+		self.elements.iter().any(|e| matches!(e, FrozenOverlayExportElement::Mosaic(_)))
+	}
+
 	pub fn layer(&self) -> Result<Option<RgbaImage>> {
 		if self.elements.is_empty() {
 			return Ok(None);
 		}
 
 		rsnap_capture_core::render_frozen_annotation_layer(
-			self.source.width(),
-			self.source.height(),
+			self.source.as_image(),
 			self.selection,
 			&self.elements,
 		)

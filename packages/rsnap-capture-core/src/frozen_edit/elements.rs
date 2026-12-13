@@ -19,6 +19,14 @@ pub enum FrozenOverlayEditColor {
 	Blue,
 	/// Red annotation color.
 	Red,
+	/// Orange annotation color.
+	Orange,
+	/// Teal annotation color.
+	Teal,
+	/// Violet annotation color.
+	Violet,
+	/// Pink annotation color.
+	Pink,
 	/// Black annotation color.
 	Black,
 }
@@ -32,6 +40,10 @@ impl FrozenOverlayEditColor {
 			Self::Green => [92, 214, 149, 255],
 			Self::Blue => [102, 178, 255, 255],
 			Self::Red => [255, 107, 107, 255],
+			Self::Orange => [255, 149, 38, 255],
+			Self::Teal => [0, 173, 186, 255],
+			Self::Violet => [133, 92, 241, 255],
+			Self::Pink => [236, 66, 143, 255],
 			Self::Black => [24, 24, 24, 255],
 		}
 	}
@@ -217,11 +229,25 @@ impl Default for FrozenOverlayEditTextStyle {
 	}
 }
 
+/// Effect applied to one mosaic rectangle.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MosaicStyle {
+	/// Replace groups of pixels with blocks of color.
+	Pixelate,
+	/// Blur the image inside the rectangle.
+	Blur,
+	/// Cover the image with an opaque fill.
+	#[default]
+	Solid,
+}
+
 /// Full annotation style payload provided by the native host UI.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FrozenOverlayEditStyle {
 	/// Current pen and arrow style.
 	pub stroke: FrozenOverlayEditStrokeStyle,
+	/// Effect for new mosaic rectangles.
+	pub mosaic: MosaicStyle,
 	/// Current spotlight style.
 	pub spotlight: FrozenOverlayEditSpotlightStyle,
 	/// Current text style.
@@ -270,11 +296,14 @@ impl FrozenOverlayEditArrow {
 pub struct FrozenOverlayEditMosaic {
 	/// Mosaic rectangle in frozen capture point-space.
 	pub rect: FrozenOverlayEditRect,
+	/// Effect selected when the rectangle was drawn.
+	pub style: MosaicStyle,
 }
 impl FrozenOverlayEditMosaic {
 	fn export_element(self) -> FrozenOverlayExportElement {
 		FrozenOverlayExportElement::Mosaic(FrozenOverlayExportMosaic {
 			rect: self.rect.display_rect(),
+			style: self.style,
 		})
 	}
 }

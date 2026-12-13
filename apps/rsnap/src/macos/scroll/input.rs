@@ -1,89 +1,223 @@
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::ffi::c_void;
 use std::mem;
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
+use block2::RcBlock;
 use gpui::Window;
 use libc::RTLD_DEFAULT;
 use libc::pid_t;
 use objc2::MainThreadOnly as _;
 use objc2::rc::Retained;
-use objc2_app_kit::NSWindow;
+use objc2::runtime::AnyObject;
+use objc2_app_kit::{NSEvent, NSEventMask, NSEventType, NSWindow};
 use objc2_core_foundation::{
 	CFArray, CFDictionary, CFMachPort, CFNumber, CFRetained, CFRunLoop, CFRunLoopSource, CFString,
 	CFType, CGPoint, CGRect, CGSize, kCFRunLoopCommonModes,
 };
 use objc2_core_graphics::{
 	CGDisplayBounds, CGEvent, CGEventField, CGEventTapLocation, CGEventTapOptions,
-	CGEventTapPlacement, CGEventTapProxy, CGEventType, CGMainDisplayID, CGRectContainsRect,
-	CGRectMakeWithDictionaryRepresentation, CGRequestPostEventAccess, CGWindowListCopyWindowInfo,
+	CGEventTapPlacement, CGEventTapProxy, CGEventType, CGMainDisplayID, CGPreflightPostEventAccess,
+	CGRectContainsPoint, CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo,
 	CGWindowListOption, kCGWindowBounds, kCGWindowOwnerPID,
 };
 
-use crate::macos::platform;
-use rsnap_capture_core::GlobalRect;
+use crate::macos::{material::Frame, platform};
+use rsnap_capture_core::{GlobalRect, MonitorRect};
 
 type SetWindowLocation = unsafe extern "C" fn(*const CGEvent, CGPoint);
 
 const CANNOT_ROUTE: &str = "Cannot receive scrolling input.";
-const NO_TARGET: &str = "Select an area inside the window you want to scroll.";
 // The public window-under-pointer fields are annotations. This field carries
 // the delivery window in the Core Graphics event record.
 const DELIVERY_WINDOW: CGEventField = CGEventField(51);
 
 #[derive(Clone, Copy)]
-pub(in crate::macos) struct ManualSource {
-	pub id: u32,
+pub(in crate::macos) struct Source {
+	id: u32,
+	pid: pid_t,
 	bounds: CGRect,
 }
-impl ManualSource {
-	pub fn find(window: &Window, selection: GlobalRect) -> Result<Self, &'static str> {
-		let (_, _, id) = source_window(window, selection)?;
-		let (_, bounds) = window_info(id).ok_or(NO_TARGET)?;
-		let rect = CGRect::new(
+impl Source {
+	fn find(overlay: &NSWindow, point: CGPoint) -> Option<Self> {
+		let appkit =
+			CGPoint::new(point.x, CGDisplayBounds(CGMainDisplayID()).size.height - point.y);
+		let number = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
+			appkit,
+			overlay.windowNumber(),
+			overlay.mtm(),
+		);
+		let id = u32::try_from(number).ok().filter(|id| *id != 0)?;
+		let (pid, bounds) = window_info(id)?;
+
+		Some(Self { id, pid, bounds })
+	}
+	pub(super) fn aligned(self) -> bool {
+		window_info(self.id) == Some((self.pid, self.bounds))
+	}
+}
+
+pub(in crate::macos) struct WheelInput {
+	source: Option<Source>,
+	delivery: Option<Delivery>,
+	last_wheel: Rc<Cell<Option<Instant>>>,
+}
+impl WheelInput {
+	pub(super) fn begin(
+		window: &Window,
+		selection: GlobalRect,
+		toolbar: Frame,
+		monitor: MonitorRect,
+	) -> Result<Self, &'static str> {
+		let overlay = platform::native_view(window).and_then(|v| v.window()).ok_or(CANNOT_ROUTE)?;
+		let area = CGRect::new(
 			CGPoint::new(selection.x.into(), selection.y.into()),
 			CGSize::new(selection.width.into(), selection.height.into()),
 		);
+		let center = area.mid();
+		let source = Source::find(&overlay, center);
+		let last_wheel = Rc::new(Cell::new(None));
+		// Never prompt for event-posting access. With only Screen Recording,
+		// let macOS deliver gestures directly through the selected area.
+		let delivery = if let Some(target) = source
+			&& overlay.isKeyWindow()
+			&& CGPreflightPostEventAccess()
+			&& let Some(forward) =
+				Forward::begin(overlay.clone(), center, target, last_wheel.clone())
+		{
+			Delivery::Forward { _tap: forward }
+		} else {
+			let (x, y, w, h) = toolbar;
+			let controls = CGRect::new(
+				CGPoint::new(
+					f64::from(monitor.origin.x) + f64::from(x),
+					f64::from(monitor.origin.y) + f64::from(y),
+				),
+				CGSize::new(w.into(), h.into()),
+			);
 
-		if !CGRectContainsRect(bounds, rect) {
-			return Err(NO_TARGET);
-		}
+			Delivery::Direct {
+				_monitors: Direct::begin(overlay, area, controls, last_wheel.clone())?,
+			}
+		};
 
-		Ok(Self { id, bounds })
+		Ok(Self { source, delivery: Some(delivery), last_wheel })
 	}
-	pub(super) fn aligned(self) -> bool {
-		window_info(self.id).is_some_and(|(_, bounds)| bounds == self.bounds)
+	pub fn recently_scrolled(&self) -> bool {
+		self.last_wheel.get().is_some_and(|last| last.elapsed() < Duration::from_secs(1))
+	}
+	pub fn name(&self) -> &'static str {
+		match self.delivery {
+			Some(Delivery::Forward { .. }) => "anywhere",
+			_ => "manual",
+		}
+	}
+	pub fn source(&self) -> Option<Source> {
+		self.source
+	}
+	pub fn stop(&mut self) {
+		self.delivery.take();
 	}
 }
 
-pub(super) struct WheelInput {
+enum Delivery {
+	Forward { _tap: Forward },
+	Direct { _monitors: Direct },
+}
+
+struct Direct {
+	overlay: Retained<NSWindow>,
+	monitors: Vec<Retained<AnyObject>>,
+}
+impl Direct {
+	fn begin(
+		overlay: Retained<NSWindow>,
+		area: CGRect,
+		controls: CGRect,
+		last_wheel: Rc<Cell<Option<Instant>>>,
+	) -> Result<Self, &'static str> {
+		let window = overlay.clone();
+		let top = CGDisplayBounds(CGMainDisplayID()).size.height;
+		let update = move |event: Option<&NSEvent>| {
+			let mouse = NSEvent::mouseLocation();
+			let point = CGPoint::new(mouse.x, top - mouse.y);
+			let pass = CGRectContainsPoint(area, point) && !CGRectContainsPoint(controls, point);
+
+			if pass
+				&& event.is_some_and(|e| {
+					e.r#type() == NSEventType::ScrollWheel && e.scrollingDeltaY() != 0.
+				}) {
+				last_wheel.set(Some(Instant::now()));
+			}
+			if window.ignoresMouseEvents() != pass {
+				window.setIgnoresMouseEvents(pass);
+			}
+		};
+		let moved = update.clone();
+		let local = RcBlock::new(move |e: NonNull<NSEvent>| {
+			moved(Some(unsafe { e.as_ref() }));
+
+			e.as_ptr()
+		});
+		let moved = update.clone();
+		let global = RcBlock::new(move |e: NonNull<NSEvent>| moved(Some(unsafe { e.as_ref() })));
+		let mut direct = Self { overlay, monitors: Vec::new() };
+		let mask = NSEventMask::MouseMoved | NSEventMask::ScrollWheel;
+
+		// Local motion enters the selection. Global motion returns to the toolbar.
+		direct.monitors.push(
+			unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) }
+				.ok_or(CANNOT_ROUTE)?,
+		);
+		direct.monitors.push(
+			NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &global)
+				.ok_or(CANNOT_ROUTE)?,
+		);
+		direct.overlay.setHidesOnDeactivate(false);
+
+		update(None);
+
+		Ok(direct)
+	}
+}
+impl Drop for Direct {
+	fn drop(&mut self) {
+		for monitor in &self.monitors {
+			unsafe { NSEvent::removeMonitor(monitor) };
+		}
+
+		self.overlay.setIgnoresMouseEvents(false);
+	}
+}
+
+struct Forward {
 	source: CFRetained<CFRunLoopSource>,
 	route: Rc<Route>,
 }
-impl WheelInput {
-	pub(super) fn begin(window: &Window, selection: GlobalRect) -> Result<Self, &'static str> {
-		let (overlay, screen_point, number) = source_window(window, selection)?;
-		let (pid, bounds) = window_info(number).ok_or(NO_TARGET)?;
+impl Forward {
+	fn begin(
+		overlay: Retained<NSWindow>,
+		screen_point: CGPoint,
+		target: Source,
+		last_wheel: Rc<Cell<Option<Instant>>>,
+	) -> Option<Self> {
+		let Source { id, pid, bounds } = target;
 		let window_point =
 			CGPoint::new(screen_point.x - bounds.origin.x, screen_point.y - bounds.origin.y);
-		let set_window_location = window_location_setter()
-			.ok_or("Scroll capture is unavailable on this macOS version.")?;
-
-		if !CGRequestPostEventAccess() {
-			return Err("Allow event posting, or scroll in the original window.");
-		}
-
+		let set_window_location = window_location_setter()?;
 		let route = Rc::new(Route {
 			overlay,
 			screen_point,
 			window_point,
-			number: i64::from(number),
+			number: i64::from(id),
+			last_wheel,
 			pid,
 			set_window_location,
 			tap: OnceCell::new(),
 		});
-		let main = CFRunLoop::main().ok_or(CANNOT_ROUTE)?;
+		let main = CFRunLoop::main()?;
 		// The callback borrows the route on the main run loop. Drop invalidates
 		// the source and tap before releasing the route.
 		let tap = unsafe {
@@ -95,18 +229,17 @@ impl WheelInput {
 				Some(route_wheel),
 				Rc::as_ptr(&route).cast_mut().cast(),
 			)
-		}
-		.ok_or(CANNOT_ROUTE)?;
-		let source = CFMachPort::new_run_loop_source(None, Some(&tap), 0).ok_or(CANNOT_ROUTE)?;
+		}?;
+		let source = CFMachPort::new_run_loop_source(None, Some(&tap), 0)?;
 
 		route.tap.get_or_init(|| tap);
 		main.add_source(Some(&source), unsafe { kCFRunLoopCommonModes });
 
-		Ok(Self { source, route })
+		Some(Self { source, route })
 	}
 }
 
-impl Drop for WheelInput {
+impl Drop for Forward {
 	fn drop(&mut self) {
 		self.source.invalidate();
 
@@ -121,6 +254,7 @@ struct Route {
 	screen_point: CGPoint,
 	window_point: CGPoint,
 	number: i64,
+	last_wheel: Rc<Cell<Option<Instant>>>,
 	pid: pid_t,
 	set_window_location: SetWindowLocation,
 	tap: OnceCell<CFRetained<CFMachPort>>,
@@ -146,9 +280,20 @@ unsafe extern "C-unwind" fn route_wheel(
 		return event.as_ptr();
 	}
 
-	// Preserve the original wheel deltas and gesture phases. Posting directly
+	// Keep vertical deltas and gesture phases. Posting directly
 	// to the source window leaves the physical pointer and overlay hit region in place.
 	if let Some(wheel) = CGEvent::new_copy(Some(unsafe { event.as_ref() })) {
+		route.last_wheel.set(Some(Instant::now()));
+
+		// Lateral drift on a trackpad can move a table out of vertical alignment.
+		for field in [
+			CGEventField::ScrollWheelEventDeltaAxis2,
+			CGEventField::ScrollWheelEventPointDeltaAxis2,
+			CGEventField::ScrollWheelEventFixedPtDeltaAxis2,
+		] {
+			CGEvent::set_integer_value_field(Some(&wheel), field, 0);
+		}
+
 		CGEvent::set_location(Some(&wheel), route.screen_point);
 
 		unsafe { (route.set_window_location)(&*wheel, route.window_point) };
@@ -173,27 +318,6 @@ fn window_info(number: u32) -> Option<(pid_t, CGRect)> {
 
 	unsafe { CGRectMakeWithDictionaryRepresentation(Some(&dict), &mut bounds) }
 		.then_some((pid, bounds))
-}
-
-fn source_window(
-	window: &Window,
-	selection: GlobalRect,
-) -> Result<(Retained<NSWindow>, CGPoint, u32), &'static str> {
-	let overlay =
-		platform::native_view(window).and_then(|view| view.window()).ok_or(CANNOT_ROUTE)?;
-	let point = CGPoint::new(
-		f64::from(selection.x) + f64::from(selection.width) / 2.,
-		f64::from(selection.y) + f64::from(selection.height) / 2.,
-	);
-	let appkit_point =
-		CGPoint::new(point.x, CGDisplayBounds(CGMainDisplayID()).size.height - point.y);
-	let number = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
-		appkit_point,
-		overlay.windowNumber(),
-		overlay.mtm(),
-	);
-
-	Ok((overlay, point, u32::try_from(number).map_err(|_| NO_TARGET)?))
 }
 
 fn window_location_setter() -> Option<SetWindowLocation> {

@@ -275,4 +275,10 @@ fn draw_rows(bounds: NSRect, dirty: NSRect) {
 			));
 		}
 	}
+
+	// Keep a small, off-center subject above the scroll test area.
+	NSColor::whiteColor().setFill();
+	NSBezierPath::fillRect(rect(24., 8., 280., 80.));
+	NSColor::blackColor().setFill();
+	NSBezierPath::fillRect(rect(88., 29., 42., 18.));
 }

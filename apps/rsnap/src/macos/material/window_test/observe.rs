@@ -40,7 +40,13 @@ impl<'a> Report<'a> {
 		grid: Option<&RgbaImage>,
 	) -> Result<()> {
 		let scene = Scene::at(native);
-		let primary = Pattern::measure(img, scene.primary_frame());
+		let mut primary = Pattern::measure(img, scene.primary_frame());
+
+		if scene == Scene::Scrolled {
+			// The live toolbar crop has the opposite warm/cool bands to the static reference.
+			primary.broad = -primary.broad;
+		}
+
 		let size = Loupe::SIDE;
 		let pane = (32., 90., size, size);
 		let loupe = Pattern::measure(img, pane);

@@ -47,34 +47,48 @@ pub fn scroll_minimap_plan(input: ScrollMinimapInput) -> Option<ScrollMinimapPla
 		return None;
 	}
 
-	let right_space = max_x(input.bounds) - max_x(input.selection) - input.gap - input.margin;
-	let left_space = input.selection.x - input.bounds.x - input.gap - input.margin;
-	let (use_right, side_space) = if right_space >= input.minimum_width {
-		(true, right_space)
-	} else if left_space >= input.minimum_width {
-		(false, left_space)
-	} else {
-		(right_space >= left_space, right_space.max(left_space))
-	};
-	let max_height = input.bounds.height - input.margin * 2.0;
-	let aspect_height_per_width = input.export_height / input.export_width;
-	let height_limited_width = max_height / aspect_height_per_width.max(f64::MIN_POSITIVE);
-	let width = input.preferred_width.min(side_space).min(height_limited_width);
+	let bounds = inset_rect(input.bounds, input.margin);
+	let minimum = input.minimum_width.min(input.preferred_width);
+	let compact = minimum * 0.55;
 
-	if width < input.minimum_width.min(input.preferred_width) * 0.55 {
+	if bounds.width < compact || bounds.height < minimum {
 		return None;
 	}
 
-	let height = width * aspect_height_per_width;
-	let max_y = input.margin.max(max_y(input.bounds) - input.margin - height);
-	let y = (mid_y(input.selection) - height / 2.0).clamp(input.margin, max_y);
-	let x = if use_right {
+	let right_space = max_x(bounds) - max_x(input.selection) - input.gap;
+	let left_space = input.selection.x - bounds.x - input.gap;
+	let use_right = right_space >= minimum || (left_space < minimum && right_space >= left_space);
+	let side_space = if use_right { right_space } else { left_space };
+	// A full-width selection leaves no room outside it. Keep the preview on the overlay.
+	let inside = side_space < compact;
+	let max_width = input.preferred_width.min(if inside { bounds.width } else { side_space });
+	let aspect = input.export_height / input.export_width;
+	let padding = 2.0 * input.image_inset;
+	// Keep the usual inset. Fit long pages and shallow strips inside a visible frame.
+	let image_width = (max_width - padding).min((bounds.height - padding) / aspect);
+	let image_height = if image_width * aspect < compact - padding {
+		image_width * aspect
+	} else {
+		(max_width * aspect).clamp(compact, bounds.height) - padding
+	};
+	let width = (image_width + padding).max(compact);
+	let height = (image_height + padding).max(compact);
+	let upper_y = (max_y(bounds) - height).max(bounds.y);
+	let y = (mid_y(input.selection) - height / 2.0).clamp(bounds.y, upper_y);
+	let x = if inside {
+		max_x(bounds) - width
+	} else if use_right {
 		max_x(input.selection) + input.gap
 	} else {
 		input.selection.x - input.gap - width
 	};
 	let frame = DisplayPointRect::new(x, y, width, height);
-	let image_frame = inset_rect(frame, input.image_inset);
+	let image_frame = DisplayPointRect::new(
+		x + (width - image_width) / 2.0,
+		y + (height - image_height) / 2.0,
+		image_width,
+		image_height,
+	);
 
 	if !rect_is_valid(image_frame) {
 		return None;
@@ -208,6 +222,39 @@ mod tests {
 		let plan = minimap::scroll_minimap_plan(input).expect("left-side minimap plan");
 
 		assert_eq!(plan.frame, DisplayPointRect::new(24.0, 54.0, 96.0, 192.0));
+	}
+
+	#[test]
+	fn full_width_selection_keeps_the_preview_inside_an_offset_display() {
+		let mut input = test_input(DisplayPointRect::new(-490., -250., 480., 240.));
+
+		input.bounds = DisplayPointRect::new(-500., -250., 500., 500.);
+		input.export_width = 480.;
+		input.export_height = 240.;
+
+		let plan = minimap::scroll_minimap_plan(input).expect("inset preview");
+
+		assert_eq!(plan.frame, DisplayPointRect::new(-106., -154., 96., 48.));
+	}
+
+	#[test]
+	fn extreme_aspect_ratios_keep_the_whole_preview_and_marker_visible() {
+		let mut input = test_input(DisplayPointRect::new(100., 100., 100., 100.));
+
+		for (width, height) in [(100., 10_000.), (2_000., 100.)] {
+			input.export_width = width;
+			input.export_height = height;
+			input.viewport_top_pixels = height - input.viewport_height_pixels;
+
+			let plan = minimap::scroll_minimap_plan(input).expect("scaled preview");
+			let image = plan.image_frame;
+			let marker = plan.viewport_frame.expect("viewport marker");
+
+			assert!(plan.frame.y >= 10. && minimap::max_y(plan.frame) <= 490.);
+			assert!((image.width * height - image.height * width).abs() < 1e-6);
+			assert!((marker.y - image.y).abs() < 1e-6);
+			assert!(marker.height > 0. && marker.height <= image.height + 1e-6);
+		}
 	}
 
 	#[test]

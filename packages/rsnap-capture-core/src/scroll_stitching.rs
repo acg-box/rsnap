@@ -18,6 +18,7 @@ pub struct ScrollStitchSession {
 	export: Arc<RgbaExportImage>,
 	preview: RgbaImage,
 	viewport_height: u32,
+	rewind: Option<(u32, Samples)>,
 	history: Vec<Append>,
 }
 impl ScrollStitchSession {
@@ -34,6 +35,7 @@ impl ScrollStitchSession {
 			reference: Samples::new(&frame),
 			overlap_missing: false,
 			viewport_height: frame.height(),
+			rewind: None,
 			export: Arc::new(RgbaExportImage::from_image(frame)),
 			preview,
 			history: Vec::new(),
@@ -49,19 +51,28 @@ impl ScrollStitchSession {
 
 		let next = Samples::new(&frame);
 		let previous_gap = self.overlap_missing;
+		let frontier = self.export.height() - frame.height();
 		let stride = frame.width() as usize * 4;
-		let frontier = (self.export.height() - frame.height()) as usize * stride;
-		// Sparse samples propose shifts. Verify the whole overlap so a changed
-		// digit between sample columns cannot join unrelated rows in a table.
-		let motion = self.reference.motion_to(&next, |old, new, count| {
-			let old = frontier + old * stride;
-			let new = new * stride;
-			let bytes = count * stride;
-			let a = &self.export.as_raw()[old..old + bytes];
-			let b = &frame.as_raw()[new..new + bytes];
+		let locate = |reference: &Samples, offset: u32| {
+			let base = offset as usize * stride;
 
-			a == b || a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 2)
-		});
+			reference.motion_to(&next, &self.export.as_raw()[base..], &frame)
+		};
+		let mut motion = locate(&self.reference, frontier);
+
+		if matches!(motion, Motion::Gap | Motion::Uncertain)
+			&& let Some((back, reference)) = &self.rewind
+			&& let Some(offset) = frontier.checked_sub(*back)
+		{
+			// Follow a rewind across several viewports. Only the committed
+			// frontier can authorize an append.
+			motion = match locate(reference, offset) {
+				Motion::Up { rows } if rows <= offset => Motion::Up { rows: back + rows },
+				Motion::Down { rows, .. } if rows < *back => Motion::Up { rows: back - rows },
+				Motion::Stationary => Motion::Up { rows: *back },
+				_ => motion,
+			};
+		}
 
 		match motion {
 			Motion::Gap => self.overlap_missing = true,
@@ -71,7 +82,16 @@ impl ScrollStitchSession {
 
 		let (growth, replace) = match motion {
 			Motion::Down { rows, replace } => (rows, replace),
-			Motion::Up => return Ok(ScrollStitchObserveOutcome::UnsupportedDirection),
+			Motion::Up { rows } => {
+				self.rewind = Some((rows, next));
+
+				return Ok(ScrollStitchObserveOutcome::UnsupportedDirection);
+			},
+			Motion::Stationary => {
+				self.rewind = None;
+
+				return Ok(ScrollStitchObserveOutcome::NoChange);
+			},
 			_ => return Ok(ScrollStitchObserveOutcome::NoChange),
 		};
 		let width = frame.width();
@@ -110,6 +130,7 @@ impl ScrollStitchSession {
 
 		self.history.push(Append {
 			previous_gap,
+			previous_rewind: self.rewind.take(),
 			reference: mem::replace(&mut self.reference, next),
 			height: keep,
 			tail,
@@ -154,10 +175,13 @@ impl ScrollStitchSession {
 		self.export.clone()
 	}
 
-	/// Returns the current committed viewport top offset in pixels.
+	/// Returns the last verified viewport position within the stitched image.
 	#[must_use]
 	pub fn current_viewport_top_y(&self) -> i32 {
-		i32::try_from(self.export.height() - self.viewport_height).unwrap_or(i32::MAX)
+		let frontier = self.export.height() - self.viewport_height;
+
+		i32::try_from(frontier.saturating_sub(self.rewind.as_ref().map_or(0, |(back, _)| *back)))
+			.unwrap_or(i32::MAX)
 	}
 
 	/// Reverts the last committed append, when one exists.
@@ -169,6 +193,7 @@ impl ScrollStitchSession {
 
 		self.reference = last.reference;
 		self.overlap_missing = last.previous_gap;
+		self.rewind = last.previous_rewind;
 
 		restore(Arc::make_mut(&mut self.export).as_image_mut(), last.height, &last.tail);
 		restore(&mut self.preview, last.preview_height, &last.preview_tail);
@@ -179,6 +204,7 @@ impl ScrollStitchSession {
 
 struct Append {
 	previous_gap: bool,
+	previous_rewind: Option<(u32, Samples)>,
 	reference: Samples,
 	height: u32,
 	tail: Vec<u8>,
@@ -304,8 +330,7 @@ mod tests {
 		assert_eq!(stitch.export().as_raw(), viewport(&doc, 0, 371, 12).as_raw());
 		assert_eq!(frozen.height(), 425);
 	}
-	#[test]
-	fn repetitive_list_rows_use_text_to_disambiguate_fast_motion() {
+	fn text_page() -> RgbaImage {
 		let mut doc = RgbaImage::from_pixel(400, 1_600, Rgba([250, 250, 250, 255]));
 
 		for line in 0..65_usize {
@@ -326,6 +351,176 @@ mod tests {
 			}
 		}
 
+		doc
+	}
+
+	#[test]
+	fn a_text_page_reconnects_after_a_jump_despite_the_fixed_toolbar_and_floating_actions() {
+		let doc = text_page();
+		let frame = |offset, phase: u8| {
+			let mut frame = viewport(&doc, offset, 320, 24);
+
+			for y in 0..320 {
+				for x in 0..32 {
+					frame.put_pixel(x, y, Rgba([60, y as u8, 120, 255]));
+				}
+			}
+			for y in 6..14 {
+				for x in 60..102 {
+					frame.put_pixel(x, y, Rgba([phase, 64, 64, 255]));
+				}
+			}
+			for y in 228..260_u32 {
+				for x in 188..220_u32 {
+					let radius = x.abs_diff(204).pow(2) + y.abs_diff(244).pow(2);
+
+					if (14 * 14..15 * 15).contains(&radius) {
+						frame.put_pixel(x, y, Rgba([28, 61, 186, 255]));
+					}
+				}
+			}
+
+			if phase > 100 {
+				for y in 105..121 {
+					for x in 254..300 {
+						frame.put_pixel(x, y, Rgba([86, 100, 145, 255]));
+					}
+				}
+			}
+
+			frame
+		};
+		let mut session = ScrollStitchSession::new(frame(0, 0), 96).unwrap();
+
+		for (from, to, phase) in [(0, 72, 130), (72, 118, 40), (118, 235, 210), (235, 268, 90)] {
+			if from == 118 {
+				assert_eq!(
+					session.observe(frame(810, 180)).unwrap(),
+					ScrollStitchObserveOutcome::NoChange
+				);
+				assert!(session.overlap_missing());
+				assert_eq!(
+					session.observe(frame(118, 175)).unwrap(),
+					ScrollStitchObserveOutcome::NoChange
+				);
+				assert!(!session.overlap_missing());
+			}
+
+			assert_eq!(
+				session.observe(frame(to, phase)).unwrap(),
+				ScrollStitchObserveOutcome::Committed { growth_rows: to - from },
+				"offset {to}"
+			);
+			assert!(!session.overlap_missing());
+		}
+
+		let text = |view: &RgbaImage| imageops::crop_imm(view, 32, 24, 156, 540).to_image();
+
+		assert!(text(session.export()) == text(&doc));
+	}
+
+	#[test]
+	fn changed_prices_in_an_otherwise_matching_dark_table_are_not_a_floating_control() {
+		let mut doc = text_page();
+
+		for pixel in doc.pixels_mut() {
+			let shade = 255 - pixel[0];
+
+			*pixel = Rgba([shade, shade, shade, 255]);
+		}
+
+		let initial = viewport(&doc, 0, 320, 10);
+		let mut session = ScrollStitchSession::new(initial.clone(), 96).unwrap();
+		let mut next = viewport(&doc, 70, 320, 10);
+
+		for (digit, value) in "829565".chars().enumerate() {
+			for (y, bits) in BASIC_FONTS.get(value).unwrap().iter().enumerate() {
+				for x in 0..8 {
+					let shade = if bits & (1 << x) != 0 { 223 } else { 5 };
+
+					next.put_pixel(
+						(105 + digit * 8 + x) as u32,
+						104 + y as u32,
+						Rgba([shade, shade, shade, 255]),
+					);
+				}
+			}
+		}
+
+		assert_eq!(session.observe(next).unwrap(), ScrollStitchObserveOutcome::NoChange);
+		assert!(session.export() == &initial);
+		assert_eq!(
+			session.observe(viewport(&doc, 70, 320, 10)).unwrap(),
+			ScrollStitchObserveOutcome::Committed { growth_rows: 70 }
+		);
+	}
+
+	#[test]
+	fn small_rendering_differences_allow_a_verified_rewind_and_recovery() {
+		let doc = page(440, 620);
+		let frame = |offset: u32| {
+			let mut view = viewport(&doc, offset, 180, 0);
+
+			for (x, y, pixel) in view.enumerate_pixels_mut() {
+				let noise = ((x * 83 + y * 17) % 5) as i8 - 2;
+
+				for c in &mut pixel.0[..3] {
+					*c = c.saturating_add_signed(noise);
+				}
+			}
+
+			view
+		};
+		let mut session = ScrollStitchSession::new(frame(0), 96).unwrap();
+
+		for (offset, expected, gap) in [
+			(34, 34, false),
+			(357, 34, true),
+			(76, 76, false),
+			(125, 125, false),
+			(40, 40, false),
+			(164, 164, false),
+		] {
+			session.observe(frame(offset)).unwrap();
+
+			assert_eq!(session.current_viewport_top_y(), expected, "offset {offset}");
+			assert_eq!(session.overlap_missing(), gap);
+		}
+
+		assert_eq!(session.export().height(), 344);
+	}
+
+	#[test]
+	fn rewinding_more_than_a_viewport_tracks_the_capture_without_changing_it() {
+		let doc = page(192, 980);
+		let frame = |y| viewport(&doc, y, 180, 16);
+		let mut session = ScrollStitchSession::new(frame(0), 96).unwrap();
+
+		for y in [80, 160, 240, 320] {
+			session.observe(frame(y)).unwrap();
+			session.discard_undo_history();
+		}
+
+		let original = session.export_snapshot();
+
+		for y in [244, 162, 72, 10, 111, 205, 306] {
+			session.observe(frame(y)).unwrap();
+
+			assert!(!session.overlap_missing(), "offset {y}");
+			assert_eq!(session.current_viewport_top_y(), y as i32);
+			assert!(session.export() == original.as_image());
+		}
+
+		assert_eq!(
+			session.observe(frame(389)).unwrap(),
+			ScrollStitchObserveOutcome::Committed { growth_rows: 69 }
+		);
+		assert!(session.export() == &viewport(&doc, 0, 569, 16));
+	}
+
+	#[test]
+	fn repetitive_list_rows_use_text_to_disambiguate_fast_motion() {
+		let doc = text_page();
 		let mut session = ScrollStitchSession::new(viewport(&doc, 0, 320, 15), 87).unwrap();
 
 		for far_offset in [700, 845, 968, 1_180] {
@@ -355,18 +550,78 @@ mod tests {
 	}
 
 	#[test]
+	fn a_scrollbar_can_appear_move_and_disappear_while_the_body_scrolls() {
+		let doc = page(720, 900);
+		let frame = |offset, height, thumb: Option<u32>| {
+			let mut view = viewport(&doc, offset, height, 12);
+
+			for y in 12..height - 12 {
+				for x in 696..720 {
+					let on_thumb = (702..714).contains(&x)
+						&& thumb.is_some_and(|top| (top..top + 60).contains(&y));
+					let shade = if on_thumb { 90 } else { 250 };
+
+					view.put_pixel(x, y, Rgba([shade, shade, shade, 255]));
+				}
+			}
+
+			view
+		};
+		let mut stitch = ScrollStitchSession::new(frame(0, 320, None), 96).unwrap();
+		let mut previous = 0;
+
+		for (offset, thumb) in [(60, Some(126)), (63, Some(127)), (166, Some(161)), (204, None)] {
+			assert_eq!(
+				stitch.observe(frame(offset, 320, thumb)).unwrap(),
+				ScrollStitchObserveOutcome::Committed { growth_rows: offset - previous }
+			);
+
+			let expected = frame(0, 320 + offset, thumb.map(|top| offset + top));
+
+			assert!(stitch.export() == &expected, "Unexpected seam at {offset}");
+
+			previous = offset;
+		}
+	}
+
+	#[test]
+	fn changing_header_shadow_does_not_block_a_verified_body_scroll() {
+		let doc = page(720, 600);
+		let mut stitch = ScrollStitchSession::new(viewport(&doc, 0, 320, 12), 96).unwrap();
+		let mut next = viewport(&doc, 64, 320, 12);
+
+		for y in 12..18 {
+			for x in 0..720 {
+				let pixel = next.get_pixel_mut(x, y);
+
+				pixel.0[0] /= 2;
+			}
+		}
+
+		assert_eq!(
+			stitch.observe(next).unwrap(),
+			ScrollStitchObserveOutcome::Committed { growth_rows: 64 }
+		);
+		assert!(stitch.export() == &viewport(&doc, 0, 384, 12));
+	}
+
+	#[test]
 	fn conflicting_text_between_sample_columns_invalidates_the_overlap() {
 		let doc = page(1_440, 600);
 		let initial = viewport(&doc, 0, 240, 10);
-		let mut next = viewport(&doc, 79, 240, 10);
 		let mut session = ScrollStitchSession::new(initial.clone(), 96).unwrap();
 
-		for y in 40..52 {
-			next.put_pixel(0, y, Rgba([255, 255, 255, 255]));
+		for column in [0, 1_438] {
+			let mut next = viewport(&doc, 79, 240, 10);
+
+			for y in 40..52 {
+				next.put_pixel(column, y, Rgba([255, 255, 255, 255]));
+			}
+
+			assert_eq!(session.observe(next).unwrap(), ScrollStitchObserveOutcome::NoChange);
+			assert_eq!(session.export(), &initial);
 		}
 
-		assert_eq!(session.observe(next).unwrap(), ScrollStitchObserveOutcome::NoChange);
-		assert_eq!(session.export(), &initial);
 		assert_eq!(
 			session.observe(viewport(&doc, 79, 240, 10)).unwrap(),
 			ScrollStitchObserveOutcome::Committed { growth_rows: 79 }
@@ -399,6 +654,21 @@ mod tests {
 		assert_eq!(stitch.observe(next).unwrap(), ScrollStitchObserveOutcome::NoChange);
 		assert!(!stitch.overlap_missing());
 		assert_eq!(stitch.export(), &initial);
+	}
+
+	#[test]
+	fn preview_tracks_a_verified_rewind_without_shortening_the_export() {
+		let doc = page(160, 400);
+		let mut stitch = ScrollStitchSession::new(viewport(&doc, 0, 160, 0), 48).unwrap();
+
+		stitch.observe(viewport(&doc, 90, 160, 0)).unwrap();
+
+		for offset in [65, 12, 90] {
+			stitch.observe(viewport(&doc, offset, 160, 0)).unwrap();
+
+			assert_eq!(stitch.current_viewport_top_y(), offset as i32);
+			assert!(stitch.export() == &viewport(&doc, 0, 250, 0));
+		}
 	}
 
 	#[test]
