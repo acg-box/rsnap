@@ -1,4 +1,4 @@
-use crate::DisplayPointRect;
+use crate::{DisplayPointRect, MosaicStyle};
 
 /// Point-space coordinate used by frozen-overlay export annotations.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,6 +68,8 @@ pub struct FrozenOverlayExportArrow {
 pub struct FrozenOverlayExportMosaic {
 	/// Mosaic rectangle in frozen capture point-space.
 	pub rect: DisplayPointRect,
+	/// Effect applied to this rectangle.
+	pub style: MosaicStyle,
 }
 
 /// Spotlight export annotation.

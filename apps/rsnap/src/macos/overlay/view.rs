@@ -11,10 +11,9 @@ use objc2_quartz_core::CATransaction;
 use crate::macos::foreground::{Chrome, Content};
 use crate::macos::material::Frame;
 use crate::macos::material::{self, Backdrop};
-use crate::macos::overlay::chrome::{self, HALO};
+use crate::macos::overlay::chrome::{self, HALO, TOOLBAR_HEIGHT};
 use crate::macos::overlay::{Overlay, Phase};
 use crate::macos::platform;
-use crate::macos::scroll::Mode;
 use crate::macos::selection::Selection;
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::Rgb;
@@ -25,13 +24,16 @@ use rsnap_capture_core::{
 impl Overlay {
 	fn capture_surface(&self, cx: &mut Context<Self>) -> Stateful<Div> {
 		let live = self.core.scene_model().mode == CaptureMode::Live;
+		let scrolling = self.scroll.is_some();
 
 		if let Some(material) = &self.material {
-			material.selection.set_hit_region(live && (self.quick || !material.liquid));
+			material
+				.selection
+				.set_hit_region(scrolling || (live && (self.quick || !material.liquid)));
 		}
 
 		gpui::div()
-			.bg(if live && self.material.is_none() {
+			.bg(if (live || scrolling) && self.material.is_none() {
 				gpui::rgba(0x00000001)
 			} else {
 				gpui::rgba(0)
@@ -151,6 +153,38 @@ impl Overlay {
 }
 
 impl Overlay {
+	// Clear glass shows the document behind the toolbar, which can be much
+	// lighter or darker than the system appearance. Sample across the icon row.
+	fn toolbar_dark(&self, frame: Frame, above: bool, default: bool) -> bool {
+		if !self.material.as_ref().is_some_and(|m| m.liquid && m.clear) {
+			return default;
+		}
+
+		let live = self.live.as_ref().and_then(|feed| feed.snapshot());
+		let Some(pixels) = live.as_ref().or(self.frame.pixels.as_ref()) else { return default };
+		let m = self.frame.monitor;
+		let bounds = DisplayPointRect::new(0., 0., m.width.into(), m.height.into());
+		let (x, top, w, height) = frame;
+		let h = TOOLBAR_HEIGHT;
+		let y = if above { top + height - h } else { top };
+
+		pixels
+			.with_pixels(|image| {
+				let mut brightness = 0;
+
+				for i in 0..24 {
+					let x = f64::from(x) + f64::from(w) * (f64::from(i) + 0.5) / 24.;
+					let y = bounds.height - f64::from(y + h * (0.25 + (i % 3) as f32 * 0.25));
+					let Some((_, _, rgb)) = image.sample_at(bounds, x, y) else { return default };
+
+					brightness +=
+						299 * u32::from(rgb.r) + 587 * u32::from(rgb.g) + 114 * u32::from(rgb.b);
+				}
+
+				brightness < 24 * 128_000
+			})
+			.unwrap_or(default)
+	}
 	fn place_native(
 		&self,
 		primary: Frame,
@@ -162,7 +196,7 @@ impl Overlay {
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
 		let dragging = !frozen && scene.live_selection_preview.is_some();
-		let show_primary = self.scroll_choice.is_none() && (frozen || (!self.quick && !dragging));
+		let show_primary = frozen || (!self.quick && !dragging);
 		let m = self.frame.monitor;
 		let selection = scene
 			.frozen_selection
@@ -179,7 +213,7 @@ impl Overlay {
 			}
 
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
-				Some(image) if self.scroll.is_some() && self.scroll_choice.is_none() => {
+				Some(image) if self.scroll.is_some() => {
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
 				},
 				Some(_) => Backdrop::Frozen,
@@ -194,7 +228,11 @@ impl Overlay {
 						.toolbar_items
 						.iter()
 						.map(|i| {
-							(chrome::glyph(i.kind), i.selected, self.enabled(i.kind, i.enabled))
+							(
+								chrome::glyph(i.kind),
+								self.selected(i.kind, i.selected),
+								self.enabled(i.kind, i.enabled),
+							)
 						})
 						.collect();
 
@@ -452,15 +490,6 @@ impl Overlay {
 }
 impl Render for Overlay {
 	fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		if self.scroll_choice.is_none()
-			&& self.scroll.as_ref().is_some_and(|scroll| scroll.mode == Mode::Manual)
-		{
-			return gpui::div()
-				.id("manual-scroll")
-				.size_full()
-				.child(self.manual_scroll_surface(cx));
-		}
-
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
 		let m = self.frame.monitor;
@@ -471,7 +500,7 @@ impl Render for Overlay {
 			return root;
 		}
 		if self.frame.native_image.is_some()
-			&& (self.scroll.is_none() || self.scroll_choice.is_some())
+			&& self.scroll.is_none()
 			&& self.material.is_none()
 			&& let Some(image) = self.frame.render_image()
 		{
@@ -502,6 +531,7 @@ impl Render for Overlay {
 
 			(hud, hud.1 > m.height as f32 * 0.5)
 		};
+		let dark = if frozen { self.toolbar_dark(primary, grows_up, dark) } else { dark };
 		let mut fallback = None;
 
 		if frozen {
@@ -513,10 +543,7 @@ impl Render for Overlay {
 		} else {
 			fallback = self.update_live_at(primary, dark);
 		}
-
-		if let Some(frame) = self.scroll_choice {
-			root = root.child(self.scroll_choices(frame, cx));
-		} else if frozen {
+		if frozen {
 			if let Some(preview) = scene.frozen_selection.and_then(|r| self.minimap(r, dark)) {
 				root = root.child(preview);
 			}
@@ -531,14 +558,14 @@ impl Render for Overlay {
 			root = self.live_chrome(root, primary, fallback, dark);
 		}
 
-		if self.scroll_choice.is_none()
-			&& let Some(message) = scene
-				.status_message
-				.clone()
-				.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
+		if let Some(message) = scene
+			.status_message
+			.clone()
+			.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
 		{
 			root = root.child(chrome::status_message(primary, grows_up, m.height as f32, message));
 		}
+
 		if self.editor.as_ref().is_some_and(|e| e.editing_text()) {
 			let entity = cx.entity();
 			let focus = self.focus.clone();

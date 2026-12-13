@@ -32,12 +32,14 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 | Area, window, or display | Press **⌥X**. Drag an area, click a highlighted window, or click the desktop with no window highlighted to capture the display. |
 | Pixel inspection | Read the sRGB hex color at the pointer. Press **Tab** for the 9 × 9 magnifier. The on-screen controls support Liquid Glass on macOS 26. |
 | Capture an open menu | Press **⌥⇧X**. Quick Screenshot keeps the source app in focus while you select. |
-| Mark up a capture | Use the toolbar to add an arrow, pen stroke, text, or spotlight, or hide a detail with mosaic. Use **⌘Z** and **⌘⇧Z** to undo and redo. |
+| Mark up a capture | Use the toolbar to add arrows, pen strokes, text, or a spotlight. Use **⌘Z** and **⌘⇧Z** to undo and redo. |
+| Style an annotation | Select Pen, Arrow, Text, or Spotlight and choose a color. Drag the size value left or right, or click **−** or **+** for a smaller adjustment. |
+| Hide a detail | Select **Mosaic**. Choose **Solid** (default), **Pixelate**, or **Blur**, then drag over the area. Use **Solid** for confidential information. |
 | Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject on each axis where it fits. |
-| Capture a scrolling area | Select the content and press **S**. Choose **Scroll in Original Window**, then scroll in the source window. Use the floating controls to copy or save the result. Keep fixed sidebars outside the selection. |
+| Capture a scrolling area | Drag to select the content, then press **S** or click **Scroll**. Scroll down inside the selection. The side preview shows the stitched image. Keep fixed sidebars outside the selection. |
 | Copy or save | Use **Space** or **⌘S**. Press **Esc** to close the capture. |
 
-**Scroll in Original Window** uses the existing Screen Recording permission. Choose **Scroll from Anywhere** if you want to scroll with the pointer anywhere on screen. macOS requires permission to send scroll events for this option.
+Scroll capture works with Screen Recording access. If Rsnap already has permission to send scroll events, you can also scroll with the pointer outside the selection.
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
 

@@ -13,13 +13,10 @@ pub use model::{
 use std::f32::consts::PI;
 
 use color_eyre::eyre::{self, Result};
-use image::{
-	Rgba, RgbaImage,
-	imageops::{self, FilterType},
-};
+use image::{Rgba, RgbaImage};
 
 use crate::text_rendering::{self, RasterTextAnnotation};
-use crate::{DisplayPointRect, point::PixelPoint};
+use crate::{DisplayPointRect, MosaicStyle, RectPoints, mosaic, point::PixelPoint};
 
 const SPOTLIGHT_VISIBLE_NUMERATOR: u16 = 173;
 const STROKE_EXPORT_ALPHA: f32 = 0.96;
@@ -31,14 +28,6 @@ struct ArrowGeometry {
 	shaft_end: PixelPoint,
 	head_left: PixelPoint,
 	head_right: PixelPoint,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct PixelRect {
-	x: u32,
-	y: u32,
-	width: u32,
-	height: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -107,7 +96,7 @@ impl ExportTransform {
 		Some(FloatRect { x: origin.x, y: origin.y, width: size.x, height: size.y })
 	}
 
-	fn integral_image_rect(self, rect: DisplayPointRect) -> Option<PixelRect> {
+	fn integral_image_rect(self, rect: DisplayPointRect) -> Option<RectPoints> {
 		let rect = self.float_rect(rect)?;
 		let left = rect.x.floor().max(0.0);
 		let top = rect.y.floor().max(0.0);
@@ -118,29 +107,12 @@ impl ExportTransform {
 			return None;
 		}
 
-		Some(PixelRect {
+		Some(RectPoints {
 			x: left as u32,
 			y: top as u32,
 			width: (right - left) as u32,
 			height: (bottom - top) as u32,
 		})
-	}
-
-	fn source_image_rect(self, rect: DisplayPointRect) -> Option<DisplayPointRect> {
-		if !valid_rect(rect) {
-			return None;
-		}
-
-		let right = rect.x + rect.width;
-		let bottom = rect.y + rect.height;
-		let selection_bottom = self.selection.y + self.selection.height;
-
-		Some(DisplayPointRect::new(
-			(rect.x - self.selection.x) * self.scale_x,
-			(selection_bottom - bottom) * self.scale_y,
-			(right - rect.x) * self.scale_x,
-			(bottom - rect.y) * self.scale_y,
-		))
 	}
 }
 
@@ -157,29 +129,33 @@ pub fn render_frozen_overlay_export_rgba(
 ) -> Result<RgbaImage> {
 	let image = rgba_image_from_bytes(width, height, rgba)?;
 
-	render_annotations(image, selection, elements, false)
+	render_annotations(image, selection, elements, None)
 }
 
 /// Render annotations onto a transparent layer for compositing over native HDR pixels.
 pub fn render_frozen_annotation_layer(
-	width: u32,
-	height: u32,
+	source: &RgbaImage,
 	selection: DisplayPointRect,
 	elements: &[FrozenOverlayExportElement],
 ) -> Result<RgbaImage> {
-	render_annotations(RgbaImage::new(width, height), selection, elements, true)
+	render_annotations(
+		RgbaImage::new(source.width(), source.height()),
+		selection,
+		elements,
+		Some(source),
+	)
 }
 
 fn render_annotations(
 	mut image: RgbaImage,
 	selection: DisplayPointRect,
 	elements: &[FrozenOverlayExportElement],
-	layer: bool,
+	layer_source: Option<&RgbaImage>,
 ) -> Result<RgbaImage> {
 	let transform = ExportTransform::new(selection, image.width(), image.height())?;
 
-	apply_mosaics(&mut image, transform, elements);
-	apply_spotlights(&mut image, transform, elements, layer);
+	apply_mosaics(&mut image, layer_source, transform, elements);
+	apply_spotlights(&mut image, transform, elements, layer_source.is_some());
 	render_pen_annotations(&mut image, transform, elements);
 	render_arrow_annotations(&mut image, transform, elements);
 	render_text_annotations(&mut image, transform, elements);
@@ -208,37 +184,31 @@ fn rgba_image_from_bytes(width: u32, height: u32, rgba: &[u8]) -> Result<RgbaIma
 
 fn apply_mosaics(
 	image: &mut RgbaImage,
+	layer_source: Option<&RgbaImage>,
 	transform: ExportTransform,
 	elements: &[FrozenOverlayExportElement],
 ) {
+	let mut masks = Vec::new();
+
 	for element in elements {
 		let FrozenOverlayExportElement::Mosaic(annotation) = element else {
 			continue;
 		};
+		let Some(rect) = transform.integral_image_rect(annotation.rect) else {
+			continue;
+		};
 
-		apply_mosaic(image, transform, annotation.rect);
+		// Seed the HDR layer once, before any overlapping masks modify the pixels.
+		if let Some(source) = layer_source
+			&& annotation.style != MosaicStyle::Solid
+		{
+			copy_rect(image, source, rect);
+		}
+
+		masks.push((rect, annotation.style));
 	}
-}
 
-fn apply_mosaic(image: &mut RgbaImage, transform: ExportTransform, rect: DisplayPointRect) {
-	let Some(destination) = transform.integral_image_rect(rect) else {
-		return;
-	};
-	let Some(source_rect) = transform.source_image_rect(rect) else {
-		return;
-	};
-	let Some(patch) =
-		crate::frozen_mosaic_light_privacy_patch(image.width(), image.height(), source_rect)
-	else {
-		return;
-	};
-	let patch = if patch.width() == destination.width && patch.height() == destination.height {
-		patch
-	} else {
-		imageops::resize(&patch, destination.width, destination.height, FilterType::Lanczos3)
-	};
-
-	imageops::replace(image, &patch, i64::from(destination.x), i64::from(destination.y));
+	mosaic::render(image, &masks, transform.scalar_scale());
 }
 
 fn apply_spotlights(
@@ -264,7 +234,9 @@ fn apply_spotlights(
 	dim_image_for_spotlight(image, layer);
 
 	for spotlight in &spotlights {
-		restore_spotlight_rect(image, &original, transform, spotlight.rect);
+		if let Some(rect) = transform.integral_image_rect(spotlight.rect) {
+			copy_rect(image, &original, rect);
+		}
 	}
 	for spotlight in spotlights {
 		render_spotlight_border(image, transform, spotlight.rect, spotlight.style);
@@ -286,15 +258,7 @@ fn dim_image_for_spotlight(image: &mut RgbaImage, layer: bool) {
 	}
 }
 
-fn restore_spotlight_rect(
-	image: &mut RgbaImage,
-	original: &RgbaImage,
-	transform: ExportTransform,
-	rect: DisplayPointRect,
-) {
-	let Some(destination) = transform.integral_image_rect(rect) else {
-		return;
-	};
+fn copy_rect(image: &mut RgbaImage, original: &RgbaImage, destination: RectPoints) {
 	let row_stride = image.width() as usize * 4;
 	let left_byte = destination.x as usize * 4;
 	let copy_len = destination.width as usize * 4;
@@ -531,7 +495,7 @@ mod tests {
 	use image::{Rgba, RgbaImage};
 
 	use crate::{
-		DisplayPointRect,
+		DisplayPointRect, MosaicStyle,
 		frozen_overlay_export::{
 			FrozenOverlayExportArrow, FrozenOverlayExportElement, FrozenOverlayExportMosaic,
 			FrozenOverlayExportPen, FrozenOverlayExportPoint, FrozenOverlayExportSpotlight,
@@ -541,11 +505,68 @@ mod tests {
 	};
 
 	#[test]
+	fn overlapping_filters_cannot_sample_solid_redactions_in_sdr_or_hdr() {
+		let selection = DisplayPointRect::new(10., 20., 64., 32.);
+		let mask = |rect, style| {
+			FrozenOverlayExportElement::Mosaic(FrozenOverlayExportMosaic { rect, style })
+		};
+		let solid = mask(DisplayPointRect::new(33.3, 28., 9.2, 12.), MosaicStyle::Solid);
+		let filtered = DisplayPointRect::new(5., 24., 60., 24.);
+		let mut elements =
+			[solid, mask(filtered, MosaicStyle::Pixelate), mask(filtered, MosaicStyle::Blur)];
+		let clear = RgbaImage::from_pixel(64, 32, Rgba([80, 150, 200, 255]));
+		let mut sensitive = clear.clone();
+
+		for y in 12..24 {
+			for x in 23..33 {
+				sensitive.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+			}
+		}
+		for _ in 0..2 {
+			let render = |image: &RgbaImage| {
+				let sdr = super::render_frozen_overlay_export_rgba(
+					image.width(),
+					image.height(),
+					image.as_raw(),
+					selection,
+					&elements,
+				)
+				.unwrap();
+				let hdr =
+					super::render_frozen_annotation_layer(image, selection, &elements).unwrap();
+
+				(sdr, hdr)
+			};
+			let result = render(&sensitive);
+
+			assert!(render(&clear) == result);
+
+			let (sdr, hdr) = result;
+
+			for (x, y, pixel) in sdr.enumerate_pixels() {
+				if (23..33).contains(&x) && (12..24).contains(&y) {
+					assert_eq!(pixel.0, [0, 0, 0, 255]);
+				}
+				if x < 55 && (4..28).contains(&y) {
+					assert_eq!(pixel, hdr.get_pixel(x, y));
+					assert_eq!(pixel[3], 255);
+				} else {
+					assert_eq!(pixel, sensitive.get_pixel(x, y));
+					assert_eq!(hdr.get_pixel(x, y)[3], 0);
+				}
+			}
+
+			elements.reverse();
+		}
+	}
+
+	#[test]
 	fn export_compositor_applies_mosaic_spotlight_and_stroke() {
 		let image = RgbaImage::from_fn(20, 12, |x, y| Rgba([x as u8, y as u8, 120, 255]));
 		let elements = vec![
 			FrozenOverlayExportElement::Mosaic(FrozenOverlayExportMosaic {
 				rect: DisplayPointRect::new(2.0, 2.0, 8.0, 4.0),
+				style: MosaicStyle::Solid,
 			}),
 			FrozenOverlayExportElement::Spotlight(FrozenOverlayExportSpotlight {
 				rect: DisplayPointRect::new(10.0, 2.0, 5.0, 4.0),

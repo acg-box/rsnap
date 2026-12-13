@@ -31,12 +31,10 @@ use objc2_core_video::{
 	CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
 };
 use objc2_foundation::NSError;
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use objc2_screen_capture_kit::{
 	SCContentFilter, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType,
 };
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
 use objc2_screen_capture_kit::{
 	SCFrameStatus, SCStreamFrameInfoDisplayTime, SCStreamFrameInfoStatus,
 };
@@ -57,7 +55,11 @@ objc2::define_class!(
 		unsafe fn receive(&self,_stream:&SCStream, sample:&CMSampleBuffer,kind:SCStreamOutputType) {
 			if kind==SCStreamOutputType::Screen && let Some(image)=unsafe{sample.image_buffer()} {
 				let frame = match &self.ivars().source {
-					Source::Desktop => StreamFrame::Desktop(ScreenPixels(image)),
+					Source::Desktop => {
+						let Some(tick) = display_tick(sample) else { return };
+
+						StreamFrame::Desktop(ScreenPixels(image), tick)
+					},
 					Source::Direct(format) => {
 						let Some(frame) = format.read(sample, ScreenPixels(image)) else { return };
 						frame
@@ -90,7 +92,7 @@ enum Source {
 
 #[derive(Clone)]
 enum StreamFrame {
-	Desktop(ScreenPixels),
+	Desktop(ScreenPixels, u64),
 	Direct(Arc<ReadPixels>, u64),
 	#[cfg(feature = "hud-bench")]
 	Pointer(Arc<ReadPixels>, CGRect),
@@ -117,7 +119,7 @@ impl StreamFrame {
 					loupe,
 				)
 			},
-			Self::Desktop(pixels) => {
+			Self::Desktop(pixels, _) => {
 				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe)
 			},
 			_ => (None, None),
@@ -142,8 +144,10 @@ impl Latest {
 			let mut frames = self.frames.lock().expect("frame mutex poisoned");
 
 			// Retain the displayed generation when callbacks arrive out of order.
-			if let (Some(StreamFrame::Direct(_, previous)), StreamFrame::Direct(_, tick)) =
-				(&frames.current, &frame)
+			if let (
+				Some(StreamFrame::Direct(_, previous) | StreamFrame::Desktop(_, previous)),
+				StreamFrame::Direct(_, tick) | StreamFrame::Desktop(_, tick),
+			) = (&frames.current, &frame)
 				&& tick <= previous
 			{
 				return;
@@ -181,7 +185,7 @@ impl Latest {
 	}
 	pub fn snapshot(&self) -> Option<ScreenPixels> {
 		match &self.frames.lock().ok()?.current {
-			Some(StreamFrame::Desktop(pixels)) => Some(pixels.clone()),
+			Some(StreamFrame::Desktop(pixels, _)) => Some(pixels.clone()),
 			_ => None,
 		}
 	}
@@ -470,7 +474,20 @@ impl Drop for ReadPixels {
 // ScreenCaptureKit reports WindowServer display time in Mach absolute units.
 #[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
+	Some(unsafe { CMClock::make_host_time_from_system_units(display_tick(sample)?).seconds() })
+}
+
+// The sampling core measures y from the bottom. Keep the top row inside its bounds.
+pub(super) fn core_y(height: f64, top: f64) -> f64 {
+	(height - top).min(height.next_down())
+}
+
+fn display_tick(sample: &CMSampleBuffer) -> Option<u64> {
 	unsafe {
+		if !sample.is_valid() || !sample.data_is_ready() {
+			return None;
+		}
+
 		let attachments = sample.sample_attachments_array(false)?;
 
 		if attachments.count() == 0 {
@@ -487,13 +504,8 @@ pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
 
 		let time = dict.objectForKey(SCStreamFrameInfoDisplayTime)?;
 
-		Some(CMClock::make_host_time_from_system_units(time.unsignedLongLongValue()).seconds())
+		Some(time.unsignedLongLongValue())
 	}
-}
-
-// The sampling core measures y from the bottom. Keep the top row inside its bounds.
-pub(super) fn core_y(height: f64, top: f64) -> f64 {
-	(height - top).min(height.next_down())
 }
 
 // Always publish the newest buffer for pointer motion. A stationary HUD needs a

@@ -91,7 +91,7 @@ def check_pointer_ownership(probe, events, point, pointer_events, transition, de
     print(f"PASS capture retained the stationary pointer during {description}", flush=True)
 
 
-def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
+def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, artifacts):
     offsets, pointer_events = [], []
 
     def record_fixture(line):
@@ -102,17 +102,17 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
 
     (w, h, scale), events, process = edge.start_session(app, processes, prefs, ["scroll-background"], probe, record_fixture)
     scale = int(scale)
-    x, y, width, height = min(252, max(0, int(w)-528)) + 40, 140, 440, 240
+    x, y, width, height = min(252, max(0, int(w)-528)) + 40, 140, 360, 240
     button_y = y + height + 10 * (30 / 34) + 15
     seq = 0
 
     def key(command):
         edge.system_events(f"tell {process}\nset frontmost to true\n{command}\nend tell")
 
-    def freeze(rows=height):
+    def freeze(rows=height, left=x, top=y, columns=width):
         edge.system_events("key code 7 using {control down, option down, shift down}")
         cap = edge.await_match(events, r"captureID=(\d+) event=capture_timing\.start_capture ")[1]
-        edge.drag(probe, (x,y), (x+width,y+rows))
+        edge.drag(probe, (left, top), (left + columns, top + rows))
         edge.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff .*frozenSelectionEditable=true")
         return cap
 
@@ -129,15 +129,44 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
         seq += 1
         return pixels(tmp / f"edit-{seq:04}.png")
 
+    if not scroll_only:
+        # Center the black 42 x 18 point subject in the white area of the fixture.
+        cap = freeze(rows=48, left=x + 24, top=72, columns=160)
+        edge.system_events("key code 8")
+        sleep(0.2)
+        centered = save(cap, force_focus=False)
+        cw, ch, channels, rows = centered
+        if (cw, ch) != (160 * scale, 48 * scale):
+            raise ValueError(f"Center changed the size to {cw} x {ch}")
+        for j, row in enumerate(rows):
+            for i in range(cw):
+                inside = 59 * scale <= i < 101 * scale and 15 * scale <= j < 33 * scale
+                if abs(row[i * channels] - (0 if inside else 255)) > 8:
+                    raise ValueError(f"Unexpected pixel after centering at {i}, {j}")
+        print("PASS C centered the selection on both axes", flush=True)
+
     reference = save(freeze(min(int(h)-y-60, height+480)))
     if reference[0] != width*scale or reference[1] <= (height+100)*scale:
         raise ValueError("Reference capture cannot cover the scrolling document.")
     base = (reference[0], height*scale, reference[2], reference[3][:height*scale])
     cap = freeze()
     tools = toolbar_buttons(x, width)
+    center_x, center_y = x + width // 2, y + height // 2
 
     def choose(tool):
         mouse(probe, "click-point", tools[tool], button_y)
+
+    def option(offset):
+        mouse(probe, "click-point", center_x + offset, button_y + 30)
+
+    def require_orange(image, tool, area):
+        # Allow antialiasing and the spotlight stroke's 96% opacity.
+        _, _, channels, rows = image
+        left, top, right, bottom = [v * scale for v in area]
+        matches = sum(all(abs(row[i+j] - v) <= 16 for j, v in enumerate((255, 149, 38)))
+                      for row in rows[top:bottom] for i in range(left*channels, right*channels, channels))
+        if matches < 8:
+            raise ValueError(f"{tool} did not apply the orange swatch in {area}")
 
     for name in [] if scroll_only else ["Pen", "Undo", "Redo", "Arrow", "Text", "Mosaic", "Spotlight"]:
         if name != "Pen":
@@ -145,15 +174,42 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
         choose("Pen" if name in ["Undo","Redo"] else name)
         if name == "Text":
             mouse(probe, "click-point", x+92, y+98)
-            key('keystroke "Rust"\nkey code 36')
+            key('keystroke "Rust"')
+            option(-78)  # Increase the size while the text is still being edited.
+            option(16)  # Orange
+            key("key code 36")
+        elif name == "Mosaic":
+            # Select the first style before there is an edit session.
+            for index, top in [(1, 96), (0, 24), (2, 168)]:
+                option((index - 1) * 104)
+                edge.drag(probe, (x+64, y+top), (x+296, y+top+48))
         else:
+            if name == "Spotlight":
+                option(16)  # Color selection should enable the initially hidden border.
             edge.drag(probe,(x+76,y+60),(x+275,y+161))
+        if artifacts and name not in ("Undo", "Redo"):
+            sleep(0.25)
+            subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x},{y+height},360,84",
+                            tmp / f"{name.lower()}-toolbar.png"], check=True)
+            if name == "Mosaic":
+                subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-20},{y-20},400,355",
+                                tmp / "mosaic-overlay.png"], check=True)
         if name in ["Undo","Redo"]:
             key("key code 6 using command down")
         if name == "Redo":
             key("key code 6 using {command down, shift down}")
         image = save(cap)
-        if name == "Undo":
+        if name == "Mosaic":
+            _, _, channels, rows = image
+            def colors(top):
+                return {row[i:i+3] for row in rows[top*scale:(top+48)*scale]
+                        for i in range(64*scale*channels, 296*scale*channels, channels)}
+            solid, blocks, blur = map(colors, (24, 96, 168))
+            if solid != {bytes(3)} or not 1 < len(blocks) < len(blur):
+                raise ValueError(f"Unexpected Solid, Pixelate, Blur color counts: {len(solid)}, {len(blocks)}, {len(blur)}")
+            if rows[:24*scale] != base[3][:24*scale] or rows[216*scale:] != base[3][216*scale:]:
+                raise ValueError("Mosaic affected pixels outside the masked area")
+        elif name == "Undo":
             if not rgba_equal(base,image):
                 raise ValueError("Undo did not restore the complete source image.")
         elif name == "Redo":
@@ -163,12 +219,14 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
             count, bounds = difference(base,image)
             l,t,r,b = [v/scale for v in bounds]
             if name == "Spotlight":
+                require_orange(image, name, (90, 59, 250, 63))
                 if (l,t,r,b) != (0,0,width-1/scale,height-1/scale):
                     raise ValueError(f"Spotlight did not dim the exterior: {bounds}")
                 middle=(110*scale)*image[2]
                 if image[3][90*scale][middle:middle+3] != base[3][90*scale][middle:middle+3]:
                     raise ValueError("Spotlight dimmed the selected interior.")
             elif name=="Text":
+                require_orange(image, name, (85, 80, 155, 130))
                 if not (55<l<115 and 65<t<120 and r<300 and b<160 and count>20):
                     raise ValueError(f"Text misplaced: {bounds}")
             elif not (55<l<110 and 40<t<87 and 244<r<302 and 135<b<184):
@@ -179,85 +237,56 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
 
     if not scroll_only:
         cap = freeze()
-    center_x, center_y = x + width // 2, y + height // 2
-    mouse(probe, "waypoints", center_x, center_y)
+    # A single shortcut or toolbar click must keep the full overlay and start
+    # stitching. Only the method of delivering wheel events depends on access.
+    start_button = (tools["Scroll"], button_y)
+    mouse(probe, "waypoints", *start_button)
+    mode = None
 
-    def open_scroll_choices():
-        edge.system_events("key code 1")
-        edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_ready ")
+    def start_scroll():
+        nonlocal mode
+        if scroll_only:
+            edge.system_events("key code 1")
+        else:
+            choose("Scroll")
+        mode = edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_started .*\bmode=(\w+)\b")[1]
 
     check_pointer_ownership(
-        probe, events, (center_x, center_y), pointer_events,
-        open_scroll_choices, "scroll mode selection",
+        probe, events, start_button, pointer_events, start_scroll, "scroll capture start",
     )
-
-    mode = "anywhere" if scroll_anywhere else "manual"
-
-    def wait_for_scroll():
-        edge.await_match(events, rf"captureID={cap} event=capture\.scroll_capture_started .*\bmode={mode}\b")
-
-    save_button = None
-    if scroll_anywhere:
-        print("Checking scroll from anywhere", flush=True)
-
-        def start_anywhere():
-            edge.system_events("key code 36 using option down")
-            wait_for_scroll()
-
-        check_pointer_ownership(
-            probe, events, (center_x, center_y), pointer_events,
-            start_anywhere, "scroll from anywhere handoff",
-        )
-        mouse(probe, "waypoints", center_x - 40, center_y)
+    if not any(row.get("kCGWindowOwnerPID") == events.host.pid
+               and row["kCGWindowBounds"]["Width"] >= w
+               and row["kCGWindowBounds"]["Height"] >= h for row in visible_windows()):
+        raise ValueError("The scroll overlay no longer covers the display.")
+    if scroll_anywhere and mode != "anywhere":
+        raise ValueError("The smoke app needs event-posting access for --scroll-anywhere.")
+    print(f"Checking scroll capture ({mode})", flush=True)
+    save_button = (tools["Save"], button_y) if not scroll_only else None
+    downward_points = [("inside the selection", (center_x, center_y))]
+    if mode == "anywhere":
         mouse(probe, "click-point", center_x, center_y)
-        downward_points = (
-            ("inside the selection", (center_x, center_y)),
+        downward_points.extend([
             ("over the toolbar", (center_x, button_y)),
             ("outside the source window", (12, center_y)),
-        )
-        rewind = (12, center_y)
+        ])
     else:
-        print("Checking manual scrolling", flush=True)
-        # The 336-point-wide picker is centered 12 points below this selection.
-        panel_y = y + height + 12
-        start_button = (center_x, panel_y + 56)
-        mouse(probe, "waypoints", *start_button)
-
-        def start_manual():
-            mouse(probe, "click-point", *start_button)
-            wait_for_scroll()
-
-        check_pointer_ownership(
-            probe, events, start_button, pointer_events,
-            start_manual, "manual scroll handoff",
-        )
-        panels = (row["kCGWindowBounds"] for row in visible_windows()
-                  if row.get("kCGWindowOwnerPID") == events.host.pid)
-        panel = next((bounds for bounds in panels
-                      if abs(bounds["Width"] - 336) <= 2 and abs(bounds["Height"] - 122) <= 2), None)
-        if panel is None:
-            raise ValueError("Manual scrolling did not leave a compact control panel.")
-        save_button = (round(panel["X"] + 297), round(panel["Y"] + 98))
-        downward_points = (
-            ("inside the selection", (center_x, center_y)),
-            ("outside the selection in the source window", (center_x, y - 20)),
-        )
-        rewind = (center_x, y - 20)
+        downward_points.append(("near the selection edge", (center_x, y + 10)))
+    rewind = downward_points[-1][1]
 
     initial_offset = offsets[-1] if offsets else 0
     last_offset = initial_offset
 
-    def wheel(point, delta):
+    def wheel(point, delta, count=6):
         subprocess.run([probe, "wheel"], check=True, env={
-            **os.environ, "SCROLL_POINT": f"{point[0]},{point[1]}", "SCROLL_COUNT": "6",
+            **os.environ, "SCROLL_POINT": f"{point[0]},{point[1]}", "SCROLL_COUNT": str(count),
             "SCROLL_DELTA_Y": str(delta), "SCROLL_INTERVAL_MS": "34",
         })
         sleep(0.2)
-        if scroll_anywhere and pointer_events:
+        if mode == "anywhere" and pointer_events:
             raise ValueError(f"The fixture received pointer events during scroll from anywhere: {pointer_events}")
 
-    if save_button is not None:
-        wheel(save_button, 10)
+    if mode == "manual":
+        wheel(start_button, 10)
         if (offsets[-1] if offsets else 0) != initial_offset:
             raise ValueError(f"Wheel input over the controls reached the source window: {offsets}")
 
@@ -267,9 +296,42 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere):
             raise ValueError(f"Wheel input {name} did not scroll the fixture: {offsets}")
         last_offset = offsets[-1]
 
+    def toolbar_sample(name):
+        path = tmp / f"glass-{name}.png"
+        subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x+20},{round(button_y)-10},320,20",
+                        path], check=True)
+        return pixels(path)
+
+    # Force a gap larger than the selection. The glass must follow the live page
+    # even while the export is waiting for the next verified overlap.
+    before = toolbar_sample("before")
+    wheel(rewind, height + 72, count=1)
+    if offsets[-1] - last_offset <= height:
+        raise ValueError("Fixture did not skip an entire viewport.")
+    skipped = toolbar_sample("gap")
+    changed, _ = difference(before, skipped)
+    if changed < before[0]*before[1]//4:
+        raise ValueError("The toolbar glass did not follow the page across the gap.")
+    wheel(rewind, -(height + 24), count=1)
+    if not last_offset < offsets[-1] < last_offset + height:
+        raise ValueError("Fixture did not scroll back into overlap.")
+    wheel(rewind, 10)
+    last_offset = offsets[-1]
+    print("PASS glass changed during the gap and the page returned to overlap", flush=True)
+
+    # Restrict the visual artifact to the synthetic fixture, including
+    # the glass toolbar and the preview alongside the selection.
+    subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-24},{y-50},504,380",
+                    tmp / "scroll-overlay.png"], check=True)
+    _, _, channels, rows = pixels(tmp / "scroll-overlay.png")
+    # The fixture is bright inside the preview and dimmed everywhere around it.
+    # Check above the initial thumbnail, where only a growing preview reaches.
+    sample = rows[130 * scale][410 * scale * channels:460 * scale * channels:channels]
+    if sum(sample) < len(sample) * 120:
+        raise ValueError("The side preview did not grow with the stitched capture.")
     wheel(rewind, -10)
     if offsets[-1] >= last_offset:
-        raise ValueError(f"Upward wheel input outside the selection did not rewind the fixture: {offsets}")
+        raise ValueError(f"Upward wheel input did not rewind the fixture: {offsets}")
 
     stitched = save(cap, force_focus=False, button=save_button)
     expected_height = base[1] + round((last_offset - initial_offset) * scale)
@@ -288,7 +350,7 @@ def main():
     parser.add_argument("--artifacts",type=Path,help="Empty directory for synthetic exports and debug images")
     parser.add_argument("--scroll-only",action="store_true")
     parser.add_argument("--scroll-anywhere", action="store_true",
-                        help="Exercise the optional mode that requires macOS event-posting access")
+                        help="Require wheel forwarding with existing macOS event-posting access")
     args=parser.parse_args()
     protect_desktop()
     subprocess.run([sys.executable,edge.LIB/"session-unlocked.py"],check=True)
@@ -303,7 +365,7 @@ def main():
                    outputFilenamePrefix="edit",hudGlassEnabled="YES",hudGlassMode="liquid_glass",toolbarPlacement="bottom",captureFrameEffectEnabled="NO")
         with edge.smoke_host(args.app.resolve(), prefs) as (app, overrides):
             try:
-                exercise(app,probe.resolve(),tmp,procs,overrides,args.scroll_only,args.scroll_anywhere)
+                exercise(app,probe.resolve(),tmp,procs,overrides,args.scroll_only,args.scroll_anywhere,args.artifacts)
             finally:
                 for proc in reversed(procs):
                     proc.terminate()

@@ -11,18 +11,20 @@ use crate::macos::foreground;
 use crate::macos::material::{self, Frame, Material};
 use crate::macos::overlay::Overlay;
 use crate::macos::platform;
-use rsnap_capture_core::{FrozenOverlayEditColor, GlobalRect, MonitorRect, ToolbarItemKind};
+use rsnap_capture_core::{GlobalRect, MonitorRect, ToolbarItemKind};
 
-pub(super) const SCALE: f32 = 30. / 34.;
-
+pub(in crate::macos) const TOOLBAR_HEIGHT: f32 = 30.;
+pub(in crate::macos) const EXPANDED_HEIGHT: f32 = TOOLBAR_HEIGHT * 2.;
 pub(in crate::macos) const HALO: [(f32, u32, u32, f32); 3] = [
 	(13., 0x00000033, 0x0000005c, 3.5),
 	(10., 0x52e2ff4d, 0x52e2ffe0, 7.),
 	(3.2, 0xe8fdfff2, 0, 0.),
 ];
 
+pub(super) const SCALE: f32 = TOOLBAR_HEIGHT / 34.;
+
 impl Overlay {
-	fn style_tool(&self) -> Option<ToolbarItemKind> {
+	pub(super) fn style_tool(&self) -> Option<ToolbarItemKind> {
 		self.core
 			.scene_model()
 			.toolbar_items
@@ -35,6 +37,7 @@ impl Overlay {
 						ToolbarItemKind::Pen
 							| ToolbarItemKind::Arrow
 							| ToolbarItemKind::Text
+							| ToolbarItemKind::Mosaic
 							| ToolbarItemKind::Spotlight
 					)
 			})
@@ -54,7 +57,8 @@ impl Overlay {
 		let m = self.frame.monitor;
 		let count = self.core.scene_model().toolbar_items.len() as f32;
 		let width = (24. + 24. * count + 4. * (count - 1.)) * SCALE;
-		let height = if !scroll && self.style_tool().is_some() { 60. } else { 30. };
+		let height =
+			if !scroll && self.style_tool().is_some() { EXPANDED_HEIGHT } else { TOOLBAR_HEIGHT };
 		let top = (r.y - m.origin.y) as f32;
 		let (y, grows_up) = toolbar_position(
 			top,
@@ -95,6 +99,9 @@ impl Overlay {
 			height,
 		)
 	}
+	pub(super) fn selected(&self, kind: ToolbarItemKind, selected: bool) -> bool {
+		if self.scroll.is_some() { kind == ToolbarItemKind::Scroll } else { selected }
+	}
 	pub(super) fn enabled(&self, k: ToolbarItemKind, default: bool) -> bool {
 		if self.busy {
 			return false;
@@ -131,38 +138,53 @@ impl Overlay {
 		dark: bool,
 		cx: &mut Context<Self>,
 	) -> Div {
+		let side = 20.;
+		let gap = 28. * SCALE - side;
 		let mut row = gpui::div()
 			.flex()
 			.flex_none()
-			.h(gpui::px(30.))
+			.h(gpui::px(TOOLBAR_HEIGHT))
 			.items_center()
 			.justify_center()
-			.gap(gpui::px(4. * SCALE));
+			.gap(gpui::px(gap));
 
 		for item in &self.core.scene_model().toolbar_items {
 			let k = item.kind;
 			let enabled = self.enabled(k, item.enabled);
-			let selected = item.selected;
+			let selected = self.selected(k, item.selected);
 
 			row = row.child(
 				gpui::div()
 					.id(SharedString::from(format!("{k:?}")))
-					.size(gpui::px(24. * SCALE))
+					.size(gpui::px(side))
 					.flex()
 					.flex_none()
 					.justify_center()
 					.items_center()
-					.rounded(gpui::px(8. * SCALE))
-					.when(selected, |d| d.bg(ink(dark, 31)))
+					.rounded(gpui::px(6.))
+					.when(selected && enabled, |d| {
+						d.bg(gpui::rgba(if dark { 0x3895ff47 } else { 0x007aff21 }))
+					})
+					.when(matches!(k, ToolbarItemKind::Undo | ToolbarItemKind::Copy), |d| {
+						d.relative()
+							.child(frame((-(gap + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 40)))
+					})
 					.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 					.when(enabled, |d| {
-						d.hover(|s| s.bg(ink(dark, 23)))
+						d.when(!selected, |d| d.hover(|s| s.bg(ink(dark, 23))))
 							.on_click(cx.listener(move |this, _, w, cx| this.tool(k, w, cx)))
 					}),
 			);
 		}
 
-		let mut surface = surface
+		// A clear pane alone lets fine lines in the capture compete with the controls.
+		let surface = surface
+			.when(
+				self.material.as_ref().is_none_or(|m| {
+					!m.has_classic_glass() && (!m.liquid || (m.clear && self.scroll.is_none()))
+				}),
+				|d| d.bg(gpui::rgba(if dark { 0x22242bd4 } else { 0xf9faffce })),
+			)
 			.flex()
 			.flex_col()
 			.justify_center()
@@ -178,120 +200,7 @@ impl Overlay {
 			};
 		}
 
-		surface = surface.child(row);
-
-		surface
-	}
-	fn style_row(&self, tool: ToolbarItemKind, dark: bool, cx: &mut Context<Self>) -> Div {
-		let style = self.editor.as_ref().map(|e| e.style).unwrap_or_default();
-		let brush = matches!(tool, ToolbarItemKind::Pen | ToolbarItemKind::Arrow);
-		let (size, selected) = match tool {
-			ToolbarItemKind::Text => (style.text.font_size_points, style.text.color),
-			ToolbarItemKind::Spotlight => {
-				(style.spotlight.border_width_points, style.spotlight.border_color)
-			},
-			_ => (style.stroke.stroke_width_points, style.stroke.color),
-		};
-		let button = |sign: i32, cx: &Context<Self>| {
-			gpui::div()
-				.id(SharedString::from(format!("size-{sign}")))
-				.w(gpui::px(20. * SCALE))
-				.text_center()
-				.child(if sign > 0 { "+" } else { "-" })
-				.on_click(cx.listener(move |this, _, _, cx| {
-					if let Some(e) = &mut this.editor {
-						let (v, step, min, max) = match tool {
-							ToolbarItemKind::Text => {
-								(&mut e.style.text.font_size_points, 1., 12., 72.)
-							},
-							ToolbarItemKind::Spotlight => {
-								(&mut e.style.spotlight.border_width_points, 0.25, 0., 24.)
-							},
-							_ => (&mut e.style.stroke.stroke_width_points, 0.25, 1., 24.),
-						};
-
-						*v = (*v + step * f64::from(sign)).clamp(min, max);
-
-						cx.notify();
-					}
-				}))
-		};
-		let mut preview = gpui::div()
-			.flex()
-			.items_center()
-			.justify_center()
-			.gap(gpui::px(8. * SCALE))
-			.when(brush, |d| d.justify_start().pl(gpui::px(10. * SCALE)))
-			.w(gpui::px(if brush { 84. } else { 58. } * SCALE));
-
-		if brush {
-			preview = preview.child(
-				gpui::div()
-					.w(gpui::px(18. * SCALE))
-					.h(gpui::px((size as f32 * SCALE).clamp(0.5, 10.)))
-					.rounded_full()
-					.bg(color(selected)),
-			);
-		}
-
-		let label =
-			if tool == ToolbarItemKind::Text { format!("{size} pt") } else { format!("{size}") };
-		let controls = gpui::div()
-			.flex()
-			.items_center()
-			.h(gpui::px(18. * SCALE))
-			.rounded(gpui::px(8. * SCALE))
-			.bg(ink(dark, 107))
-			.border(gpui::px(0.5))
-			.border_color(ink(dark, 92))
-			.child(button(-1, cx))
-			.child(preview.child(label))
-			.child(button(1, cx));
-		let mut swatches = gpui::div().flex().items_center().gap(gpui::px(6. * SCALE));
-
-		for c in [
-			FrozenOverlayEditColor::White,
-			FrozenOverlayEditColor::Yellow,
-			FrozenOverlayEditColor::Green,
-			FrozenOverlayEditColor::Blue,
-			FrozenOverlayEditColor::Red,
-			FrozenOverlayEditColor::Black,
-		] {
-			swatches = swatches.child(
-				gpui::div()
-					.id(SharedString::from(format!("{c:?}")))
-					.size(gpui::px(16. * SCALE - 2.))
-					.mx(gpui::px(1.))
-					.rounded_full()
-					.bg(color(c))
-					.border(gpui::px(if c == selected { 2. * SCALE } else { SCALE }))
-					.border_color(ink(dark, if c == selected { 242 } else { 143 }))
-					.on_click(cx.listener(move |this, _, _, cx| {
-						if let Some(e) = &mut this.editor {
-							match tool {
-								ToolbarItemKind::Text => e.style.text.color = c,
-								ToolbarItemKind::Spotlight => e.style.spotlight.border_color = c,
-								_ => e.style.stroke.color = c,
-							};
-
-							cx.notify();
-						}
-					})),
-			);
-		}
-
-		gpui::div()
-			.flex()
-			.items_center()
-			.justify_center()
-			.flex_none()
-			.gap(gpui::px(4. * SCALE))
-			.h(gpui::px(30.))
-			.font_family(".AppleSystemUIFontMonospaced")
-			.text_size(gpui::px(13. * SCALE))
-			.text_color(ink(dark, 220))
-			.child(controls)
-			.child(swatches)
+		surface.child(row)
 	}
 }
 
@@ -458,6 +367,10 @@ pub(super) fn preferences() -> (bool, bool) {
 	)
 }
 
+pub(super) fn ink(dark: bool, alpha: u32) -> Rgba {
+	gpui::rgba(if dark { 0xffffff00 | alpha } else { alpha })
+}
+
 fn hud_size(monitor: MonitorRect, display_top: f64, hint: bool) -> (f32, f32) {
 	let x = monitor.origin.x;
 	let y = display_top - f64::from(monitor.origin.y);
@@ -498,16 +411,6 @@ fn toolbar_position(
 	}
 }
 
-fn ink(dark: bool, alpha: u32) -> Rgba {
-	gpui::rgba(if dark { 0xffffff00 | alpha } else { alpha })
-}
-
-fn color(c: FrozenOverlayEditColor) -> Rgba {
-	let [r, g, b, a] = c.export_rgba();
-
-	gpui::rgba(u32::from_be_bytes([r, g, b, a]))
-}
-
 #[cfg(test)]
 mod tests {
 	use crate::macos::foreground;
@@ -534,7 +437,7 @@ mod tests {
 	fn toolbar_prefers_the_configured_side_and_keeps_both_rows_on_screen() {
 		let gap = 10. * SCALE;
 
-		for height in [30., 60.] {
+		for height in [chrome::TOOLBAR_HEIGHT, chrome::EXPANDED_HEIGHT] {
 			let above = (140. - height - gap, true);
 			let below = (380. + gap, false);
 
@@ -551,6 +454,12 @@ mod tests {
 
 		// A single row fits below, but opening the style controls needs the space above.
 		assert_eq!(chrome::toolbar_position(140., 550., 30., 600., false), (550. + gap, false));
-		assert_eq!(chrome::toolbar_position(140., 550., 60., 600., false), (80. - gap, true));
+
+		let expanded = chrome::EXPANDED_HEIGHT;
+
+		assert_eq!(
+			chrome::toolbar_position(140., 550., expanded, 600., false),
+			(140. - expanded - gap, true)
+		);
 	}
 }

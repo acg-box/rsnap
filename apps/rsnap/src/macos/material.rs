@@ -13,7 +13,6 @@ pub(super) use classic::ClassicStyle;
 pub(in crate::macos) use live::sampling_halo_rings;
 
 use std::cell::RefCell;
-use std::ptr;
 
 use gpui::Hsla;
 use gpui::Window;
@@ -32,10 +31,11 @@ use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 
 use crate::macos::overlay::direct_sampling::PANEL_GUARD;
 use crate::macos::{
-	platform,
+	hdr, platform,
 	selection::{self, SelectionView},
 	stream::ScreenPixels,
 };
+use rsnap_capture_core::{RectPoints, RgbaExportImage};
 
 pub(super) type Frame = (f32, f32, f32, f32);
 
@@ -248,7 +248,7 @@ struct LiquidGlass {
 	toolbar: Retained<NSGlassEffectView>,
 	backdrop: Retained<NSImageView>,
 	clip_live: bool,
-	source: RefCell<Option<ScreenPixels>>,
+	source: RefCell<Option<RgbaExportImage>>,
 }
 impl LiquidGlass {
 	fn new(
@@ -396,40 +396,32 @@ impl LiquidGlass {
 		frozen: &CGImage,
 		pixels: Option<ScreenPixels>,
 	) {
-		if self.backdrop.frame() == frame
-			&& self
-				.source
-				.borrow()
-				.as_ref()
-				.zip(pixels.as_ref())
-				.is_some_and(|(a, b)| ptr::eq(&*a.0, &*b.0))
-		{
-			return;
-		}
-
-		let live = pixels.as_ref().and_then(ScreenPixels::native_image);
-
-		if live.is_none() && self.backdrop.frame() == frame && self.backdrop.image().is_some() {
-			return;
-		}
-
-		let image = live.as_deref().unwrap_or(frozen);
-		let scale = CGImage::width(Some(image)) as f64 / bounds.size.width;
-		let crop = selection::rect(
-			frame.origin.x * scale,
-			(bounds.size.height - frame.max().y) * scale,
-			frame.size.width * scale,
-			frame.size.height * scale,
+		let scale = CGImage::width(Some(frozen)) as f64 / bounds.size.width;
+		let crop = RectPoints::new(
+			(frame.origin.x * scale).round() as u32,
+			((bounds.size.height - frame.max().y) * scale).round() as u32,
+			(frame.size.width * scale).round() as u32,
+			(frame.size.height * scale).round() as u32,
 		);
+		// Keep just the toolbar pixels. Holding a display buffer behind the glass
+		// takes a slot away from the stream used for stitching.
+		let live = pixels.and_then(|pixels| pixels.crop(crop));
+		let same_frame = self.backdrop.frame() == frame;
+		let patch = match &live {
+			Some(image) if same_frame && self.source.borrow().as_ref() == Some(image) => return,
+			Some(image) => hdr::sdr_layer(image.as_image()).ok(),
+			None if same_frame && self.backdrop.image().is_some() => return,
+			None => CGImage::with_image_in_rect(Some(frozen), hdr::pixel_rect(crop)),
+		};
 
-		if let Some(patch) = CGImage::with_image_in_rect(Some(image), crop) {
+		if let Some(patch) = patch {
 			let bitmap = NSImage::initWithCGImage_size(NSImage::alloc(), &patch, frame.size);
 
 			self.backdrop.setFrame(frame);
 			self.backdrop.setImage(Some(&bitmap));
 			self.backdrop.setHidden(false);
 
-			*self.source.borrow_mut() = pixels.filter(|_| live.is_some());
+			*self.source.borrow_mut() = live;
 		}
 	}
 }

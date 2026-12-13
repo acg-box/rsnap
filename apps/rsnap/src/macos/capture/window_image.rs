@@ -58,6 +58,7 @@ pub(super) fn align_shape(
 pub(in crate::macos) fn apply_rgba_shape(
 	source: &RgbaImage,
 	window: &CGImage,
+	has_mosaic: bool,
 ) -> Option<RgbaImage> {
 	if (source.width() as usize, source.height() as usize)
 		!= (CGImage::width(Some(window)), CGImage::height(Some(window)))
@@ -76,8 +77,9 @@ pub(in crate::macos) fn apply_rgba_shape(
 		if opacity == 0 {
 			pixel.0 = [0; 4];
 		} else {
-			// Frozen colors on the antialias contour already include the desktop.
-			if native[3] < 255
+			// Native contour colors remove the desktop fringe but can undo a redaction.
+			if !has_mosaic
+				&& native[3] < 255
 				&& touches_transparent(index, width, height, |i| shape.as_raw()[i * 4 + 3])
 			{
 				for channel in 0..3 {
@@ -95,6 +97,7 @@ pub(in crate::macos) fn apply_rgba_shape(
 pub(in crate::macos) fn apply_shape(
 	source: &CGImage,
 	window: &CGImage,
+	has_mosaic: bool,
 ) -> Option<CFRetained<CGImage>> {
 	let width = CGImage::width(Some(source));
 	let height = CGImage::height(Some(source));
@@ -115,6 +118,11 @@ pub(in crate::macos) fn apply_shape(
 			objc2_foundation::ns_string!("CISourceInCompositing"),
 			&inputs,
 		);
+
+		if has_mosaic {
+			return render_image(&shaped, frozen.extent(), source);
+		}
+
 		let contour = contour_stencil(&window, width, height)?;
 		let inputs = NSDictionary::from_slices(
 			&[
@@ -331,9 +339,9 @@ mod tests {
 		let native = fixture(&native, 5, 3, false);
 		let wrong_size = fixture(&[0, 0, 0, 0], 1, 1, false);
 
-		assert!(window_image::apply_shape(&frozen, &wrong_size).is_none());
+		assert!(window_image::apply_shape(&frozen, &wrong_size, false).is_none());
 
-		let shaped = window_image::apply_shape(&frozen, &native).expect("native alpha");
+		let shaped = window_image::apply_shape(&frozen, &native, false).expect("native alpha");
 		let rgba = window_image::straight_rgba(&shaped).expect("straight RGBA");
 		let original = window_image::straight_rgba(&frozen).expect("frozen RGBA");
 
@@ -344,7 +352,19 @@ mod tests {
 		assert_eq!(rgba.get_pixel(3, 1).0, [0, 255, 0, 255]);
 		assert_eq!(rgba.get_pixel(4, 1).0, [255, 0, 0, 64]);
 		assert_eq!(rgba.get_pixel(1, 2).0, [0, 255, 0, 255]);
-		assert_eq!(window_image::apply_rgba_shape(&original, &native), Some(rgba));
+		assert_eq!(window_image::apply_rgba_shape(&original, &native, false), Some(rgba));
+	}
+
+	#[test]
+	fn mosaic_keeps_edited_colors_on_the_native_window_contour() {
+		let edited = fixture(&[0, 0, 0, 255].repeat(3), 3, 1, false);
+		let native = fixture(&[0, 0, 0, 0, 128, 0, 0, 128, 255, 0, 0, 255], 3, 1, false);
+		let shaped = window_image::apply_shape(&edited, &native, true).expect("native alpha");
+		let rgba = window_image::straight_rgba(&shaped).expect("shaped RGBA");
+		let source = window_image::straight_rgba(&edited).expect("edited RGBA");
+
+		assert_eq!(rgba.as_raw(), &[0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 255]);
+		assert_eq!(window_image::apply_rgba_shape(&source, &native, true), Some(rgba));
 	}
 
 	#[test]
@@ -364,7 +384,7 @@ mod tests {
 
 		let frozen = fixture(&rgba, width, height, true);
 		let native = fixture(&mask.repeat(height), width, height, false);
-		let shaped = window_image::apply_shape(&frozen, &native).expect("native alpha");
+		let shaped = window_image::apply_shape(&frozen, &native, false).expect("native alpha");
 		let encoded = hdr::encode(&shaped).expect("encode HDR HEIC");
 		let region = CGRect::new(Default::default(), CGSize::new(width as f64, 1.));
 		let space = CGImage::color_space(Some(&frozen)).expect("HDR color space");

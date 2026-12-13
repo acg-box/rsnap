@@ -1,93 +1,102 @@
 //! Route wheel input to the selected app. Only stitch filtered screen frames
-//! when the selected content moves. A bounded notification coalesces late frames.
+//! when the selected content moves. Sample independently of registration and UI work.
 mod input;
 
-pub(super) use input::ManualSource;
-
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use async_channel::Sender;
 use gpui::Task;
 use gpui::Window;
-use image::Frame;
+use image::RgbaImage;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
 
 use crate::macos::capture;
 use crate::macos::capture::HdrRegion;
 use crate::macos::hdr;
-use crate::macos::stream::Latest;
+use crate::macos::material;
+use crate::macos::stream::{Latest, LiveFeed};
+use input::Source;
 use rsnap_capture_core::BgraFrameView;
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::ScrollStitchObserveOutcome;
 use rsnap_capture_core::scroll_stitching;
-use rsnap_capture_core::{GlobalRect, ScrollStitchSession};
+use rsnap_capture_core::{GlobalRect, MonitorRect, ScrollStitchSession};
 
 pub(super) struct ScrollImages {
 	pub sdr: ScrollStitchSession,
 	pub hdr: Option<Vec<CFRetained<CGImage>>>,
 }
+impl ScrollImages {
+	// The source may have changed since the user froze the selection. Start
+	// from the filtered stream before the overlay begins forwarding input.
+	pub async fn from_stream(feed: &mut LiveFeed, crop: RectPoints) -> Result<Self, String> {
+		let first = if let Some(region) = feed.hdr_region.as_mut() {
+			Sample::hdr(region).await?
+		} else {
+			let image = feed
+				.snapshot()
+				.and_then(|pixels| pixels.crop(crop))
+				.ok_or("Cannot read the selected area.")?;
+
+			Sample { image: image.into_image(), native: None }
+		};
+		let sdr = ScrollStitchSession::new(first.image, 192).map_err(|e| e.to_string())?;
+
+		Ok(Self { sdr, hdr: first.native.map(|image| vec![image]) })
+	}
+	fn register(&mut self, sample: Sample) {
+		match self.sdr.observe(sample.image) {
+			Ok(ScrollStitchObserveOutcome::Committed { growth_rows }) => {
+				if let (Some(viewport), Some(strips)) = (sample.native, &mut self.hdr)
+					&& let Err(error) = hdr::append_scroll(
+						strips,
+						&viewport,
+						growth_rows,
+						self.sdr.last_replaced_rows(),
+					) {
+					let _ = self.sdr.undo_last_append();
+
+					tracing::warn!(%error, "HDR scroll strip rejected");
+
+					return;
+				}
+
+				self.sdr.discard_undo_history();
+			},
+			Err(e) => tracing::debug!(%e, "Scroll frame rejected"),
+			_ => {},
+		}
+	}
+}
+
 pub(super) struct ScrollCapture {
 	pub stitcher: Arc<Mutex<ScrollImages>>,
 	pub preview: Preview,
 	pub hint: Hint,
 	pub hint_timer: Option<Task<()>>,
-	pub mode: Mode,
-	_input: Option<input::WheelInput>,
+	pub input: input::WheelInput,
 }
 impl ScrollCapture {
 	pub fn begin(
 		stitcher: ScrollImages,
 		selection: GlobalRect,
+		toolbar: material::Frame,
+		monitor: MonitorRect,
 		w: &Window,
-		mode: Mode,
 	) -> Result<Self, &'static str> {
 		let preview = Preview::new(&stitcher.sdr);
-		let input =
-			(mode == Mode::Anywhere).then(|| input::WheelInput::begin(w, selection)).transpose()?;
+		let input = input::WheelInput::begin(w, selection, toolbar, monitor)?;
 
 		Ok(Self {
 			preview,
 			hint: Hint::Quiet,
 			hint_timer: None,
 			stitcher: Arc::new(Mutex::new(stitcher)),
-			mode,
-			_input: input,
+			input,
 		})
-	}
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum Mode {
-	Manual,
-	Anywhere,
-}
-impl Mode {
-	pub fn name(self) -> &'static str {
-		match self {
-			Self::Manual => "manual",
-			Self::Anywhere => "anywhere",
-		}
-	}
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum Hint {
-	Quiet,
-	Pending,
-	Gap,
-	Reconnected,
-	SourceChanged,
-}
-impl Hint {
-	pub fn message(self) -> Option<&'static str> {
-		match self {
-			Self::Gap => Some("Return to the last captured section."),
-			Self::Reconnected => Some("Overlap found. Continue scrolling down."),
-			Self::SourceChanged => Some("The source window changed. Save the capture so far."),
-			_ => None,
-		}
 	}
 }
 
@@ -107,7 +116,7 @@ impl Preview {
 		}
 
 		Self {
-			image: Arc::new(gpui::RenderImage::new([Frame::new(image)])),
+			image: Arc::new(gpui::RenderImage::new([image::Frame::new(image)])),
 			dimensions: stitcher.export().dimensions(),
 			gap: stitcher.overlap_missing(),
 			top: stitcher.current_viewport_top_y(),
@@ -119,11 +128,99 @@ pub(super) struct ScrollFrames {
 	pub wake: Receiver<()>,
 	pub latest: Arc<Latest>,
 	pub hdr_region: Option<HdrRegion>,
-	pub manual_source: Option<ManualSource>,
+	pub source: Option<Source>,
+	pub toolbar: RectPoints,
+}
+impl ScrollFrames {
+	async fn read(mut self, crop: RectPoints, samples: Sender<Sample>, updates: Sender<Update>) {
+		let offsets = |r: RectPoints| {
+			scroll_stitching::scroll_sample_columns(r.width as usize)
+				.map(|x| 4 * (x + r.x as usize))
+				.collect::<Vec<_>>()
+		};
+		let columns = offsets(crop);
+		let toolbar_columns = offsets(self.toolbar);
+		let mut last_signal = None;
+		let mut last_backdrop = None;
+
+		while self.wake.recv().await.is_ok() {
+			let Some(pixels) = self.latest.snapshot() else { continue };
+			let Some((Some(signal), backdrop)) = pixels.with_pixels(|frame| {
+				(
+					selection_signature(frame, crop, &columns),
+					selection_signature(frame, self.toolbar, &toolbar_columns),
+				)
+			}) else {
+				continue;
+			};
+
+			// Glass follows the underlying window, including when only the area
+			// outside the crop changed or a seam cannot yet be verified.
+			if last_backdrop != backdrop {
+				last_backdrop = backdrop;
+
+				let _ = updates.try_send(Update::Backdrop);
+			}
+			if last_signal == Some(signal) {
+				continue;
+			}
+			if self.source.is_some_and(|source| !source.aligned()) {
+				break;
+			}
+
+			let sample = if let Some(region) = &mut self.hdr_region {
+				drop(pixels);
+
+				let Ok(sample) = Sample::hdr(region).await else { continue };
+
+				sample
+			} else {
+				let Some(image) = pixels.crop(crop) else { continue };
+
+				Sample { image: image.into_image(), native: None }
+			};
+
+			last_signal = Some(signal);
+
+			if samples.force_send(sample).is_err() {
+				break;
+			}
+		}
+	}
+}
+
+struct Sample {
+	image: RgbaImage,
+	native: Option<CFRetained<CGImage>>,
+}
+impl Sample {
+	async fn hdr(region: &mut HdrRegion) -> Result<Self, String> {
+		let native = region.capture().recv().await.map_err(|e| e.to_string())??;
+		let image = capture::draw_rgba(&native)?;
+
+		Ok(Self { image, native: Some(native) })
+	}
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Hint {
+	Quiet,
+	Gap,
+	SourceChanged,
+}
+impl Hint {
+	pub fn message(self) -> Option<&'static str> {
+		match self {
+			Self::Gap => Some("Scroll back to the last captured area."),
+			Self::SourceChanged => Some("Window changed. Copy or save to finish."),
+			_ => None,
+		}
+	}
 }
 
 pub(super) enum Update {
 	Preview(Preview),
+	Backdrop,
 	SourceChanged,
 }
 
@@ -134,82 +231,42 @@ pub(super) async fn observe(
 	mut preview: Preview,
 	updates: Sender<Update>,
 ) {
-	let offsets: Vec<_> = scroll_stitching::scroll_sample_columns(crop.width as usize)
-		.map(|x| 4 * (x + crop.x as usize))
-		.collect();
-	let mut last_signal = None;
+	// Retain cropped copies only, never a queue of full desktop IOSurfaces.
+	// Bound the pending pixels to about 48 MiB for large Retina selections.
+	let bytes = crop.width as usize * crop.height as usize * 4;
+	let depth = (48 * 1_024 * 1_024 / bytes).clamp(1, 5);
+	let (tx, samples) = async_channel::bounded(depth);
+	let _reader = smol::spawn(frames.read(crop, tx, updates.clone()));
+	let mut published = Instant::now();
 
-	while frames.wake.recv().await.is_ok() {
-		let Some(pixels) = frames.latest.snapshot() else {
-			continue;
-		};
-		let Some(signal) =
-			pixels.with_pixels(|frame| selection_signature(frame, crop, &offsets)).flatten()
-		else {
-			continue;
-		};
+	while let Ok(sample) = samples.recv().await {
+		let Ok(mut images) = stitcher.lock() else { break };
 
-		if last_signal == Some(signal) {
+		images.register(sample);
+
+		let sdr = &images.sdr;
+
+		// Coalesce thumbnail work when behind, never the last update of a gesture.
+		if !samples.is_empty() && published.elapsed() < Duration::from_millis(33) {
 			continue;
 		}
-		if frames.manual_source.is_some_and(|source| !source.aligned()) {
-			let _ = updates.force_send(Update::SourceChanged);
-
-			break;
-		}
-
-		let (image, native) = if let Some(region) = &frames.hdr_region {
-			let Ok(Ok(viewport)) = region.capture().recv().await else {
-				continue;
-			};
-			let Ok(image) = capture::draw_rgba(&viewport) else { continue };
-
-			(image, Some(viewport))
+		if preview.dimensions != sdr.export().dimensions() {
+			preview = Preview::new(sdr);
+		} else if preview.gap != sdr.overlap_missing()
+			|| preview.top != sdr.current_viewport_top_y()
+		{
+			preview.gap = sdr.overlap_missing();
+			preview.top = sdr.current_viewport_top_y();
 		} else {
-			let Some(image) = pixels.crop(crop) else { continue };
-
-			(image.into_image(), None)
-		};
-
-		last_signal = Some(signal);
-
-		if let Ok(mut stitcher) = stitcher.lock() {
-			let outcome = stitcher.sdr.observe(image);
-			let replace = stitcher.sdr.last_replaced_rows();
-
-			if let Ok(ScrollStitchObserveOutcome::Committed { growth_rows }) = outcome
-				&& let (Some(viewport), Some(strips)) = (native, &mut stitcher.hdr)
-			{
-				match hdr::append_scroll(strips, &viewport, growth_rows, replace) {
-					Ok(()) => {},
-					Err(e) => {
-						let _ = stitcher.sdr.undo_last_append();
-
-						tracing::warn!(%e, "HDR scroll strip rejected");
-
-						continue;
-					},
-				}
-			}
-
-			match outcome {
-				Ok(ScrollStitchObserveOutcome::Committed { .. }) => {
-					stitcher.sdr.discard_undo_history();
-
-					preview = Preview::new(&stitcher.sdr);
-
-					let _ = updates.force_send(Update::Preview(preview.clone()));
-				},
-				Ok(_) if preview.gap != stitcher.sdr.overlap_missing() => {
-					preview.gap = stitcher.sdr.overlap_missing();
-
-					let _ = updates.force_send(Update::Preview(preview.clone()));
-				},
-				Err(e) => tracing::debug!(%e,"Scroll frame rejected"),
-				_ => {},
-			}
+			continue;
 		}
+
+		published = Instant::now();
+
+		let _ = updates.force_send(Update::Preview(preview.clone()));
 	}
+
+	let _ = updates.force_send(Update::SourceChanged);
 }
 
 /// Avoid making a full selection copy or requesting an HDR still when only

@@ -1,6 +1,7 @@
 //! Use distinctive row patterns to propose motion, then verify a continuous overlap.
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::ops::Range;
 
 use image::RgbaImage;
 
@@ -8,7 +9,10 @@ const BAND: usize = 8;
 
 pub(super) struct Samples {
 	pixels: Vec<[u8; 3]>,
+	width: usize,
 	columns: usize,
+	body_width: usize,
+	body_columns: usize,
 }
 impl Samples {
 	pub(super) fn new(image: &RgbaImage) -> Self {
@@ -21,7 +25,10 @@ impl Samples {
 			pixels.extend(offsets.iter().map(|&x| [line[x], line[x + 1], line[x + 2]]));
 		}
 
-		Self { pixels, columns }
+		let body_width = body_width(image);
+		let body_columns = offsets.partition_point(|&x| x < body_width * 4);
+
+		Self { pixels, width, columns, body_width, body_columns }
 	}
 	fn row(&self, y: usize) -> &[[u8; 3]] {
 		&self.pixels[y * self.columns..(y + 1) * self.columns]
@@ -32,7 +39,7 @@ impl Samples {
 		(0..height.saturating_sub(2)).flat_map(move |y| {
 			let rows = [self.row(y), self.row(y + 1), self.row(y + 2)];
 
-			(0..self.columns / BAND).filter_map(move |band| {
+			(0..self.body_columns / BAND).filter_map(move |band| {
 				let start = band * BAND;
 				let first = &rows[0][start..start + BAND];
 
@@ -46,9 +53,12 @@ impl Samples {
 
 				for row in rows {
 					for pixel in &row[start..start + BAND] {
-						let [r, g, b] = pixel.map(|c| u64::from(c >> 3));
+						// Dither can change each color channel independently. Vote on
+						// coarse luminance and verify the resulting shift in full color.
+						let [r, g, b] = pixel.map(u64::from);
+						let luma = (r + 2 * g + b) >> 6;
 
-						hash = (hash ^ (r << 10 | g << 5 | b)).wrapping_mul(0x100000001b3);
+						hash = (hash ^ luma).wrapping_mul(0x100000001b3);
 					}
 				}
 
@@ -57,11 +67,7 @@ impl Samples {
 		})
 	}
 
-	pub(super) fn motion_to(
-		&self,
-		next: &Self,
-		pixels_agree: impl Fn(usize, usize, usize) -> bool,
-	) -> Motion {
+	pub(super) fn motion_to(&self, next: &Self, previous: &[u8], frame: &RgbaImage) -> Motion {
 		if self.pixels == next.pixels {
 			return Motion::Stationary;
 		}
@@ -73,54 +79,66 @@ impl Samples {
 			index.entry(key).and_modify(|pos| *pos = None).or_insert(Some(y));
 		}
 
-		let mut votes = vec![0_u32; 2 * h + 1];
+		let mut votes = vec![Support::default(); 2 * h + 1];
 
 		for (key, y) in next.anchors() {
-			if let Some(&Some(old)) = index.get(&key)
-				&& old != y
-			{
-				votes[h + old - y] += 1;
+			if let Some(&Some(old)) = index.get(&key) {
+				votes[h + old - y].add(old.min(y));
 			}
 		}
 
-		// A repeated list layout can give the wrong offset more anchor votes.
-		// Rank plausible offsets by agreement over the whole moving body.
-		let mut candidates: Vec<_> =
-			votes.into_iter().enumerate().filter(|(_, n)| *n >= 4).collect();
-
-		candidates.sort_unstable_by_key(|(_, n)| Reverse(*n));
-
-		let moving_row = |y: usize| {
-			self.row(y).iter().zip(next.row(y)).filter(|(a, b)| !similar(a, b, 8)).nth(1).is_some()
-		};
-		let Some(top) = (0..h).find(|y| moving_row(*y)) else {
-			return Motion::Stationary;
-		};
-		let bottom = (top..h).rfind(|y| moving_row(*y)).unwrap_or(top) + 1;
-		let columns: Vec<_> = (0..self.columns)
-			.filter(|&x| (top..bottom).any(|y| !similar(&self.row(y)[x], &next.row(y)[x], 8)))
+		// A repeated layout can give the wrong offset more anchor votes.
+		// Only accept a unique match across the moving body.
+		let stationary = votes[h];
+		let mut candidates: Vec<_> = votes
+			.into_iter()
+			.enumerate()
+			.filter(|(i, support)| *i != h && support.count >= 4)
 			.collect();
-		let mut matches = Vec::new();
 
-		for (peak, votes) in candidates.into_iter().take(8) {
-			let shift = peak.abs_diff(h);
-			let (before, after) = if peak > h { (self, next) } else { (next, self) };
+		candidates.sort_unstable_by_key(|(_, support)| Reverse(support.count));
 
-			if let Some((error, seam)) = verified_seam(before, after, shift, top, bottom, &columns)
-			{
-				let (a, b) = if peak > h { (top + shift, top) } else { (top, top + shift) };
-
-				if !pixels_agree(a, b, bottom - top - shift) {
-					continue;
-				}
-
-				matches.push((error, Reverse(votes), peak, seam));
+		// A few repeated glyphs must not veto a well-supported alignment.
+		let threshold = candidates.first().map_or(4, |(_, best)| best.count.div_ceil(4));
+		let width = self.body_width.min(next.body_width);
+		let body = self.body_columns.min(next.body_columns);
+		let moving_row = |y: usize| {
+			self.row(y)[..body]
+				.iter()
+				.zip(next.row(y))
+				.filter(|(a, b)| !similar(a, b, 8))
+				.nth(1)
+				.is_some()
+		};
+		let mut matches = candidates.into_iter().take(8).filter_map(|(peak, support)| {
+			if support.count < threshold {
+				return None;
 			}
-		}
 
-		matches.sort_unstable();
+			let shift = peak.abs_diff(h);
+			// The supporting anchors bound the real overlap. Changes to a clock or
+			// controls in a fixed header are unrelated to the moving document.
+			let overlap = support.first - 1..support.last + 2;
 
-		let unmatched = || {
+			if overlap.len() < 8 || overlap.clone().filter(|&y| moving_row(y)).nth(2).is_none() {
+				return None;
+			}
+
+			// Reject a single moving widget on an otherwise unrelated page.
+			let outside = (0..overlap.start).chain(overlap.end..h - shift);
+
+			if outside.filter(|&y| moving_row(y)).nth(2 * overlap.len()).is_some() {
+				return None;
+			}
+
+			let y = overlap.start;
+			let (a, b) = if peak > h { (y + shift, y) } else { (y, y + shift) };
+			let columns = self.moving_columns(next, overlap.clone(), body, width)?;
+			let seam = verified_seam(previous, frame, a, b, overlap.len(), columns, support.count)?;
+
+			Some((peak, y + seam))
+		});
+		let Some((peak, seam)) = matches.next().filter(|_| matches.next().is_none()) else {
 			// Local animations and blinking carets are not evidence of a scroll jump.
 			let changed = (0..4)
 				.filter(|band| {
@@ -128,30 +146,64 @@ impl Samples {
 				})
 				.count();
 
-			if changed >= 3 { Motion::Gap } else { Motion::Uncertain }
-		};
-		let Some(&(error, Reverse(votes), peak, seam)) = matches.first() else {
-			return unmatched();
+			return if changed >= 3 {
+				Motion::Gap
+			} else if stationary.count >= 4 && stationary.last - stationary.first >= h / 3 {
+				Motion::Stationary
+			} else {
+				Motion::Uncertain
+			};
 		};
 
-		if matches.iter().skip(1).any(|(runner, support, _, _)| {
-			*runner == error || (*runner <= error + 10 && support.0 * 2 >= votes)
-		}) {
-			return unmatched();
-		}
 		if peak < h {
-			return Motion::Up;
+			return Motion::Up { rows: (h - peak) as u32 };
 		}
 
 		let shift = peak - h;
 
 		Motion::Down { rows: shift as u32, replace: (h - shift - seam) as u32 }
 	}
+
+	// Fixed side panels stay at their original screen coordinates.
+	fn moving_columns(
+		&self,
+		next: &Self,
+		rows: Range<usize>,
+		body: usize,
+		width: usize,
+	) -> Option<Range<usize>> {
+		let moving =
+			|&x: &usize| rows.clone().any(|y| !similar(&self.row(y)[x], &next.row(y)[x], 8));
+		let first = (0..body).find(moving)?;
+		let last = (first..body).rfind(moving)?;
+		let sample = |i: usize| (2 * i + 1) * self.width / (2 * self.columns);
+		let left = if first == 0 { 0 } else { sample(first) };
+		let right = if last + 1 == body { width } else { sample(last) + 1 };
+
+		Some(left..right)
+	}
+}
+
+#[derive(Clone, Copy, Default)]
+struct Support {
+	count: u32,
+	first: usize,
+	last: usize,
+}
+impl Support {
+	fn add(&mut self, y: usize) {
+		if self.count == 0 {
+			self.first = y;
+		}
+
+		self.count += 1;
+		self.last = y;
+	}
 }
 
 pub(super) enum Motion {
 	Down { rows: u32, replace: u32 },
-	Up,
+	Up { rows: u32 },
 	Stationary,
 	Gap,
 	Uncertain,
@@ -161,49 +213,120 @@ fn similar(a: &[u8; 3], b: &[u8; 3], tolerance: u8) -> bool {
 	a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= tolerance)
 }
 
+// An overlay can interrupt an otherwise exact match. Tolerate only localized,
+// solid patches with a separate clean seam. Scattered text differences, even
+// between the sampled columns, must not join unrelated rows of a table.
 fn verified_seam(
-	before: &Samples,
-	after: &Samples,
-	shift: usize,
-	top: usize,
-	bottom: usize,
-	columns: &[usize],
-) -> Option<(u32, usize)> {
-	let end = bottom.checked_sub(shift)?;
+	previous: &[u8],
+	frame: &RgbaImage,
+	old: usize,
+	new: usize,
+	count: usize,
+	columns: Range<usize>,
+	support: u32,
+) -> Option<usize> {
+	let stride = frame.width() as usize * 4;
+	let a = &previous[old * stride..(old + count) * stride];
+	let b = &frame.as_raw()[new * stride..(new + count) * stride];
 
-	if end < top + 8 {
-		return None;
+	if a == b {
+		return Some(0);
 	}
 
-	let mut errors = 0_u64;
-	let mut signal = 0_u64;
-	let mut agreeing_rows = Vec::new();
+	// A stationary outline or icon remains at the same screen coordinates.
+	// Ignore flat backgrounds since they also surround changing text.
+	let fixed = |x: usize, y: usize| {
+		let start = y * stride + x.saturating_sub(2) * 4;
+		let end = y * stride + ((x + 3) * 4).min(stride);
+		let patch = &previous[start..end];
 
-	for y in top..end {
-		let row = after.row(y);
-		let aligned = before.row(y + shift);
-		let stationary = before.row(y);
-		let mut mismatch = 0;
+		patch == &frame.as_raw()[start..end]
+			&& patch.as_chunks::<4>().0.iter().any(|p| p != &patch[..4])
+	};
+	let bytes = columns.start * 4..columns.end * 4;
+	let budget = columns.len() * count / 10;
+	let mut changed_pixels = 0;
+	let mut fixed_pixels = 0;
+	let mut wide_rows = 0;
+	let mut clean = 0;
+	let mut longest = 0..0;
+
+	for (y, (a, b)) in a.chunks_exact(stride).zip(b.chunks_exact(stride)).enumerate() {
+		let (a, b) = (&a[bytes.clone()], &b[bytes.clone()]);
 		let mut changed = 0;
+		let mut adjacent = 0;
+		let mut wide = false;
 
-		for &i in columns {
-			mismatch += u32::from(!similar(&row[i], &aligned[i], 5));
-			changed += u32::from(!similar(&row[i], &stationary[i], 8));
+		if a != b {
+			for (i, (p, q)) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0).enumerate() {
+				if p.iter().zip(q).any(|(a, b)| a.abs_diff(*b) > 5) {
+					let x = columns.start + i;
+
+					changed += 1;
+					adjacent += 1;
+					wide |= adjacent >= 12;
+
+					if !wide {
+						fixed_pixels += usize::from(fixed(x, old + y) || fixed(x, new + y));
+					}
+				} else {
+					adjacent = 0;
+				}
+			}
 		}
+		if changed > 0 {
+			changed_pixels += changed;
+			wide_rows += usize::from(wide);
+			clean = 0;
 
-		errors += u64::from(mismatch);
-		signal += u64::from(changed);
+			if support < 12 || changed_pixels > budget {
+				return None;
+			}
+		} else {
+			clean += 1;
 
-		if mismatch <= 2 && changed > mismatch && changed >= 2 {
-			agreeing_rows.push(y);
+			if clean > longest.len() {
+				longest = y + 1 - clean..y + 1;
+			}
 		}
 	}
 
-	// Judge residual differences relative to the pixels that actually moved.
-	// In a sparse list the unchanged white canvas provides no match evidence.
-	if agreeing_rows.len() < 3 || errors * 32 > signal {
-		return None;
+	// A solid button has contiguous changed pixels. For thin outlines,
+	// require stable detail at the original screen position instead.
+	let control = wide_rows >= 2 || fixed_pixels * 10 >= changed_pixels;
+	let clean_seam = longest.len() >= 32 && longest.len() * 6 >= count;
+
+	(longest.len() == count || (control && clean_seam)).then_some(longest.start)
+}
+
+// A scrollbar thumb has a solid vertical edge with a contrasting track.
+// Keep narrow text and arbitrary changes at the right edge in the pixel check.
+fn body_width(image: &RgbaImage) -> usize {
+	let width = image.width() as usize;
+	let gutter = (width / 16).min(32);
+	let mut runs = [0; 32];
+
+	for line in image.as_raw().chunks_exact(width * 4).step_by(4) {
+		let color = |x: usize| [line[4 * x], line[4 * x + 1], line[4 * x + 2]];
+
+		for (i, run) in runs.iter_mut().enumerate().take(gutter.saturating_sub(5)) {
+			let x = width - gutter + i;
+			let fill = color(x + 2);
+
+			if !similar(&color(x), &fill, 12)
+				&& similar(&color(x + 4), &fill, 4)
+				&& !similar(&color(width - 1), &fill, 12)
+			{
+				*run += 1;
+
+				if *run == 5 {
+					return x + 1;
+				}
+			} else {
+				*run = 0;
+			}
+		}
 	}
 
-	Some(((1_000 * errors / signal) as u32, agreeing_rows[agreeing_rows.len() / 2] + 1))
+	width
 }
