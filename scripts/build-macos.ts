@@ -138,8 +138,18 @@ try {
 		'--output-format',
 		'human-readable-text',
 	]);
+	run('xcrun', [
+		'xcstringstool',
+		'compile',
+		join(root, 'apps/rsnap/assets/Localizable.xcstrings'),
+		'--output-directory',
+		join(contents, 'Resources'),
+		'--serialization-format',
+		'binary',
+	]);
 	run('ditto', [framework, join(contents, 'Frameworks', basename(framework))]);
 	const info = {
+		CFBundleDevelopmentRegion: 'en',
 		CFBundleExecutable: exe,
 		CFBundleIdentifier: smoke ? 'box.acg.rsnap.smoke' : 'box.acg.rsnap',
 		CFBundleName: 'Rsnap',

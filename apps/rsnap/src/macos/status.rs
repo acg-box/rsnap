@@ -33,14 +33,16 @@ objc2::define_class!(
 
 gpui::actions!(rsnap_menu, [Quit, Undo, Redo, Cut, Copy, Paste, SelectAll]);
 
-const ITEMS: [(&str, Command); 7] = [
-	("New Screenshot", Command::Capture),
-	("Quick Screenshot", Command::Quick),
-	("Open Screenshots Folder", Command::OpenFolder),
-	("Check for Updates…", Command::Update),
-	("Settings…", Command::Settings(None)),
-	("Getting Started…", Command::GettingStarted),
-	("Quit", Command::Quit),
+type MenuEntry = (fn() -> &'static str, Command);
+
+const ITEMS: [MenuEntry; 7] = [
+	(|| t!("New Screenshot"), Command::Capture),
+	(|| t!("Quick Screenshot"), Command::Quick),
+	(|| t!("Open Screenshots Folder"), Command::OpenFolder),
+	(|| t!("Check for Updates…"), Command::Update),
+	(|| t!("Settings…"), Command::Settings(None)),
+	(|| t!("Getting Started…"), Command::GettingStarted),
+	(|| t!("Quit"), Command::Quit),
 ];
 
 pub(super) struct StatusMenu {
@@ -48,7 +50,7 @@ pub(super) struct StatusMenu {
 	capture_error: Retained<NSMenuItem>,
 	shortcut_error: Retained<NSMenuItem>,
 	_target: Retained<MenuTarget>,
-	shortcuts: Vec<Retained<NSMenuItem>>,
+	entries: Vec<Retained<NSMenuItem>>,
 }
 impl StatusMenu {
 	pub fn new(tx: Sender<Command>, updates: bool, bindings: &Shortcuts) -> Result<Self> {
@@ -60,7 +62,7 @@ impl StatusMenu {
 
 		menu.setAutoenablesItems(false);
 
-		let mut shortcuts = Vec::new();
+		let mut entries = Vec::with_capacity(ITEMS.len());
 
 		for (i, (title, command)) in ITEMS.iter().enumerate() {
 			if matches!(command, Command::OpenFolder | Command::Settings(_) | Command::Quit) {
@@ -75,7 +77,7 @@ impl StatusMenu {
 			let entry = unsafe {
 				NSMenuItem::initWithTitle_action_keyEquivalent(
 					NSMenuItem::alloc(mtm),
-					&NSString::from_str(title),
+					&NSString::from_str(title()),
 					Some(objc2::sel!(rsnapMenuItem:)),
 					&NSString::from_str(key),
 				)
@@ -87,10 +89,7 @@ impl StatusMenu {
 				entry.setTarget(Some(&target));
 			}
 			menu.addItem(&entry);
-
-			if matches!(command, Command::Capture | Command::Quick) {
-				shortcuts.push(entry);
-			}
+			entries.push(entry);
 		}
 
 		let capture_error = NSMenuItem::new(mtm);
@@ -102,7 +101,7 @@ impl StatusMenu {
 		let shortcut_error = unsafe {
 			let entry = NSMenuItem::initWithTitle_action_keyEquivalent(
 				NSMenuItem::alloc(mtm),
-				&NSString::from_str("Fix Unavailable Shortcuts…"),
+				&NSString::from_str(t!("Fix Unavailable Shortcuts…")),
 				Some(objc2::sel!(rsnapEditShortcuts:)),
 				&NSString::from_str(""),
 			);
@@ -130,11 +129,21 @@ impl StatusMenu {
 
 		item.setMenu(Some(&menu));
 
-		let status = Self { item, capture_error, shortcut_error, _target: target, shortcuts };
+		let status = Self { item, capture_error, shortcut_error, _target: target, entries };
 
 		status.refresh(bindings);
 
 		Ok(status)
+	}
+	pub fn update_language(&self, cx: &App) {
+		for (entry, (title, _)) in self.entries.iter().zip(ITEMS) {
+			entry.setTitle(&NSString::from_str(title()));
+		}
+
+		self.shortcut_error.setTitle(&NSString::from_str(t!("Fix Unavailable Shortcuts…")));
+		self.show_capture_error(None);
+
+		set_app_menus(cx);
 	}
 	pub fn show_capture_error(&self, message: Option<&str>) {
 		let title = NSString::from_str(message.unwrap_or("Rsnap"));
@@ -159,7 +168,12 @@ impl StatusMenu {
 	pub fn refresh(&self, bindings: &Shortcuts) {
 		let mut unavailable = false;
 
-		for (index, item) in self.shortcuts.iter().enumerate() {
+		for (item, (_, command)) in self.entries.iter().zip(ITEMS) {
+			let index = match command {
+				Command::Capture => 0,
+				Command::Quick => 1,
+				_ => continue,
+			};
 			let Some(value) = bindings.active_chord(index) else {
 				unavailable = true;
 
@@ -212,23 +226,28 @@ pub(super) fn install_app_menus(cx: &mut App) {
 		KeyBinding::new("cmd-v", Paste, settings),
 		KeyBinding::new("cmd-a", SelectAll, settings),
 	]);
+
+	set_app_menus(cx);
+}
+
+fn set_app_menus(cx: &App) {
 	cx.set_menus(vec![
 		Menu {
 			name: "Rsnap".into(),
-			items: vec![MenuItem::action("Quit Rsnap", Quit)],
+			items: vec![MenuItem::action(t!("Quit Rsnap"), Quit)],
 			disabled: false,
 		},
 		Menu {
-			name: "Edit".into(),
+			name: t!("Edit").into(),
 			disabled: false,
 			items: vec![
-				MenuItem::os_action("Undo", Undo, OsAction::Undo),
-				MenuItem::os_action("Redo", Redo, OsAction::Redo),
+				MenuItem::os_action(t!("Undo"), Undo, OsAction::Undo),
+				MenuItem::os_action(t!("Redo"), Redo, OsAction::Redo),
 				MenuItem::separator(),
-				MenuItem::os_action("Cut", Cut, OsAction::Cut),
-				MenuItem::os_action("Copy", Copy, OsAction::Copy),
-				MenuItem::os_action("Paste", Paste, OsAction::Paste),
-				MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+				MenuItem::os_action(t!("Cut"), Cut, OsAction::Cut),
+				MenuItem::os_action(t!("Copy"), Copy, OsAction::Copy),
+				MenuItem::os_action(t!("Paste"), Paste, OsAction::Paste),
+				MenuItem::os_action(t!("Select All"), SelectAll, OsAction::SelectAll),
 			],
 		},
 	]);

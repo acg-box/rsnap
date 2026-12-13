@@ -235,6 +235,10 @@ codesign -dv --verbose=4 "$APP_PATH" 2>&1 | grep -q '^TeamIdentifier='
 test -x "$APP_PATH/Contents/MacOS/RsnapNativeHost"
 test -f "$APP_PATH/Contents/Info.plist"
 test -s "$APP_PATH/Contents/Resources/AppIcon.icns"
+plutil -extract CFBundleDevelopmentRegion raw "$APP_PATH/Contents/Info.plist" | grep -qx 'en'
+for language in en zh-Hans zh-Hant ja ko es fr de; do
+  test -s "$APP_PATH/Contents/Resources/$language.lproj/Localizable.strings"
+done
 xcrun assetutil --info "$APP_PATH/Contents/Resources/Assets.car" | python3 -c '
 import json, sys
 assets = json.load(sys.stdin)

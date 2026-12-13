@@ -18,7 +18,6 @@ use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCapture
 use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-use crate::macos::login_item;
 use crate::macos::ocr::paddle::PREFERENCE;
 use crate::macos::settings::motion::Track;
 use crate::macos::settings::widgets::Change;
@@ -29,6 +28,7 @@ use crate::macos::{
 	Command,
 	material::{self, ClassicStyle},
 };
+use crate::macos::{localization, login_item};
 
 pub(super) const BODY: f32 = 12.;
 pub(super) const CONTROL_HEIGHT: f32 = 22.;
@@ -59,7 +59,8 @@ pub(in crate::macos) enum Pane {
 impl Pane {
 	pub(super) const ALL: [Self; 5] =
 		[Self::General, Self::Appearance, Self::Capture, Self::Output, Self::About];
-	pub(super) fn title(self) -> &'static str {
+	// Existing installations use the original pane names for lastSettingsPane.
+	pub(super) fn key(self) -> &'static str {
 		match self {
 			Self::Capture => "Capture",
 			Self::Appearance => "Appearance",
@@ -68,10 +69,19 @@ impl Pane {
 			Self::About => "About",
 		}
 	}
+	fn title(self) -> &'static str {
+		match self {
+			Self::Capture => t!("Capture"),
+			Self::Appearance => t!("Appearance"),
+			Self::Output => t!("Files"),
+			Self::General => t!("General"),
+			Self::About => t!("About"),
+		}
+	}
 	pub(super) fn last_selected() -> Self {
 		let selected = settings::stored("lastSettingsPane", "");
 
-		Self::ALL.into_iter().find(|p| p.title() == selected).unwrap_or(Self::General)
+		Self::ALL.into_iter().find(|p| p.key() == selected).unwrap_or(Self::General)
 	}
 	fn icon(self) -> &'static str {
 		match self {
@@ -288,8 +298,25 @@ impl Settings {
 			)
 			.into_any_element()
 	}
-	pub(super) fn apply_control(&mut self, change: Change, cx: &mut Context<Self>) {
+	pub(super) fn apply_control(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
 		match change {
+			Change::Language(index) => {
+				if index == localization::selected() {
+					return;
+				}
+
+				localization::select(index);
+
+				self.message = None;
+
+				// AppKit measures the translated labels when it creates the controls.
+				self.widgets.clear();
+				self.controls.reset_native();
+				w.set_window_title(t!("Settings"));
+				cx.refresh_windows();
+
+				let _ = self.commands.try_send(Command::LanguageChanged);
+			},
 			Change::Choice("updateMode", v) => {
 				if let Some(u) = &self.updater {
 					u.set_mode(match v {
@@ -308,7 +335,8 @@ impl Settings {
 				self.message = login_item::set_enabled(on).err().map(|e| {
 					tracing::warn!(error=%e.localizedDescription(),"Could not change login item");
 
-					"Could not change the login item. Check Login Items in System Settings.".into()
+					t!("Could not change the login item. Check Login Items in System Settings.")
+						.into()
 				});
 			},
 			Change::Switch(key, on) => bool_pref(key, on),
@@ -327,43 +355,46 @@ impl Settings {
 		let material_row = if available {
 			let control = self.choice_control(
 				"hudGlassMode",
-				"Material",
-				&[("classic_glass", "Classic Glass"), ("liquid_glass", "Liquid Glass")],
+				t!("Material"),
+				&[
+					("classic_glass", || t!("Classic Glass")),
+					("liquid_glass", || t!("Liquid Glass")),
+				],
 				if liquid { "liquid_glass" } else { "classic_glass" },
 				enabled,
 			);
 
-			self.row("Material", "", control)
+			self.row(t!("Material"), "", control)
 		} else {
 			self.row(
-				"Material",
-				"Liquid Glass requires macOS 26 or later.",
-				text("Classic Glass", BODY, FontWeight::NORMAL).into_any_element(),
+				t!("Material"),
+				t!("Liquid Glass requires macOS 26 or later."),
+				text(t!("Classic Glass"), BODY, FontWeight::NORMAL).into_any_element(),
 			)
 		};
 		let style = if liquid {
 			self.choices(
-				"Glass style",
+				t!("Glass style"),
 				"liquidGlassStyle",
-				&[("regular", "Regular"), ("clear", "Clear")],
+				&[("regular", || t!("Regular")), ("clear", || t!("Clear"))],
 				"clear",
 				enabled,
 			)
 		} else {
 			let control = self.choice_control(
 				ClassicStyle::KEY,
-				"Glass style",
-				&[("soft", "Soft"), ("frosted", "Frosted")],
+				t!("Glass style"),
+				&[("soft", || t!("Soft")), ("frosted", || t!("Frosted"))],
 				ClassicStyle::read().value(),
 				enabled,
 			);
 
-			self.row("Glass style", "", control)
+			self.row(t!("Glass style"), "", control)
 		};
 		let surface = self.group(
-			"Screenshot overlay",
+			t!("Screenshot overlay"),
 			[
-				self.switch("hudGlassEnabled", "Use a glass background", enabled, cx),
+				self.switch("hudGlassEnabled", t!("Use a glass background"), enabled, cx),
 				material_row,
 				style,
 			],
@@ -372,18 +403,18 @@ impl Settings {
 		let tint_control = line()
 			.gap(gpui::px(5.))
 			.when(tint.is_none(), |row| {
-				row.child(text("None", BODY, FontWeight::NORMAL).text_color(self.dim()))
+				row.child(text(t!("None"), BODY, FontWeight::NORMAL).text_color(self.dim()))
 			})
 			.child(self.controls.tint_field(tint, enabled, self.motion.page()));
 
 		groups().child(surface).child(self.group(
-			"Tint",
+			t!("Tint"),
 			[
-				self.row("Color", "", tint_control.into_any_element()),
+				self.row(t!("Color"), "", tint_control.into_any_element()),
 				self.row(
-					"Strength",
+					t!("Strength"),
 					"",
-					self.slider("hudTint", "Strength", material::tint_strength(), enabled),
+					self.slider("hudTint", t!("Strength"), material::tint_strength(), enabled),
 				),
 			],
 		))
@@ -392,9 +423,9 @@ impl Settings {
 		let shortcuts = BINDINGS.iter().enumerate().map(|(i, &(key, default, _))| {
 			let recording = self.recording == Some(i);
 			let (label, purpose) = if i == 0 {
-				("Live screenshot", "Select from the live screen.")
+				(t!("Live screenshot"), t!("Select from the live screen."))
 			} else {
-				("Quick screenshot", "Freeze the screen before selecting.")
+				(t!("Quick screenshot"), t!("Freeze the screen before selecting."))
 			};
 			let chord = settings::stored(key, default)
 				.split(['-', '+'])
@@ -432,7 +463,7 @@ impl Settings {
 					(40. * self.motion.value(key, Track::Selection, f32::from(recording))) as u8,
 				)))
 				.child(text(
-					if recording { "Press shortcut…".into() } else { chord },
+					if recording { t!("Press shortcut…").into() } else { chord },
 					BODY,
 					FontWeight::MEDIUM,
 				))
@@ -448,9 +479,9 @@ impl Settings {
 			self.row(
 				label,
 				if recording {
-					self.message.as_deref().unwrap_or("Esc to cancel")
-				} else if let Err(message) = self.shortcuts.borrow().keys[i] {
-					message
+					self.message.as_deref().unwrap_or_else(|| t!("Esc to cancel"))
+				} else if let Err(error) = self.shortcuts.borrow().keys[i] {
+					error.message()
 				} else {
 					purpose
 				},
@@ -458,26 +489,26 @@ impl Settings {
 			)
 		});
 
-		groups().child(self.group("Keyboard shortcuts", shortcuts)).child(self.group(
-			"Selection tools",
+		groups().child(self.group(t!("Keyboard shortcuts"), shortcuts)).child(self.group(
+			t!("Selection tools"),
 			[
 				self.choices(
-					"Toolbar position",
+					t!("Toolbar position"),
 					"toolbarPlacement",
-					&[("top", "Above"), ("bottom", "Below")],
+					&[("top", || t!("Above")), ("bottom", || t!("Below"))],
 					"bottom",
 					true,
 				),
 				self.choices(
-					"Resize handle direction",
+					t!("Resize handle direction"),
 					"frozenResizeHandleOrientation",
-					&[("inward", "Inward"), ("outward", "Outward")],
+					&[("inward", || t!("Inward")), ("outward", || t!("Outward"))],
 					"outward",
 					true,
 				),
 				self.switch(
 					"showAltHintKeycap",
-					"Show Tab hint next to the color code",
+					t!("Show Tab hint next to the color code"),
 					material::flag("showAltHintKeycap", true),
 					cx,
 				),
@@ -487,7 +518,7 @@ impl Settings {
 	fn request_screen_access(&self, cx: &Context<Self>) -> Stateful<Div> {
 		self.button(
 			"request-screen-recording",
-			"Request Access…",
+			t!("Request Access…"),
 			|s, _, cx| {
 				CGRequestScreenCaptureAccess();
 
@@ -500,11 +531,15 @@ impl Settings {
 	}
 	fn screen_recording(&self, cx: &Context<Self>) -> Div {
 		let allowed = self.screen_access == ScreenAccess::Allowed;
-		let guiding = !allowed && self.getting_started;
+		let guiding = self.getting_started;
 		let (symbol, status, tint) = if allowed {
-			("checkmark.circle.fill", "Allowed", if self.dark { 0x78ca8dff } else { 0x23733cff })
+			(
+				"checkmark.circle.fill",
+				t!("Allowed"),
+				if self.dark { 0x78ca8dff } else { 0x23733cff },
+			)
 		} else {
-			("lock", "Access required", if self.dark { 0xe5bd7aff } else { 0x84551fff })
+			("lock", t!("Access required"), if self.dark { 0xe5bd7aff } else { 0x84551fff })
 		};
 		let status = line()
 			.gap(gpui::px(5.))
@@ -520,7 +555,7 @@ impl Settings {
 			})
 			.child(self.button(
 				"privacy",
-				"Open System Settings…",
+				t!("Open System Settings…"),
 				|_, _, cx| {
 					cx.open_url(
 						"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
@@ -530,7 +565,7 @@ impl Settings {
 			));
 		let header = line()
 			.px(gpui::px(ROW_INSET))
-			.min_h(gpui::px(52.))
+			.min_h(gpui::px(48.))
 			.gap(gpui::px(11.))
 			.child(
 				line()
@@ -544,19 +579,20 @@ impl Settings {
 				stack()
 					.flex_1()
 					.gap(gpui::px(4.))
-					.child(text("Screen Recording", BODY, FontWeight::NORMAL))
+					.child(text(t!("Screen Recording"), BODY, FontWeight::NORMAL))
 					.child(status),
 			)
 			.child(actions);
-		let contents = self.surface().child(header).when(!allowed, |panel| {
+		let panel = self.surface().child(header);
+		let contents = if !allowed {
 			panel.child(self.divider()).child(
 				line()
 					.px(gpui::px(ROW_INSET))
-					.py(gpui::px(9.))
+					.py(gpui::px(6.))
 					.gap(gpui::px(12.))
 					.child(
 						text(
-							"Turn on Rsnap in Screen & System Audio Recording. If it is missing, click + and select Rsnap from Applications. Reopen Rsnap if macOS asks.",
+							t!("Turn on Rsnap in Screen & System Audio Recording. If it is missing, click + and select Rsnap from Applications. Reopen Rsnap if macOS asks."),
 							CAPTION,
 							FontWeight::NORMAL,
 						)
@@ -565,12 +601,19 @@ impl Settings {
 						.text_color(self.dim()),
 					)
 					.when(guiding, |row| {
-						row.child(self.dismiss_guide("Later", cx).flex_none())
+						row.child(self.dismiss_guide(t!("Later"), cx).flex_none())
 					}),
 			)
-		});
+		} else if guiding {
+			panel.child(self.divider()).child(self.getting_started(cx).px(gpui::px(ROW_INSET)))
+		} else {
+			panel
+		};
 
-		self.section_block(if guiding { "Getting Started" } else { "Permissions" }, contents)
+		self.section_block(
+			if guiding { t!("Getting Started") } else { t!("Permissions") },
+			contents,
+		)
 	}
 	fn general(&self, cx: &Context<Self>) -> Div {
 		let status = unsafe { SMAppService::mainAppService().status() };
@@ -580,27 +623,34 @@ impl Settings {
 		let on = status == SMAppServiceStatus::Enabled;
 		let startup = if status == SMAppServiceStatus::RequiresApproval {
 			self.row(
-				"Open Rsnap at login",
-				"Allow Rsnap in Login Items.",
+				t!("Open Rsnap at login"),
+				t!("Allow Rsnap in Login Items."),
 				self.button(
 					"open-login-items",
-					"Open Login Items…",
+					t!("Open Login Items…"),
 					|_, _, _| unsafe { SMAppService::openSystemSettingsLoginItems() },
 					cx,
 				)
 				.into_any_element(),
 			)
 		} else {
-			self.switch("login", "Open Rsnap at login", on, cx)
+			self.switch("login", t!("Open Rsnap at login"), on, cx)
 		};
+		let title = t!("Language");
+		let picker = self.widgets.field(
+			"language",
+			title,
+			Value::Language(localization::selected()),
+			true,
+			&self.motion,
+			self.dark,
+		);
+		let language = self.row(title, "", picker.into_any_element());
 
 		groups()
 			.gap(gpui::px(10.))
-			.when(self.getting_started && self.screen_access == ScreenAccess::Allowed, |general| {
-				general.child(self.getting_started(cx))
-			})
 			.child(self.screen_recording(cx))
-			.child(self.group("Startup", [startup]))
+			.child(self.group(t!("App"), [language, startup]))
 			.child(self.text_recognition(cx))
 	}
 
@@ -617,8 +667,12 @@ impl Settings {
 					.gap(gpui::px(4.))
 					.child(text("Rsnap", BODY, FontWeight::SEMIBOLD))
 					.child(
-						text(format!("Version {version}"), CAPTION, FontWeight::NORMAL)
-							.text_color(self.dim()),
+						text(
+							t!("Version {version}").replace("{version}", &version),
+							CAPTION,
+							FontWeight::NORMAL,
+						)
+						.text_color(self.dim()),
 					)
 					.child(
 						text("Yvette Carlisle", CAPTION, FontWeight::NORMAL).text_color(self.dim()),
@@ -627,7 +681,7 @@ impl Settings {
 		let project = project.when(self.updater.is_some(), |p| {
 			p.child(self.button(
 				"check",
-				"Check for Updates…",
+				t!("Check for Updates…"),
 				|s, _, _| {
 					let _ = s.commands.try_send(Command::Update);
 				},
@@ -636,23 +690,31 @@ impl Settings {
 		});
 		let updates = if let Some(updater) = &self.updater {
 			self.row(
-				"Automatic updates",
+				t!("Automatic updates"),
 				"",
 				self.choice_control(
 					"updateMode",
-					"Automatic updates",
-					&[("off", "Off"), ("check", "Check only"), ("install", "Download")],
+					t!("Automatic updates"),
+					&[
+						("off", || t!("Off")),
+						("check", || t!("Check only")),
+						("install", || t!("Download")),
+					],
 					updater.mode(),
 					true,
 				),
 			)
 		} else {
-			self.row("Updates are unavailable in this build.", "", gpui::div().into_any_element())
+			self.row(
+				t!("Updates are unavailable in this build."),
+				"",
+				gpui::div().into_any_element(),
+			)
 		};
 		let links = [
 			("github", "GitHub", env!("CARGO_PKG_REPOSITORY")),
-			("issues", "Report an issue", concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")),
-			("social", "@acgbox on X", "https://x.com/acgbox"),
+			("issues", t!("Report an issue"), concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")),
+			("social", t!("@acgbox on X"), "https://x.com/acgbox"),
 		];
 		let resources = line().gap(gpui::px(13.)).children(links.map(|(id, title, url)| {
 			self.button(id, title, move |_, _, cx| cx.open_url(url), cx)
@@ -680,7 +742,7 @@ impl Settings {
 
 		if self.section == Pane::Capture && self.shortcuts.borrow_mut().restore().is_err() {
 			self.message =
-				Some("A default shortcut is unavailable. Your shortcuts are unchanged.".into());
+				Some(t!("A default shortcut is unavailable. Your shortcuts are unchanged.").into());
 
 			cx.notify();
 
@@ -776,7 +838,7 @@ impl Settings {
 			let icon = self.controls.icon(pane.icon(), tint, 14.);
 
 			sidebar = sidebar.child(
-				self.interaction(pane.title(), line(), cx)
+				self.interaction(pane.key(), line(), cx)
 					.w_full()
 					.h(gpui::px(28.))
 					.px(gpui::px(9.))
@@ -785,11 +847,8 @@ impl Settings {
 					.bg(ink_for_theme(
 						self.dark,
 						((if self.dark { 26. } else { 15. })
-							* self.motion.value(
-								pane.title(),
-								Track::Selection,
-								f32::from(selected),
-							)) as u8,
+							* self.motion.value(pane.key(), Track::Selection, f32::from(selected)))
+							as u8,
 					))
 					.child(icon)
 					.child(
@@ -805,7 +864,7 @@ impl Settings {
 						})),
 					)
 					.on_click(cx.listener(move |s, _, _, cx| {
-						settings::set("lastSettingsPane", pane.title());
+						settings::set("lastSettingsPane", pane.key());
 
 						s.select_pane(pane, cx);
 					})),
@@ -845,7 +904,7 @@ impl Render for Settings {
 
 		if matches!(self.section, Pane::Capture | Pane::Appearance | Pane::Output) {
 			header = header.child(
-				self.button("restore", "Restore defaults", |s, _, cx| s.reset(cx), cx)
+				self.button("restore", t!("Restore defaults"), |s, _, cx| s.reset(cx), cx)
 					.bg(gpui::rgba(0))
 					.text_color(self.dim()),
 			);

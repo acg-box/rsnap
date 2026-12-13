@@ -32,9 +32,9 @@ const TIMEOUT_MESSAGE: &str = "Text recognition timed out. Try a smaller selecti
 
 pub(super) fn failure_message(error: &Report) -> &'static str {
 	if error.downcast_ref::<Error>().is_some_and(|e| e.kind() == ErrorKind::TimedOut) {
-		TIMEOUT_MESSAGE
+		t!("Text recognition timed out. Try a smaller selection.")
 	} else {
-		"Could not recognize or copy text. Try again."
+		t!("Could not recognize or copy text. Try again.")
 	}
 }
 

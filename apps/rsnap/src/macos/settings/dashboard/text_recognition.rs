@@ -29,8 +29,8 @@ impl Settings {
 
 			self.choice_control(
 				PREFERENCE,
-				"OCR engine",
-				&[("vision", "Apple Vision"), ("paddle", "PaddleOCR")],
+				t!("OCR engine"),
+				&[("vision", || "Apple Vision"), ("paddle", || "PaddleOCR")],
 				selected,
 				!working,
 			)
@@ -40,16 +40,16 @@ impl Settings {
 				.into_any_element()
 		};
 		let note = match operation {
-			Operation::Failed(Action::Install) => "Could not install the models. Try again.",
-			Operation::Failed(Action::Remove) => "Could not remove the models. Try again.",
-			_ if installed => "Chinese, English, Japanese and more. Runs on this Mac.",
-			_ => "Chinese, English, Japanese and more. 31 MB download.",
+			Operation::Failed(Action::Install) => t!("Could not install the models. Try again."),
+			Operation::Failed(Action::Remove) => t!("Could not remove the models. Try again."),
+			_ if installed => t!("Chinese, English, Japanese and more. Runs on this Mac."),
+			_ => t!("Chinese, English, Japanese and more. 31 MB download."),
 		};
 		let control = match operation {
 			Operation::Working(action) => {
 				let title = match action {
-					Action::Install => "Downloading…",
-					Action::Remove => "Removing…",
+					Action::Install => t!("Downloading…"),
+					Action::Remove => t!("Removing…"),
 				};
 
 				dashboard::text(title, CAPTION, FontWeight::NORMAL)
@@ -63,7 +63,7 @@ impl Settings {
 				if installed || retry_remove || paddle::has_local_files() {
 					controls = controls.child(self.button(
 						"remove-paddleocr",
-						"Remove models",
+						t!("Remove models"),
 						|s, _, cx| s.change_paddle_models(Action::Remove, cx),
 						cx,
 					));
@@ -71,7 +71,7 @@ impl Settings {
 				if !installed && !retry_remove {
 					controls = controls.child(self.button(
 						"install-paddleocr",
-						"Install and use",
+						t!("Install and use"),
 						|s, _, cx| s.change_paddle_models(Action::Install, cx),
 						cx,
 					));
@@ -82,8 +82,8 @@ impl Settings {
 		};
 
 		self.group(
-			"Text recognition",
-			[self.row("Engine", "", engine), self.row("PaddleOCR", note, control)],
+			t!("Text recognition"),
+			[self.row(t!("Engine"), "", engine), self.row("PaddleOCR", note, control)],
 		)
 	}
 

@@ -37,7 +37,7 @@ impl Settings {
 		let name = folder
 			.as_deref()
 			.map(|p| p.file_name().unwrap_or(p.as_os_str()).to_string_lossy().into_owned())
-			.unwrap_or_else(|| "Choose a folder".into());
+			.unwrap_or_else(|| t!("Choose a folder").into());
 		let parent = folder.as_deref().and_then(Path::parent).and_then(|p| {
 			let home = env::var_os("HOME");
 
@@ -59,7 +59,7 @@ impl Settings {
 						.text_color(self.dim()),
 				)
 			});
-		let change = self.button("folder", "Change…", |s, w, c| s.choose_directory(w, c), cx);
+		let change = self.button("folder", t!("Change…"), |s, w, c| s.choose_directory(w, c), cx);
 
 		dashboard::line()
 			.px(gpui::px(ROW_INSET))
@@ -72,7 +72,7 @@ impl Settings {
 					.min_w_0()
 					.gap(gpui::px(1.))
 					.child(
-						dashboard::text("Save screenshots to", CAPTION, FontWeight::MEDIUM)
+						dashboard::text(t!("Save screenshots to"), CAPTION, FontWeight::MEDIUM)
 							.text_color(self.dim()),
 					)
 					.child(path),
@@ -90,8 +90,8 @@ impl Settings {
 		);
 		let append = self.choice_control(
 			"outputNaming",
-			"Append to filename",
-			&[("timestamp", "Date & time"), ("sequence", "Sequence number")],
+			t!("Append to filename"),
+			&[("timestamp", || t!("Date & time")), ("sequence", || t!("Sequence number"))],
 			&naming,
 			true,
 		);
@@ -99,7 +99,7 @@ impl Settings {
 		dashboard::stack()
 			.child(
 				self.row(
-					"Filename prefix",
+					t!("Filename prefix"),
 					"",
 					self.controls.prefix_field(self.motion.page()).into_any_element(),
 				)
@@ -117,7 +117,11 @@ impl Settings {
 							.min_w_0()
 							.flex_1()
 							.gap(gpui::px(2.))
-							.child(dashboard::text("Append to filename", BODY, FontWeight::NORMAL))
+							.child(dashboard::text(
+								t!("Append to filename"),
+								BODY,
+								FontWeight::NORMAL,
+							))
 							.child(
 								dashboard::text(name, CAPTION, FontWeight::NORMAL)
 									.truncate()
@@ -132,35 +136,35 @@ impl Settings {
 		let available = ScreenshotFormat::hdr_available();
 		let choice = self.choice_control(
 			FORMAT_KEY,
-			"Screenshot format",
-			&[("png", "SDR (PNG)"), ("heic", "HDR (HEIC)")],
+			t!("Screenshot format"),
+			&[("png", || "SDR (PNG)"), ("heic", || "HDR (HEIC)")],
 			settings::screenshot_format().extension(),
 			available,
 		);
 		let hint = if available {
-			"HDR preserves bright highlights."
+			t!("HDR preserves bright highlights.")
 		} else {
-			"HDR requires Apple silicon and macOS 15 or later."
+			t!("HDR requires Apple silicon and macOS 15 or later.")
 		};
 
-		self.row("Screenshot format", hint, choice).px(gpui::px(ROW_INSET))
+		self.row(t!("Screenshot format"), hint, choice).px(gpui::px(ROW_INSET))
 	}
 	fn compression(&self) -> Div {
 		const OPTIONS: Choices = &[
-			(PngCompression::Original.as_str(), "Original"),
-			(PngCompression::Fast.as_str(), "Fast"),
-			(PngCompression::Compact.as_str(), "Compact"),
+			(PngCompression::Original.as_str(), || t!("Original")),
+			(PngCompression::Fast.as_str(), || t!("Fast")),
+			(PngCompression::Compact.as_str(), || t!("Compact")),
 		];
 
 		let control = self.choice_control(
 			PNG_COMPRESSION_KEY,
-			"PNG compression",
+			t!("PNG compression"),
 			OPTIONS,
 			settings::png_compression().as_str(),
 			true,
 		);
 
-		self.row("PNG compression", "All three options preserve every pixel.", control)
+		self.row(t!("PNG compression"), t!("All three options preserve every pixel."), control)
 			.px(gpui::px(ROW_INSET))
 	}
 
@@ -191,7 +195,7 @@ impl Settings {
 					))
 					.child(
 						dashboard::text(
-							name,
+							name(),
 							BODY,
 							if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
 						)
@@ -217,26 +221,26 @@ impl Settings {
 		));
 
 		const SCOPES: Choices = &[
-			(ALL_SCREENSHOTS, "All screenshots"),
-			("window", "Windows"),
-			("drag_region", "Areas"),
-			("all", "Areas & windows"),
-			("scroll_capture", "Scroll"),
+			(ALL_SCREENSHOTS, || t!("All screenshots")),
+			("window", || t!("Windows")),
+			("drag_region", || t!("Areas")),
+			("all", || t!("Areas & windows")),
+			("scroll_capture", || t!("Scroll")),
 		];
 
 		let choices = if frame.scope == "scroll_capture" { SCOPES } else { &SCOPES[..4] };
 		let scope = self.choice_control(
 			"captureFrameApplicability",
-			"Apply frame to",
+			t!("Apply frame to"),
 			choices,
 			&frame.scope,
 			enabled,
 		);
 		let scope_row =
-			self.row("Apply to", "", scope).when(!enabled, |row| row.text_color(self.dim()));
+			self.row(t!("Apply to"), "", scope).when(!enabled, |row| row.text_color(self.dim()));
 
 		self.section_block(
-			"Screenshot frame",
+			t!("Screenshot frame"),
 			self.surface()
 				.child(tray.px(gpui::px(9.)).pt(gpui::px(7.)).pb(gpui::px(5.)))
 				.child(self.divider())

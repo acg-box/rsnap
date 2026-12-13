@@ -121,7 +121,8 @@ impl Overlay {
 				})
 		};
 		let stroke = matches!(tool, ToolbarItemKind::Arrow | ToolbarItemKind::Pen);
-		let label = if stroke { value.to_string() } else { format!("{value} pt") };
+		let size = value.to_string();
+		let label = if stroke { size } else { t!("{value} pt").replace("{value}", &size) };
 		let center = gpui::div()
 			.w(gpui::px(48.))
 			.h(gpui::px(20.))
@@ -195,16 +196,16 @@ impl Overlay {
 			.rounded_full()
 			.bg(chrome::ink(dark, if dark { 29 } else { 17 }));
 
-		for (style, label) in [
-			(MosaicStyle::Solid, "Solid"),
-			(MosaicStyle::Pixelate, "Pixelate"),
-			(MosaicStyle::Blur, "Blur"),
+		for (style, id, label) in [
+			(MosaicStyle::Solid, "Solid", t!("Solid")),
+			(MosaicStyle::Pixelate, "Pixelate", t!("Pixelate")),
+			(MosaicStyle::Blur, "Blur", t!("Blur")),
 		] {
 			let selected = self.style.mosaic == style;
 
 			track = track.child(
 				gpui::div()
-					.id(label)
+					.id(id)
 					.flex()
 					.items_center()
 					.justify_center()

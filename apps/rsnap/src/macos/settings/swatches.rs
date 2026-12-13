@@ -5,14 +5,14 @@ use gpui::{Div, ParentElement as _, RenderImage, Styled as _, prelude::FluentBui
 use image::{Frame, Rgba, RgbaImage};
 
 use crate::macos::frame_effect::FrameEffect;
-use crate::macos::settings::{controls::Controls, dashboard};
+use crate::macos::settings::{controls::Controls, dashboard, widgets::Choices};
 
-pub(super) const FRAMES: [(&str, &str); 5] = [
-	("none", "None"),
-	("system_wallpaper", "Wallpaper"),
-	("aurora", "Aurora"),
-	("graphite", "Graphite"),
-	("linen", "Linen"),
+pub(super) const FRAMES: Choices = &[
+	("none", || t!("None")),
+	("system_wallpaper", || t!("Wallpaper")),
+	("aurora", || t!("Aurora")),
+	("graphite", || t!("Graphite")),
+	("linen", || t!("Linen")),
 ];
 
 #[derive(Default)]

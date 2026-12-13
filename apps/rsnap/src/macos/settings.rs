@@ -40,7 +40,7 @@ use motion::Motion;
 use rsnap_capture_core::PngCompression;
 use swatches::Swatches;
 
-type Binding = Result<HotKey, &'static str>;
+type Binding = Result<HotKey, ShortcutError>;
 
 pub(super) const FORMAT_KEY: &str = "screenshotFormat";
 pub(super) const PNG_COMPRESSION_KEY: &str = "pngCompression";
@@ -49,7 +49,25 @@ const BINDINGS: [(&str, &str, Command); 2] = [
 	("captureHotkey", "Option-X", Command::Capture),
 	("quickScreenshotHotkey", "Option-Shift-X", Command::Quick),
 ];
-const DUPLICATE_SHORTCUT: &str = "Already used by Rsnap. Choose another shortcut.";
+
+// A binding error can outlive the language in which it first occurred.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ShortcutError {
+	Invalid,
+	Duplicate,
+	InUse,
+	Unavailable,
+}
+impl ShortcutError {
+	fn message(self) -> &'static str {
+		match self {
+			Self::Invalid => t!("Invalid shortcut. Choose another."),
+			Self::Duplicate => t!("Already used by Rsnap. Choose another shortcut."),
+			Self::InUse => t!("Shortcut already in use. Choose another."),
+			Self::Unavailable => t!("Shortcut unavailable. Choose another."),
+		}
+	}
+}
 
 pub(super) struct Shortcuts {
 	manager: GlobalHotKeyManager,
@@ -69,25 +87,25 @@ impl Shortcuts {
 		Ok(Self { manager, keys })
 	}
 	fn parse(value: &str) -> Binding {
-		value.replace('-', "+").parse().map_err(|_| "Invalid shortcut. Choose another.")
+		value.replace('-', "+").parse().map_err(|_| ShortcutError::Invalid)
 	}
-	fn bind(&mut self, index: usize, value: &str) -> Result<(), &'static str> {
+	fn bind(&mut self, index: usize, value: &str) -> Result<(), ShortcutError> {
 		let mut next = self.keys;
 
 		next[index] = Ok(Self::parse(value)?);
 
 		if next[0] == next[1] {
-			return Err(DUPLICATE_SHORTCUT);
+			return Err(ShortcutError::Duplicate);
 		}
 
 		self.replace(next)
 	}
-	fn restore(&mut self) -> Result<(), &'static str> {
+	fn restore(&mut self) -> Result<(), ShortcutError> {
 		let [live, quick] = BINDINGS.map(|(_, default, _)| Self::parse(default));
 
 		self.replace([Ok(live?), Ok(quick?)])
 	}
-	fn replace(&mut self, next: [Binding; 2]) -> Result<(), &'static str> {
+	fn replace(&mut self, next: [Binding; 2]) -> Result<(), ShortcutError> {
 		// Keep both current shortcuts until every new one is available. Swapping
 		// the two actions only changes routing and needs no new registration.
 		let mut added = Vec::new();
@@ -195,7 +213,7 @@ impl Settings {
 			self.recording = None;
 			self.message = None;
 		} else {
-			self.message = Some(DUPLICATE_SHORTCUT.into());
+			self.message = Some(ShortcutError::Duplicate.message().into());
 		}
 
 		cx.notify();
@@ -233,7 +251,7 @@ impl Settings {
 			if parts.is_empty() {
 				NSBeep();
 
-				self.message = Some("Include ⌘, ⌥, ⌃ or ⇧.".into());
+				self.message = Some(t!("Include ⌘, ⌥, ⌃ or ⇧.").into());
 			} else {
 				parts.push(k.key.to_uppercase());
 
@@ -249,8 +267,8 @@ impl Settings {
 
 						self.message = None;
 					},
-					Err(message) => {
-						self.message = Some(message.into());
+					Err(error) => {
+						self.message = Some(error.message().into());
 					},
 				}
 			}
@@ -268,7 +286,7 @@ impl Settings {
 			panel.setCanChooseDirectories(true);
 			panel.setCanChooseFiles(false);
 			panel.setAllowsMultipleSelection(false);
-			panel.setPrompt(Some(&NSString::from_str("Choose Folder")));
+			panel.setPrompt(Some(&NSString::from_str(t!("Choose Folder"))));
 
 			if let Ok(path) = platform::output_directory() {
 				let url = NSURL::fileURLWithPath_isDirectory(
@@ -378,13 +396,13 @@ pub(super) fn show(
 	cx.activate(true);
 }
 
-fn shortcut_error(error: Error) -> &'static str {
+fn shortcut_error(error: Error) -> ShortcutError {
 	tracing::warn!(%error, "Could not register screenshot shortcut");
 
 	if matches!(error, global_hotkey::Error::AlreadyRegistered(_)) {
-		"Shortcut already in use. Choose another."
+		ShortcutError::InUse
 	} else {
-		"Shortcut unavailable. Choose another."
+		ShortcutError::Unavailable
 	}
 }
 
@@ -405,7 +423,7 @@ fn open_settings(
 			is_resizable: false,
 			window_background: WindowBackgroundAppearance::Opaque,
 			titlebar: Some(TitlebarOptions {
-				title: Some("Settings".into()),
+				title: Some(t!("Settings").into()),
 				appears_transparent: true,
 				traffic_light_position: Some(gpui::point(gpui::px(13.), gpui::px(13.))),
 			}),
@@ -413,7 +431,7 @@ fn open_settings(
 			..Default::default()
 		},
 		|w, cx| {
-			w.set_window_title("Settings");
+			w.set_window_title(t!("Settings"));
 
 			cx.new(|cx| {
 				let focus = cx.focus_handle();
@@ -433,7 +451,7 @@ fn open_settings(
 				cx.spawn(async move |this, cx| {
 					while let Ok(change) = rx.recv().await {
 						if this
-							.update(cx, |s: &mut Settings, cx| s.apply_control(change, cx))
+							.update_in(cx, |s: &mut Settings, w, cx| s.apply_control(change, w, cx))
 							.is_err()
 						{
 							break;

@@ -77,6 +77,8 @@ Defines:
 - The Open at Login control must reflect system Login Items state, including pending approval or an
   unavailable packaged-app context, instead of only reflecting a stored user default.
 
+In **Settings > General**, the **App** group places the **Language** row with **Open Rsnap at login**. The in-app selector switches the interface immediately. It offers **Follow System** and eight self-named languages. The languages are English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, and Deutsch. **Follow System** is the default. It uses the first supported language in the macOS language list. Rsnap stores an explicit language choice separately from macOS preferences. Switching languages preserves existing preferences and shortcut identifiers.
+
 ## Status Menu
 
 - The status menu must expose New Screenshot, Quick Screenshot, Open Screenshots Folder,

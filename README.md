@@ -43,6 +43,12 @@ Scroll capture works with Screen Recording access. If Rsnap already has permissi
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
 
+## App language
+
+Open **Rsnap → Settings → General**. Use **Language** in the **App** section to select English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, or German. The change takes effect immediately. Rsnap remembers your selection without changing the system language or text recognition.
+
+Select **Follow System** to use the first supported language in your macOS language list. This is the default.
+
 ## Copy text from screenshots
 
 Press **R** or use the text recognition button in the frozen toolbar. Rsnap copies the recognized text to your clipboard. Apple Vision is the default engine.
@@ -74,5 +80,12 @@ cargo make test-rust
 Run `./scripts/build_and_run.sh run` to build and open the app. The default staging path is `target/rsnap-native-host/Rsnap.app`. Use `RSNAP_NATIVE_HOST_STAGE_DIR` to set another output path. Desktop smoke tests use a separate app identity. The [performance runbook](openwiki/runbook/performance-validation.md) lists the tests that drive desktop input and the tests that run in background windows.
 
 Run `cargo run -p rsnap -- --preview-settings target/telemetry/settings-preview` for light and dark images of the Settings panes. Use the [release runbook](openwiki/runbook/release.md) for the signed macOS build. See [OpenWiki](openwiki/quickstart.md) for the architecture, specifications, and test evidence.
+
+Use `t!("English text")` for macOS interface text. Add the same English key and its translations to [Localizable.xcstrings](apps/rsnap/assets/Localizable.xcstrings). Keep shortcut identifiers and stored preference values separate from display text. To check a translation, build the app bundle and set the language for the preview process only.
+
+```sh
+./scripts/build_and_run.sh stage
+target/rsnap-native-host/Rsnap.app/Contents/MacOS/RsnapNativeHost --preview-settings target/telemetry/settings-zh -interfaceLanguage zh-Hans
+```
 
 Rsnap is licensed under [GPL-3.0](LICENSE).
