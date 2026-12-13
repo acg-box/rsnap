@@ -129,6 +129,9 @@ impl Controls {
 
 		view
 	}
+	pub fn reset_native(&mut self) {
+		self.native = None;
+	}
 	pub fn attach(&mut self, window: &Window) {
 		if self.native.is_some() {
 			return;
@@ -142,7 +145,7 @@ impl Controls {
 		let text = NSTextField::initWithFrame(NSTextField::alloc(mtm), NSRect::ZERO);
 
 		unsafe {
-			let _: () = objc2::msg_send![&*text,setAccessibilityLabel:&*NSString::from_str("Filename prefix")];
+			let _: () = objc2::msg_send![&*text,setAccessibilityLabel:&*NSString::from_str(t!("Filename prefix"))];
 		}
 
 		text.setBezeled(true);
@@ -167,8 +170,7 @@ impl Controls {
 		unsafe {
 			text.setDelegate(Some(ProtocolObject::from_ref(&*actions)));
 
-			let _: () =
-				objc2::msg_send![&**well,setAccessibilityLabel:&*NSString::from_str("Tint color")];
+			let _: () = objc2::msg_send![&**well,setAccessibilityLabel:&*NSString::from_str(t!("Tint color"))];
 
 			well.setTarget(Some(&actions));
 			well.setAction(Some(objc2::sel!(rsnapTint:)));

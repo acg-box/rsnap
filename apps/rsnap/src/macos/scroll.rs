@@ -211,8 +211,8 @@ pub(super) enum Hint {
 impl Hint {
 	pub fn message(self) -> Option<&'static str> {
 		match self {
-			Self::Gap => Some("Scroll back to the last captured area."),
-			Self::SourceChanged => Some("Window changed. Copy or save to finish."),
+			Self::Gap => Some(t!("Scroll back to the last captured area.")),
+			Self::SourceChanged => Some(t!("Window changed. Copy or save to finish.")),
 			_ => None,
 		}
 	}

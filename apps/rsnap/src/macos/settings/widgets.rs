@@ -9,7 +9,8 @@ use gpui::ParentElement as _;
 use gpui::{Div, Styled as _};
 use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, Message as _, rc::Retained};
 use objc2_app_kit::{
-	NSControl, NSControlSize, NSFont, NSSegmentedControl, NSSlider, NSSwitch, NSView,
+	NSControl, NSControlSize, NSFont, NSMenuItem, NSPopUpButton, NSSegmentedControl, NSSlider,
+	NSSwitch, NSView,
 };
 use objc2_foundation::NSSize;
 use objc2_foundation::{NSObject, NSRect, NSString};
@@ -19,7 +20,7 @@ use crate::macos::settings::{
 	motion::{Motion, Track},
 	segments::Segments,
 };
-use crate::macos::{platform, selection};
+use crate::macos::{localization, platform, selection};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -37,6 +38,10 @@ objc2::define_class!(
 					let Some(&(value, _)) = options.get(control.selectedSegment() as usize) else { return };
 					Change::Choice(key, value)
 				},
+				Value::Language(_) => {
+					let Some(control) = sender.downcast_ref::<NSPopUpButton>() else { return };
+					Change::Language(control.selectedTag() as usize)
+				},
 				Value::Switch(_) => {
 					let Some(control) = sender.downcast_ref::<NSSwitch>() else { return };
 					Change::Switch(key, control.state() != 0)
@@ -48,11 +53,13 @@ objc2::define_class!(
 	}
 );
 
-pub(super) type Choices = &'static [(&'static str, &'static str)];
+// Keep stored values stable and resolve labels when AppKit measures the segments.
+pub(super) type Choices = &'static [(&'static str, fn() -> &'static str)];
 
 #[derive(Clone, Copy)]
 pub(super) enum Value {
 	Choice(Choices, usize),
+	Language(usize),
 	Switch(bool),
 	Number(f64),
 }
@@ -61,6 +68,25 @@ impl Value {
 		match self {
 			Self::Choice(options, index) => {
 				Segments::new(options, index, mtm).into_super().into_super()
+			},
+			Self::Language(_) => {
+				let popup = NSPopUpButton::initWithFrame_pullsDown(
+					NSPopUpButton::alloc(mtm),
+					NSRect::ZERO,
+					false,
+				);
+
+				// Tags keep language choices independent of the separator after the system option.
+				for (index, title) in localization::languages().into_iter().enumerate() {
+					popup.addItemWithTitle(&NSString::from_str(title));
+					popup.lastItem().expect("language menu item").setTag(index as isize);
+				}
+
+				if let Some(menu) = popup.menu() {
+					menu.insertItem_atIndex(&NSMenuItem::separatorItem(mtm), 1);
+				}
+
+				popup.into_super().into_super()
 			},
 			Self::Switch(_) => {
 				NSSwitch::initWithFrame(NSSwitch::alloc(mtm), NSRect::ZERO).into_super()
@@ -81,6 +107,7 @@ impl Value {
 pub(super) enum Change {
 	Refresh,
 	Choice(&'static str, &'static str),
+	Language(usize),
 	Switch(&'static str, bool),
 	Number(&'static str, f64),
 }
@@ -95,6 +122,9 @@ impl Widgets {
 	}
 	pub fn finish(&self) {
 		self.entries.borrow_mut().retain(|_, w| w.used.replace(false));
+	}
+	pub fn clear(&self) {
+		self.entries.borrow_mut().clear();
 	}
 	pub fn click_switch(&self, key: &str) {
 		if let Some(widget) = self.entries.borrow().get(key) {
@@ -126,7 +156,7 @@ impl Widgets {
 			};
 
 			control.setControlSize(match value {
-				Value::Choice(..) => NSControlSize::Small,
+				Value::Choice(..) | Value::Language(_) => NSControlSize::Small,
 				Value::Switch(_) => NSControlSize::Mini,
 				Value::Number(_) => NSControlSize::Regular,
 			});
@@ -158,6 +188,15 @@ impl Widgets {
 				}
 
 				c.update(motion.value(key, Track::Selection, index as f32), dark, enabled)
+			},
+			Value::Language(index) => {
+				let popup = control.downcast_ref::<NSPopUpButton>().expect("language preference");
+
+				if popup.selectedTag() != index as isize {
+					popup.selectItemWithTag(index as isize);
+				}
+
+				(156., 24.)
 			},
 			Value::Switch(on) => {
 				let c = control.downcast_ref::<NSSwitch>().expect("switch preference");

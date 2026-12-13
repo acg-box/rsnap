@@ -322,7 +322,7 @@ impl Overlay {
 						tracing::warn!(%error,"Live color stream did not start");
 
 						this.core.handle_host_report(HostReport::StatusMessage {
-							message: "Color sampling unavailable. Try again.".into(),
+							message: t!("Color sampling unavailable. Try again.").into(),
 						});
 						cx.notify();
 
@@ -603,7 +603,7 @@ impl Overlay {
 						this.focus_editor(w, cx);
 					},
 					_ => this.core.handle_host_report(HostReport::StatusMessage {
-						message: "Could not freeze the display. Try again.".into(),
+						message: t!("Could not freeze the display. Try again.").into(),
 					}),
 				}
 
@@ -685,11 +685,11 @@ impl Overlay {
 		} else {
 			None
 		};
-		let progress = notice.as_ref().map(|notice| notice.present("Recognizing text…"));
+		let progress = notice.as_ref().map(|notice| notice.present(t!("Recognizing text…")));
 
 		if recognizing && progress.is_none() {
 			self.core.handle_host_report(HostReport::StatusMessage {
-				message: "Recognizing text…".into(),
+				message: t!("Recognizing text…").into(),
 			});
 			cx.notify();
 		}
@@ -803,7 +803,7 @@ impl Overlay {
 			},
 			Ok(Delivery::NoText) => {
 				if let Some(notice) = notice {
-					notice.show("No text found in this selection.", cx);
+					notice.show(t!("No text found in this selection."), cx);
 				}
 
 				window.remove_window();
@@ -821,9 +821,9 @@ impl Overlay {
 					},
 					HostEffectKind::CopyCapture | HostEffectKind::SaveCapture => {
 						let message = if matches!(effect, HostEffectKind::CopyCapture) {
-							"Could not copy this capture."
+							t!("Could not copy this capture.")
 						} else {
-							"Could not save this capture."
+							t!("Could not save this capture.")
 						};
 
 						self.core.handle_host_report(HostReport::StatusMessage {
@@ -1054,7 +1054,7 @@ impl Overlay {
 						tracing::warn!(%error, "Scroll capture did not start");
 
 						this.core.handle_host_report(HostReport::StatusMessage {
-							message: "Could not start scroll capture. Try again.".into(),
+							message: t!("Could not start scroll capture. Try again.").into(),
 						});
 					},
 				}

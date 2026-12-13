@@ -129,7 +129,7 @@ async fn capture_pages(
 			(Pane::General, Some(ScreenAccess::Allowed), "getting-started-access-ready".into()),
 		]
 	} else {
-		Pane::ALL.into_iter().map(|pane| (pane, None, pane.title().to_ascii_lowercase())).collect()
+		Pane::ALL.into_iter().map(|pane| (pane, None, pane.key().to_ascii_lowercase())).collect()
 	};
 
 	for (theme, name) in
@@ -214,7 +214,7 @@ async fn settle(h: WindowHandle<Settings>, cx: &mut AsyncApp, pane: Pane) -> Res
 		eyre::ensure!(
 			std::time::Instant::now() < deadline,
 			"Settings preview did not settle on {}",
-			pane.title()
+			pane.key()
 		);
 	}
 

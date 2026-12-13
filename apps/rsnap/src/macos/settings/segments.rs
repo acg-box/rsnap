@@ -147,7 +147,7 @@ impl Segments {
 		let items = choices
 			.iter()
 			.map(|&(_, label)| {
-				let title = NSString::from_str(label);
+				let title = NSString::from_str(label());
 				let text = unsafe { title.sizeWithAttributes(Some(&attrs)) };
 				let width = (text.width.ceil() + 16.).max(34.);
 				let item = Item { title, text, left, width };

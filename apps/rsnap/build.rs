@@ -1,6 +1,7 @@
 #![allow(missing_docs)]
 
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,6 +15,12 @@ struct GitMetadata {
 
 fn main() {
 	println!("cargo:rerun-if-changed=build.rs");
+
+	if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+		&& env::var("PROFILE").as_deref() == Ok("debug")
+	{
+		compile_debug_strings();
+	}
 
 	let manifest_dir =
 		env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
@@ -39,6 +46,25 @@ fn main() {
 			.map(|duration| duration.as_secs().to_string())
 			.unwrap_or_else(|_| String::from("0")),
 	);
+}
+
+// cargo run and the test binaries start outside Rsnap.app.
+fn compile_debug_strings() {
+	let catalog = "assets/Localizable.xcstrings";
+	let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"))
+		.join("RsnapLanguages.bundle");
+
+	println!("cargo:rerun-if-changed={catalog}");
+
+	fs::create_dir_all(&output).expect("Create the debug language bundle");
+
+	let status = Command::new("xcrun")
+		.args(["xcstringstool", "compile", catalog, "--output-directory"])
+		.arg(output)
+		.status()
+		.expect("Run xcstringstool");
+
+	assert!(status.success(), "Cannot compile {catalog}");
 }
 
 fn emit_env(name: &str, value: &str) {

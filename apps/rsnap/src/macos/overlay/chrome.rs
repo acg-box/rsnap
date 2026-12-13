@@ -1,3 +1,5 @@
+use gpui::Anchor;
+use gpui::Anchored;
 use gpui::Bounds;
 use gpui::Hsla;
 use gpui::Rgba;
@@ -321,25 +323,29 @@ pub(super) fn status_message(
 	above: bool,
 	screen_height: f32,
 	message: String,
-) -> Div {
+) -> Anchored {
 	let (x, y, width, height) = toolbar;
 	let top = y - 26.;
 	let bottom = y + height + 4.;
 	let fits_below = bottom + 22. <= screen_height;
 	let status_y = if (above && top >= 0.) || !fits_below { top.max(0.) } else { bottom };
 
-	frame((x, status_y, width, 22.)).flex().justify_center().child(
-		gpui::div()
-			.max_w_full()
-			.truncate()
-			.rounded(gpui::px(6.))
-			.px(gpui::px(8.))
-			.bg(gpui::rgba(0x202124e8))
-			.text_size(gpui::px(12.))
-			.line_height(gpui::px(22.))
-			.text_color(gpui::white())
-			.child(message),
-	)
+	// Let the translated message determine its width, even when the HUD is narrow.
+	gpui::anchored()
+		.anchor(Anchor::TopCenter)
+		.position(gpui::point(gpui::px(x + width * 0.5), gpui::px(status_y)))
+		.snap_to_window_with_margin(gpui::px(6.))
+		.child(
+			gpui::div()
+				.whitespace_nowrap()
+				.rounded(gpui::px(6.))
+				.px(gpui::px(8.))
+				.bg(gpui::rgba(0x202124e8))
+				.text_size(gpui::px(12.))
+				.line_height(gpui::px(22.))
+				.text_color(gpui::white())
+				.child(message),
+		)
 }
 
 pub(super) fn glyph(tool: ToolbarItemKind) -> &'static str {

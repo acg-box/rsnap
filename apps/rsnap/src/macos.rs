@@ -1,4 +1,6 @@
 //! GPUI owns the event loop. macOS delivers system events and capture frames.
+#[macro_use]
+mod localization;
 mod capture;
 mod center;
 mod editor;
@@ -63,6 +65,7 @@ enum Command {
 	GettingStarted,
 	OpenFolder,
 	ShortcutsChanged,
+	LanguageChanged,
 	Update,
 	Quit,
 }
@@ -206,6 +209,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 					break;
 				},
 				Command::ShortcutsChanged => tray.refresh(&shortcuts.borrow()),
+				Command::LanguageChanged => cx.update(|cx| tray.update_language(cx)),
 				Command::OpenFolder => {
 					if let Ok(dir) = platform::output_directory() {
 						NSWorkspace::sharedWorkspace().openURL(
@@ -281,13 +285,13 @@ async fn acquire_overlay(
 	let window_error = |e| {
 		tracing::warn!(%e, "Capture window unavailable");
 
-		"Could not open the screenshot window. Try again.".to_owned()
+		t!("Could not open the screenshot window. Try again.").to_owned()
 	};
 	let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
 	let capture_error = |e: String| {
 		tracing::warn!(%e, "Screen capture failed");
 
-		"Could not read the screen. Try taking another screenshot.".to_owned()
+		t!("Could not read the screen. Try taking another screenshot.").to_owned()
 	};
 	let (frame, prepare) = capture::begin_selection(
 		quick,
@@ -299,7 +303,7 @@ async fn acquire_overlay(
 			.displays()
 			.into_iter()
 			.find(|d| u64::from(d.id()) == u64::from(frame.monitor.id))
-			.ok_or_else(|| "The selected display disconnected.".to_owned())?;
+			.ok_or_else(|| t!("The selected display disconnected.").to_owned())?;
 		let bounds = Bounds::new(
 			Default::default(),
 			gpui::size(gpui::px(frame.monitor.width as f32), gpui::px(frame.monitor.height as f32)),
@@ -332,23 +336,23 @@ async fn acquire_overlay(
 			Some((view.window()?, Message::retain(view)))
 		})
 		.map_err(window_error)?
-		.ok_or("The capture window was closed.")?;
+		.ok_or_else(|| t!("The capture window was closed."))?;
 	// Keep the window unordered and the global Escape key free until pixels and
 	// targets are ready. This also leaves transient menus in the snapshot.
 	let prepared = prepare.await.map_err(capture_error).and_then(|frame| {
 		if native.screen().and_then(|s| capture::display_id(&s)) != Some(frame.monitor.id) {
-			return Err("The selected display disconnected.".to_owned());
+			return Err(t!("The selected display disconnected.").to_owned());
 		}
 
 		let escape = quick.then(|| QuickEscape::register(shortcuts)).transpose().map_err(|e| {
 			tracing::warn!(%e, "Quick selection Escape shortcut unavailable");
 
-			"Quick Screenshot could not use Esc. Try New Screenshot.".to_owned()
+			t!("Quick Screenshot could not use Esc. Try New Screenshot.").to_owned()
 		})?;
 		let recovery = quick.then(Recovery::arm).transpose().map_err(|e| {
 			tracing::warn!(%e, "Quick Screenshot recovery unavailable");
 
-			"Could not start Quick Screenshot. Try again.".to_owned()
+			t!("Could not start Quick Screenshot. Try again.").to_owned()
 		})?;
 
 		Ok((frame, escape.zip(recovery)))
