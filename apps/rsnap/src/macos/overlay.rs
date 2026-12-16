@@ -622,6 +622,31 @@ impl Overlay {
 		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
 		self.focus_editor(window, cx);
 	}
+	// A hidden panel can outlive its Space. Never reuse its stale desktop image
+	// for a new selection, but keep an existing edit or export intact.
+	pub(super) fn resume_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+		if self.busy {
+			return true;
+		}
+
+		if let Some(native) = platform::native_view(window).and_then(|v| v.window()) {
+			if native.isVisible() && native.isOnActiveSpace() {
+				return true;
+			}
+			if self.core.scene_model().mode == CaptureMode::Frozen {
+				native.orderFrontRegardless();
+				self.focus_editor(window, cx);
+
+				return true;
+			}
+		}
+
+		self.selection_input.take();
+		self.previous.take();
+		window.remove_window();
+
+		false
+	}
 	fn focus_editor(&self, window: &Window, cx: &Context<Self>) {
 		let Some(view) = platform::native_view(window) else { return };
 		let view = Message::retain(view);
@@ -867,6 +892,16 @@ impl Overlay {
 					editor.rendering = false;
 
 					if editor.revision != revision {
+						// Show progress under continuous input. Only the latest revision can
+						// finish a queued export or change the preview failure state.
+						if editor.is_drag_preview(revision)
+							&& let Ok(image) = result
+						{
+							editor.preview = image;
+
+							cx.notify();
+						}
+
 						this.refresh_edit(w, cx);
 
 						return;
@@ -1308,7 +1343,7 @@ impl Overlay {
 			return;
 		}
 		if item == ToolbarItemKind::Scroll && self.scroll.is_some() {
-			self.finish_scroll(w, cx);
+			self.finish_scroll(None, w, cx);
 
 			return;
 		}

@@ -1,4 +1,4 @@
-use std::{env, fs};
+use std::{env, fs, path::Path};
 
 use objc2::rc::Retained;
 use objc2_foundation::{
@@ -65,14 +65,19 @@ fn claim_default(prefs: &NSUserDefaults, id: &NSString, ready: impl FnOnce() -> 
 	ready
 }
 
+// A staged build can have the same bundle ID as the installed app but a different
+// signature. Only offer automatic registration to installed copies.
+fn installed(path: &Path, home: Option<&Path>) -> bool {
+	path.starts_with("/Applications")
+		|| home.is_some_and(|home| path.starts_with(home.join("Applications")))
+}
+
 fn stable_copy(url: &NSURL) -> bool {
 	let Some(path) = url.to_file_path().and_then(|p| fs::canonicalize(p).ok()) else {
 		return false;
 	};
 
-	if path.starts_with("/private/tmp")
-		|| env::temp_dir().canonicalize().is_ok_and(|tmp| path.starts_with(tmp))
-	{
+	if !installed(&path, env::home_dir().as_deref()) {
 		return false;
 	}
 
@@ -85,12 +90,24 @@ fn stable_copy(url: &NSURL) -> bool {
 
 #[cfg(test)]
 mod tests {
+	use std::path::Path;
 	use std::process;
 
 	use objc2::AnyThread as _;
 	use objc2_foundation::{NSString, NSUserDefaults};
 
 	use crate::macos::login_item;
+
+	#[test]
+	fn only_installed_copies_claim_the_default_login_item() {
+		let home = Some(Path::new("/Users/example"));
+
+		assert!(login_item::installed(Path::new("/Applications/Rsnap.app"), None));
+		assert!(login_item::installed(Path::new("/Users/example/Applications/Rsnap.app"), home));
+		assert!(!login_item::installed(Path::new("/Users/example/src/target/Rsnap.app"), home));
+		assert!(!login_item::installed(Path::new("/Users/example/Downloads/Rsnap.app"), home));
+		assert!(!login_item::installed(Path::new("/Volumes/Rsnap/Rsnap.app"), home));
+	}
 
 	#[test]
 	fn first_run_preserves_older_settings_and_runs_once_after_installation() {

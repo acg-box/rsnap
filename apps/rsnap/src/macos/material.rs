@@ -22,7 +22,9 @@ use objc2::{
 	runtime::AnyClass,
 };
 use objc2_app_kit::NSImageDynamicRange;
-use objc2_app_kit::{NSColor, NSImage, NSImageScaling, NSImageView, NSView, NSWindowOrderingMode};
+use objc2_app_kit::{
+	NSColor, NSImage, NSImageScaling, NSImageView, NSView, NSWindow, NSWindowOrderingMode,
+};
 use objc2_app_kit::{
 	NSColorSpace, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle,
 };
@@ -45,6 +47,7 @@ pub(super) enum Backdrop<'a> {
 }
 
 pub(super) struct Material {
+	appearance: Option<PickerAppearance>,
 	viewport: Option<viewport::Viewport>,
 	backing: Retained<NSImageView>,
 	pub(super) live_chrome: live::LiveChrome,
@@ -109,6 +112,7 @@ impl Material {
 		metal.addSubview(&foreground);
 
 		Some(Self {
+			appearance: None,
 			viewport: None,
 			live_chrome,
 			backing,
@@ -125,6 +129,11 @@ impl Material {
 	}
 	pub fn begin_live(&mut self, window: &Window) {
 		let Some(glass) = &self.glass else { return };
+
+		if self.clear {
+			self.appearance = self.backing.window().and_then(PickerAppearance::acquire);
+		}
+
 		let Some(view) = platform::native_view(window).and_then(|metal| {
 			viewport::Viewport::new(
 				metal,
@@ -152,6 +161,7 @@ impl Material {
 	}
 	pub fn end_live(&mut self) {
 		self.live_chrome.hide();
+		self.appearance.take();
 
 		if let Some(v) = self.viewport.take() {
 			v.metal.addSubview(&self.foreground);
@@ -223,6 +233,40 @@ impl Material {
 
 		if scrolling && self.backing.image().is_some() {
 			self.backing.setImage(None);
+		}
+	}
+}
+
+// The picker must leave the source app's menus and keyboard focus intact.
+// AppKit subdues Clear in a non-key panel. The appearance selectors are
+// undocumented. Keep the system default if either signature is unavailable.
+struct PickerAppearance(Retained<NSWindow>);
+impl PickerAppearance {
+	fn acquire(window: Retained<NSWindow>) -> Option<Self> {
+		if window.isKeyWindow() {
+			return None;
+		}
+
+		let class = window.class();
+
+		class.verify_sel::<(), ()>(objc2::sel!(acquireKeyAppearance)).ok()?;
+		class.verify_sel::<(), ()>(objc2::sel!(resignKeyAppearance)).ok()?;
+
+		// SAFETY: Both no-argument, void methods were checked on this panel.
+		unsafe {
+			let _: () = objc2::msg_send![&*window, acquireKeyAppearance];
+		}
+
+		Some(Self(window))
+	}
+}
+impl Drop for PickerAppearance {
+	fn drop(&mut self) {
+		if !self.0.isKeyWindow() {
+			// SAFETY: The guard retains the same panel checked in acquire.
+			unsafe {
+				let _: () = objc2::msg_send![&*self.0, resignKeyAppearance];
+			}
 		}
 	}
 }

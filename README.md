@@ -4,7 +4,7 @@
 
 # Rsnap
 
-Capture a long page on your Mac. Keep the lines that matter and mark where you skipped the rest.
+Capture a long page on your Mac. Keep the lines that matter and optionally mark the gaps.
 
 **[Download for macOS](https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip)** ·
 [See the 12s edit](https://acg-box.github.io/rsnap/#edit) ·
@@ -15,7 +15,7 @@ Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
 
 [<img src="site/media/scroll.webp" alt="The side preview grows as Rsnap captures a scrolling page. Watch the demo." width="720">](https://acg-box.github.io/rsnap/#demo-scroll)
 
-**⌥X** to start · **S** to scroll · **Return** to edit · **Space** to copy · **⌘S** to save · **R** to copy text
+**⌥X** to start · **S** to scroll · **X** to cut · **Space** to copy · **⌘S** to save · **R** to copy text
 
 </div>
 
@@ -27,19 +27,15 @@ Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
 
 Open **Getting Started…** from the Rsnap menu bar icon to see these steps and your current capture shortcut.
 
-## What’s new in v0.5.0
+## What’s new in v0.5.1
 
-Use **New Screenshot** (default **⌥X**) for all captures, including open menus.
+1. **Go straight from scrolling to editing.** Pick any editing tool while scrolling to use it on the stitched image. Choose **Pointer** to review it first. You can still press **Space** to copy or **⌘S** to save.
+2. **Cut out rows with X.** Press **X** or click the scissors. Drag vertically over the rows to remove and release. The image shrinks to fit. Press **⌘Z** to undo.
+3. **Show where you made a cut.** Turn on **Mark cuts in the middle of the image** in **Settings → Capture** to add a divider. This option is off by default. Cuts at the top or bottom always leave a clean edge.
 
-Rsnap freezes the screen and keeps the current app in focus while you select. The eyedropper and magnifier read the same frozen image. After you select, the editor takes keyboard focus. Choose **Scroll** to capture live content as you scroll.
+Clear Liquid Glass keeps its refraction while you select on supported macOS versions. The source app keeps keyboard focus until you finish selecting. Large selections and drawing previews also update more smoothly.
 
-1. **Edit a long capture.** After scrolling, click the check mark (**Finish & Edit**) or press **Return**. Scroll inside the image to add arrows, notes, or solid masks. To skip the editor, press **Space** to copy or **⌘S** to save.
-2. **Shorten the image.** Click the scissors and drag vertically across a middle section. Release to collapse the rows into a divider. Option-drag to remove them without a divider. Press **⌘Z** to undo.
-3. **Adjust a mask.** With **Mosaic** selected, drag a mask to move it. Press **⌘Z** to undo the last edit. Check the entire image before sharing.
-
-For example, keep the command at the top of a build log and the error at the bottom. Collapse the rows between them and cover your username with **Mosaic → Solid**.
-
-Rsnap exports edited scrolling captures and images with rows removed or collapsed as PNG, even if you selected HDR. Press **R** to copy text from the edited image.
+For a build log, keep the command and the error, cut the lines between them, then cover your username with **Mosaic → Solid**. Press **R** to copy text from the edited image. Edited scrolling captures and images with rows removed export as PNG, even if you selected HDR.
 
 ## Capture and edit
 
@@ -50,9 +46,12 @@ Rsnap exports edited scrolling captures and images with rows removed or collapse
 | Capture an open menu | Open the menu, press **⌥X**, then drag around the menu. |
 | Mark up a capture | Use the toolbar to add arrows, pen strokes, text, or a spotlight. Use **⌘Z** and **⌘⇧Z** to undo and redo. |
 | Style an annotation | Select Pen, Arrow, Text, or Spotlight and choose a color. Drag the size value left or right, or click **−** or **+** for a smaller adjustment. |
-| Hide a detail | Click **Mosaic**, select **Solid**, **Pixelate**, or **Blur**, then drag over the area. Use **Solid** (the default) for confidential information. |
+| Hide a detail | Click **Mosaic**, select **Solid**, **Pixelate**, or **Blur**, then drag over the area. Drag a mask to move it. Use **Solid** (the default) for confidential information. |
 | Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject on each axis where it fits. |
 | Capture a scrolling area | Drag to select the content, then press **S** or click **Scroll**. Scroll down inside the selection. The side preview shows the stitched image. Keep fixed sidebars outside the selection. |
+| Edit while scrolling | Click an editing tool to stop scrolling and use it on the stitched image. Click **Pointer** to review the image first. |
+| Trim a screenshot | Press **X** or click the scissors, even while scrolling. Drag over the rows to remove. Release to shorten the image. Press **⌘Z** to undo. |
+| Mark a cut | In **Settings → Capture**, turn on **Mark cuts in the middle of the image**. A divider shows where you removed content. Trimming the top or bottom leaves no divider. The setting is off by default. |
 | Copy or save | Use **Space** or **⌘S**. Press **Esc** to close the capture. |
 
 Scroll capture works with Screen Recording access. If Rsnap already has permission to send scroll events, you can also scroll with the pointer outside the selection.

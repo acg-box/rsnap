@@ -12,7 +12,7 @@
 		<meta property="og:title" content="Rsnap — Screenshots for macOS" />
 		<meta
 			property="og:description"
-			content="Capture long pages, collapse the parts you skip, and copy text on your Mac."
+			content="Capture long pages, cut out unwanted rows, and copy text on your Mac."
 		/>
 		<link rel="canonical" href="https://acg-box.github.io/rsnap/" />
 		<meta property="og:type" content="website" />
@@ -63,7 +63,7 @@
 							The whole page.
 						</h1>
 						<p class="hero-summary">
-							Rsnap stitches a page as you scroll. Collapse the middle,
+							Rsnap stitches a page as you scroll. Cut out rows,
 							hide private details, or copy the text on your Mac.
 						</p>
 						<div class="actions">
@@ -104,11 +104,11 @@
 
 			<section class="edit rail split section-space" id="edit" aria-labelledby="edit-title">
 				<div>
-					<p class="edit-label">New in v0.5.0</p>
+					<p class="edit-label">New in v0.5.1</p>
 					<h2 class="section-heading" id="edit-title">Keep the lines that matter.</h2>
 					<p class="section-summary" id="edit-instructions">
-						Click Finish &amp; Edit or press <kbd>Return</kbd>. Choose the scissors and drag
-						across the rows to skip. A divider shows where you left them out.
+						While scrolling, press <kbd>X</kbd> or click the scissors. Drag across the rows
+						you want to remove. Release to shorten the image.
 					</p>
 					<p class="help">
 						<a href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip">Download for Mac</a>
@@ -126,7 +126,7 @@
 					>
 						<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt?v=050" />
 					</video>
-					<figcaption><button type="button" hidden>Play edit</button></figcaption>
+					<figcaption class="help">Recorded in v0.5.0. In v0.5.1, the divider is optional. <button type="button" hidden>Play edit</button></figcaption>
 				</figure>
 			</section>
 
@@ -211,9 +211,9 @@
 					<article>
 						<h3>Keep the command and the error</h3>
 						<p>
-							Select a build log, press <kbd>S</kbd>, then scroll. Press <kbd>Return</kbd>
-							to edit the image. Drag the scissors across the lines in between
-							to replace them with a divider.
+							Select a build log, press <kbd>S</kbd>, then scroll to the error.
+							Press <kbd>X</kbd> and drag across the lines between the command and the error.
+							Press <kbd aria-label="Command Z">⌘Z</kbd> to undo.
 						</p>
 					</article>
 					<article>
@@ -233,28 +233,21 @@
 					</article>
 				</div>
 				<details class="help preview-note">
-					<summary>What’s new in v0.5.0?</summary>
+					<summary>What’s new in v0.5.1?</summary>
 					<p>
-						Use <strong>New Screenshot</strong> (<kbd aria-label="Option X">⌥X</kbd>)
-						for all captures, including open menus. The current app keeps focus until you finish selecting.
-						Click a window to keep its native outline when available. Drag to select a rectangle.
-						The eyedropper reads the frozen image. Press <kbd>Tab</kbd> to magnify the same pixels.
+						Choose an editing tool while scrolling to use it on the stitched image.
+						Choose <strong>Pointer</strong> to review the image first.
+						You can still press <kbd>Space</kbd> to copy or <kbd aria-label="Command S">⌘S</kbd> to save.
 					</p>
 					<p>
-						Choose <strong>Scroll</strong> to capture live content as you scroll.
-						After scrolling, click the check mark (<strong>Finish &amp; Edit</strong>) or press
-						<kbd>Return</kbd> to edit the full image. To skip the editor, press <kbd>Space</kbd>
-						to copy or <kbd aria-label="Command S">⌘S</kbd> to save.
+						Press <kbd>X</kbd> to cut out rows. To show where you removed a section,
+						turn on <strong>Mark cuts in the middle of the image</strong> in
+						<strong>Settings → Capture</strong>. This option is off by default.
+						Cuts at the top or bottom never add a divider.
 					</p>
 					<p>
-						Click the scissors and drag vertically
-						across a middle section. Release to collapse the rows into a divider.
-						Option-drag to remove them without a divider. Edited scrolling captures and images
-						with rows removed or collapsed use PNG, even if you selected HDR.
-					</p>
-					<p>
-						With <strong>Mosaic</strong> selected, drag a mask to move it.
-						Press <kbd aria-label="Command Z">⌘Z</kbd> to undo the last edit. Check the image before sharing.
+						Large selections and drawing previews update more smoothly. Clear Liquid Glass
+						keeps its refraction on supported systems while the app you’re capturing keeps focus.
 					</p>
 				</details>
 			</section>

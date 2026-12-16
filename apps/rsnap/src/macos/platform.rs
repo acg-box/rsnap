@@ -215,6 +215,12 @@ pub(super) fn native_view(window: &Window) -> Option<&NSView> {
 }
 
 pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView) {
+	let app = NSApplication::sharedApplication(native.mtm());
+
+	if app.isHidden() {
+		app.unhideWithoutActivation();
+	}
+
 	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
 	native.setHasShadow(false);
 	native.setHidesOnDeactivate(false);

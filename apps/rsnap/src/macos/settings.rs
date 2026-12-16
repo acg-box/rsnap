@@ -34,7 +34,7 @@ use objc2_foundation::{NSString, NSURL, NSUserDefaults};
 
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::updater::Updater;
-use crate::macos::{Command, onboarding, platform};
+use crate::macos::{Command, material, onboarding, platform};
 use controls::Controls;
 use dashboard::text_recognition;
 use motion::Motion;
@@ -48,6 +48,7 @@ pub(super) const FORMAT_KEY: &str = "screenshotFormat";
 pub(super) const PNG_COMPRESSION_KEY: &str = "pngCompression";
 
 const CAPTURE_KEY: &str = "captureHotkey";
+const CUT_MARKER_KEY: &str = "showCutMarker";
 const DEFAULT_HOTKEY: &str = "Option-X";
 
 // A binding error can outlive the language in which it first occurred.
@@ -341,6 +342,10 @@ pub(super) fn png_compression() -> PngCompression {
 	}
 }
 
+pub(super) fn show_cut_marker() -> bool {
+	material::flag(CUT_MARKER_KEY, false)
+}
+
 pub(super) fn show(
 	cx: &mut App,
 	existing: &mut Option<WindowHandle<Settings>>,
@@ -457,6 +462,8 @@ fn open_settings(
 				cx.observe_window_activation(w, |settings: &mut Settings, w, cx| {
 					let refresh = if w.is_window_active() {
 						if settings.section == Pane::General {
+							// The user may have fixed the login item in System Settings.
+							settings.message = None;
 							settings.screen_access = dashboard::ScreenAccess::read();
 						}
 

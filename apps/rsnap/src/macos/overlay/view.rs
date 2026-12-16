@@ -21,7 +21,7 @@ use crate::macos::selection::Selection;
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::Rgb;
 use rsnap_capture_core::{
-	CaptureMode, DisplayPointRect, GlobalRect, HostEvent, ScrollMinimapInput,
+	BgraFrameView, CaptureMode, DisplayPointRect, GlobalRect, HostEvent, ScrollMinimapInput,
 };
 
 impl Overlay {
@@ -166,36 +166,42 @@ impl Overlay {
 }
 
 impl Overlay {
-	// Clear glass shows the document behind the toolbar, which can be much
-	// lighter or darker than the system appearance. Sample across the icon row.
-	fn toolbar_dark(&self, frame: Frame, above: bool, default: bool) -> bool {
+	// Choose foreground contrast from the document under Clear glass, not the system theme.
+	fn glass_dark(&self, frame: Frame, above: bool, default: bool) -> bool {
 		if !self.material.as_ref().is_some_and(|m| m.liquid && m.clear) {
 			return default;
 		}
 
-		let live = self.live.as_ref().and_then(|feed| feed.snapshot());
-		let Some(pixels) = live.as_ref().or(self.frame.pixels.as_ref()) else { return default };
 		let m = self.frame.monitor;
 		let bounds = DisplayPointRect::new(0., 0., m.width.into(), m.height.into());
 		let (x, top, w, height) = frame;
 		let h = TOOLBAR_HEIGHT;
 		let y = if above { top + height - h } else { top };
+		let sample = |image: BgraFrameView<'_>| {
+			let mut brightness = 0;
 
-		pixels
-			.with_pixels(|image| {
-				let mut brightness = 0;
+			for i in 0..24 {
+				let x = f64::from(x) + f64::from(w) * (f64::from(i) + 0.5) / 24.;
+				let y = bounds.height - f64::from(y + h * (0.25 + (i % 3) as f32 * 0.25));
+				let Some((_, _, rgb)) = image.sample_at(bounds, x, y) else { return default };
 
-				for i in 0..24 {
-					let x = f64::from(x) + f64::from(w) * (f64::from(i) + 0.5) / 24.;
-					let y = bounds.height - f64::from(y + h * (0.25 + (i % 3) as f32 * 0.25));
-					let Some((_, _, rgb)) = image.sample_at(bounds, x, y) else { return default };
+				brightness +=
+					299 * u32::from(rgb.r) + 587 * u32::from(rgb.g) + 114 * u32::from(rgb.b);
+			}
 
-					brightness +=
-						299 * u32::from(rgb.r) + 587 * u32::from(rgb.g) + 114 * u32::from(rgb.b);
-				}
+			brightness < 24 * 128_000
+		};
 
-				brightness < 24 * 128_000
-			})
+		// Reuse the existing read lock while the picker follows the pointer.
+		if let Some(sampler) = &self.sampler {
+			return sampler.view().map_or(default, sample);
+		}
+
+		let live = self.live.as_ref().and_then(|feed| feed.snapshot());
+
+		live.as_ref()
+			.or(self.frame.pixels.as_ref())
+			.and_then(|p| p.with_pixels(sample))
 			.unwrap_or(default)
 	}
 	fn place_native(
@@ -247,16 +253,7 @@ impl Overlay {
 				mat.foreground.hide();
 			}
 
-			let selection = selection.map(|r| {
-				let rect = mat.local((
-					(r.x - m.origin.x) as f32,
-					(r.y - m.origin.y) as f32,
-					r.width as f32,
-					r.height as f32,
-				));
-
-				(r, rect)
-			});
+			let selection = selection.map(|r| (r, mat.local(self.selection_frame(r))));
 
 			if let Some(hover) = &mat.hover {
 				let rect =
@@ -361,6 +358,7 @@ impl Overlay {
 			CATransaction::setDisableActions(true);
 
 			let loupe_frame = loupe.as_ref().map(|l| l.frame);
+			let dark = if show_hud { self.glass_dark(primary, false, dark) } else { dark };
 
 			self.place_native(primary, loupe_frame, rgb, dark, false);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
@@ -502,7 +500,7 @@ impl Render for Overlay {
 
 			(hud, hud.1 > m.height as f32 * 0.5)
 		};
-		let dark = if frozen { self.toolbar_dark(primary, grows_up, dark) } else { dark };
+		let dark = if frozen { self.glass_dark(primary, grows_up, dark) } else { dark };
 		let mut fallback = None;
 
 		if frozen {

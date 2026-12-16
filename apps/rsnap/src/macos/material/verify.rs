@@ -3,8 +3,8 @@ use std::ptr;
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use objc2::{MainThreadMarker, MainThreadOnly as _, runtime::AnyClass};
-use objc2_app_kit::NSVisualEffectBlendingMode;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
+use objc2_app_kit::{NSGlassEffectViewStyle, NSVisualEffectBlendingMode};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
 };
@@ -69,6 +69,13 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 	for clear in [true, false] {
 		let glass = LiquidGlass::new(class, &metal, &parent, clear, None, mtm);
+		let style =
+			if clear { NSGlassEffectViewStyle::Clear } else { NSGlassEffectViewStyle::Regular };
+
+		eyre::ensure!(
+			[&glass.hud, &glass.loupe, &glass.toolbar].iter().all(|view| view.style() == style),
+			"Unexpected Liquid Glass style"
+		);
 
 		for loupe in [Some(grid), Some(grid), None, Some(grid)] {
 			glass.place_live(Some(row), loupe);

@@ -35,9 +35,17 @@ pub(super) const BUTTON_GAP: f32 = BUTTON_PITCH - BUTTON_SIDE;
 
 // Keep the AppKit glyphs and GPUI click targets in the same order.
 #[derive(Clone, Copy)]
-enum Button {
+pub(super) enum Button {
 	Tool(ToolbarItemModel),
 	Cut,
+}
+impl Button {
+	fn edits_image(self) -> bool {
+		match self {
+			Self::Tool(item) => item.kind.is_mode_tool(),
+			Self::Cut => true,
+		}
+	}
 }
 
 pub(in crate::macos) struct Loupe {
@@ -168,15 +176,10 @@ impl Overlay {
 		} else {
 			TOOLBAR_HEIGHT
 		};
-		let top = (r.y - m.origin.y) as f32;
-		let (y, grows_up) = toolbar_position(
-			top,
-			top + r.height as f32,
-			height,
-			m.height as f32,
-			self.toolbar_above,
-		);
-		let x = (r.x - m.origin.x) as f32 + (r.width as f32 - width) * 0.5;
+		let (left, top, image_width, image_height) = self.selection_frame(r);
+		let (y, grows_up) =
+			toolbar_position(top, top + image_height, height, m.height as f32, self.toolbar_above);
+		let x = left + (image_width - width) * 0.5;
 
 		((x.clamp(10., (m.width as f32 - width - 10.).max(10.)), y, width, height), grows_up)
 	}
@@ -218,21 +221,32 @@ impl Overlay {
 
 	fn appearance(&self, button: Button) -> (&'static str, bool, bool) {
 		let scrolling = self.scroll.is_some();
-		let editing = !scrolling && !self.busy;
 
 		match button {
-			Button::Cut => ("\u{eae0}", self.review.cutting, editing),
+			Button::Cut => ("\u{eae0}", self.review.cutting, !self.busy),
 			Button::Tool(item) => {
-				let finishing = scrolling && item.kind == ToolbarItemKind::Scroll;
-				let icon = if finishing { "\u{e182}" } else { glyph(item.kind) };
-				let selected = finishing || (!scrolling && !self.review.cutting && item.selected);
+				let selected = if scrolling {
+					item.kind == ToolbarItemKind::Scroll
+				} else {
+					!self.review.cutting && item.selected
+				};
 
-				(icon, selected, self.enabled(item.kind, item.enabled))
+				(glyph(item.kind), selected, self.enabled(item.kind, item.enabled))
 			},
 		}
 	}
 
-	fn press_button(&mut self, button: Button, w: &mut Window, cx: &mut Context<Self>) {
+	pub(super) fn press_button(&mut self, button: Button, w: &mut Window, cx: &mut Context<Self>) {
+		if self.scroll.is_some() && button.edits_image() {
+			self.finish_scroll(Some(button), w, cx);
+
+			return;
+		}
+
+		self.apply_button(button, w, cx);
+	}
+
+	pub(super) fn apply_button(&mut self, button: Button, w: &mut Window, cx: &mut Context<Self>) {
 		match button {
 			Button::Tool(item) => self.tool(item.kind, w, cx),
 			Button::Cut => self.toggle_cut(w, cx),
@@ -241,13 +255,15 @@ impl Overlay {
 
 	fn button_hint(&self, button: Button) -> (&'static str, &'static str) {
 		match button {
-			Button::Cut => (t!("Drag to collapse rows. Option-drag to remove them."), ""),
+			Button::Cut => (t!("Drag across the rows to remove."), "X"),
 			Button::Tool(item) => match item.kind {
 				ToolbarItemKind::Pointer => (t!("Pointer"), ""),
 				ToolbarItemKind::Pen => (t!("Pen"), ""),
 				ToolbarItemKind::Arrow => (t!("Arrow"), ""),
 				ToolbarItemKind::Text => (t!("Text"), ""),
-				ToolbarItemKind::Mosaic if item.selected => (t!("Drag a mask to move it."), ""),
+				ToolbarItemKind::Mosaic if item.selected && self.scroll.is_none() => {
+					(t!("Drag a mask to move it."), "")
+				},
 				ToolbarItemKind::Mosaic => (t!("Mosaic"), ""),
 				ToolbarItemKind::Spotlight => (t!("Spotlight"), ""),
 				ToolbarItemKind::Undo => (t!("Undo"), "⌘Z"),
@@ -271,13 +287,11 @@ impl Overlay {
 			return false;
 		}
 		if self.scroll.is_some() {
-			matches!(
-				k,
-				ToolbarItemKind::Scroll
-					| ToolbarItemKind::Copy
-					| ToolbarItemKind::Save
-					| ToolbarItemKind::Ocr
-			)
+			default
+				&& !matches!(
+					k,
+					ToolbarItemKind::AutoCenter | ToolbarItemKind::Undo | ToolbarItemKind::Redo
+				)
 		} else {
 			match k {
 				ToolbarItemKind::Undo => {
@@ -356,14 +370,11 @@ impl Overlay {
 			);
 		}
 
-		// A clear pane alone lets fine lines in the capture compete with the controls.
+		// Only supply a solid backdrop when AppKit isn't drawing the material.
 		let surface = surface
-			.when(
-				self.material.as_ref().is_none_or(|m| {
-					!m.has_classic_glass() && (!m.liquid || (m.clear && self.scroll.is_none()))
-				}),
-				|d| d.bg(gpui::rgba(if dark { 0x22242bd4 } else { 0xf9faffce })),
-			)
+			.when(self.material.as_ref().is_none_or(|m| !m.liquid && !m.has_classic_glass()), |d| {
+				d.bg(gpui::rgba(if dark { 0x22242bd4 } else { 0xf9faffce }))
+			})
 			.flex()
 			.flex_col()
 			.justify_center()
@@ -479,7 +490,9 @@ pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hs
 	let base = Hsla::from(gpui::rgb(if dark { 0x1c1c20 } else { 0xe8ecf3 }));
 	let mut radius = 0.;
 	let fill = match mat {
-		Some(m) if m.liquid => m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }),
+		// AppKit draws the rim and applies the chosen tint directly to Clear glass.
+		Some(m) if m.liquid && m.clear => return (gpui::transparent_black(), gpui::rgba(0), 0.),
+		Some(m) if m.liquid => gpui::transparent_black(),
 		Some(m) => {
 			let amount = m.strength * if dark { 0.72 } else { 0.62 };
 			let opacity = if m.has_classic_glass() { 0.16 } else { 0.5 };

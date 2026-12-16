@@ -42,6 +42,7 @@ pub(super) struct Editor {
 	pub rendering: bool,
 	pub preview_failed: bool,
 	pub revision: u64,
+	drag_start_revision: u64,
 }
 impl Editor {
 	pub fn new(image: RgbaExportImage) -> Self {
@@ -60,10 +61,14 @@ impl Editor {
 			rendering: false,
 			preview_failed: false,
 			revision: 0,
+			drag_start_revision: 0,
 		}
 	}
 	pub fn invalidate_preview(&mut self) {
 		self.revision = self.revision.wrapping_add(1);
+	}
+	pub fn is_drag_preview(&self, revision: u64) -> bool {
+		self.dragging() && revision > self.drag_start_revision
 	}
 	pub fn can_undo(&self) -> bool {
 		!self.undo.is_empty() || self.edits.can_undo()
@@ -82,6 +87,9 @@ impl Editor {
 		r: GlobalRect,
 		style: FrozenOverlayEditStyle,
 	) -> bool {
+		// Even a press that draws nothing starts a new gesture.
+		self.drag_start_revision = self.revision;
+
 		let count = self.edits.history_depth();
 		let changed = self.edits.begin(tool, FrozenOverlayEditPoint::new(x, y), rect(r), style);
 
@@ -182,14 +190,16 @@ impl Editor {
 		f64::from(self.document.source_y(pixel as u32)) / scale + pixel.fract() / scale
 	}
 	pub fn cut(&mut self, rows: Range<u32>, marker: u32) -> bool {
-		if rows.start == 0 || rows.end >= self.dimensions().1 || rows.len() < 2 {
+		let height = self.dimensions().1;
+
+		if rows.is_empty() || rows.end > height || rows == (0..height) {
 			return false;
 		}
 
 		// Record the annotation depth so undo and redo can replay cuts in order.
 		self.clear_redo();
 		self.undo.push((self.edits.history_depth(), self.document.clone()));
-		self.document.cut(rows, marker);
+		self.document.cut(rows, self.base.height(), marker);
 
 		true
 	}
@@ -359,6 +369,41 @@ mod tests {
 	};
 
 	#[test]
+	fn intermediate_previews_belong_only_to_the_current_drag() {
+		let bounds = GlobalRect::new(0, 0, 120, 90);
+		let mut editor = Editor::new(RgbaExportImage::from_image(RgbaImage::new(120, 90)));
+		let tool = ToolbarItemKind::Mosaic;
+
+		assert!(editor.begin(tool, 10., 10., bounds, Default::default()));
+		assert!(editor.drag(40., 45., bounds));
+
+		editor.invalidate_preview();
+
+		let first = editor.revision;
+
+		assert!(editor.drag(60., 55., bounds));
+
+		editor.invalidate_preview();
+
+		assert!(editor.is_drag_preview(first));
+		assert!(editor.cancel_drag());
+		assert!(!editor.is_drag_preview(first));
+		assert!(editor.begin(tool, 10., 10., bounds, Default::default()));
+		assert!(editor.drag(70., 60., bounds));
+
+		editor.invalidate_preview();
+
+		assert!(!editor.is_drag_preview(first));
+
+		let second = editor.revision;
+
+		assert!(editor.end(bounds));
+		assert!(!editor.is_drag_preview(second));
+		assert!(editor.undo());
+		assert!(!editor.is_drag_preview(second));
+	}
+
+	#[test]
 	fn stitched_edits_follow_the_viewport_through_cuts_and_history() {
 		let source = RgbaImage::from_fn(256, 360, |x, y| {
 			let v = x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(2_246_822_519);
@@ -379,13 +424,12 @@ mod tests {
 		let r = GlobalRect::new(30, 40, 128, 120);
 		let render = |editor: &Editor| editor.job(r, Default::default()).render().unwrap();
 
-		assert!(!editor.cut(0..200, 0));
-		assert!(editor.cut(60..140, 20));
-		assert_eq!(editor.dimensions(), (256, 300));
+		assert!(editor.cut(60..140, 0));
+		assert_eq!(editor.dimensions(), (256, 280));
 
 		editor.scroll(r, 200.);
 
-		assert_eq!(editor.offset, 30.);
+		assert_eq!(editor.offset, 20.);
 		assert_eq!(editor.source_y(r, 20.), 80.);
 
 		let long = editor.bounds(r);
@@ -403,26 +447,22 @@ mod tests {
 
 		let output = render(&editor);
 
-		assert_eq!(output.height(), 290);
+		assert_eq!(output.height(), 270);
 
 		let png = PngCompression::Fast.encode_with_screen_scale(output.as_image(), 2_000).unwrap();
 		let image = image::load_from_memory(&png).unwrap().into_rgba8();
 
 		for (x, y, pixel) in image.enumerate_pixels() {
 			match y {
-				50..70 => assert!(
-					[[43, 50, 63, 255], [122, 133, 150, 255], [235, 239, 248, 255]]
-						.contains(&pixel.0)
-				),
-				90..130 if (20..80).contains(&x) => assert_eq!(pixel.0, [0, 0, 0, 255]),
-				240..260 if (80..112).contains(&x) => assert_eq!(pixel.0, [0, 0, 0, 255]),
+				70..110 if (20..80).contains(&x) => assert_eq!(pixel.0, [0, 0, 0, 255]),
+				220..240 if (80..112).contains(&x) => assert_eq!(pixel.0, [0, 0, 0, 255]),
 				_ => {
 					let source_y = if y < 20 {
 						y
 					} else if y < 50 {
 						y + 10
 					} else {
-						y + 70
+						y + 90
 					};
 
 					assert_eq!(pixel, source.get_pixel(x, source_y));
@@ -443,7 +483,7 @@ mod tests {
 
 		editor.scroll(r, 0.);
 
-		assert_eq!(editor.offset, 25.);
+		assert_eq!(editor.offset, 15.);
 
 		let y = f64::from(long.height) - editor.source_y(r, 97.5);
 
@@ -451,6 +491,66 @@ mod tests {
 		assert!(!editor.end(long));
 		assert!(render(&editor).as_image() == &image);
 		assert!(original.as_image() == &source);
+	}
+
+	#[test]
+	fn middle_cuts_share_one_marker_until_an_edge_is_trimmed() {
+		let source = RgbaImage::from_fn(80, 100, |x, y| Rgba([x as u8, y as u8, 0, 255]));
+		let mut editor = Editor::new(RgbaExportImage::from_image(source.clone()));
+		let bounds = GlobalRect::new(0, 0, 40, 50);
+		let render = |e: &Editor| e.job(bounds, Default::default()).render().unwrap();
+
+		assert!(editor.cut(20..60, 12));
+		assert!(editor.cut(32..42, 12));
+		assert_eq!(editor.dimensions(), (80, 62));
+		assert_eq!(editor.source_y(bounds, 16.), 35.);
+
+		let marked = render(&editor);
+		let image = marked.as_image();
+
+		assert!(image.rows().take(20).flatten().eq(source.rows().take(20).flatten()));
+		assert!(image.rows().skip(32).flatten().eq(source.rows().skip(70).flatten()));
+		assert!(image.rows().skip(20).take(12).flatten().all(|p| p[3] == 255));
+		assert_ne!(image.get_pixel(40, 26), image.get_pixel(40, 20));
+		assert!(editor.cut(0..20, 12));
+		assert_eq!(
+			render(&editor).as_image(),
+			&imageops::crop_imm(&source, 0, 70, 80, 30).to_image()
+		);
+		assert!(editor.undo());
+		assert_eq!(render(&editor).as_image(), image);
+		assert!(editor.cut(32..62, 12));
+		assert_eq!(
+			render(&editor).as_image(),
+			&imageops::crop_imm(&source, 0, 0, 80, 20).to_image()
+		);
+		assert!(editor.undo());
+		assert!(editor.redo());
+		assert_eq!(editor.dimensions(), (80, 20));
+	}
+
+	#[test]
+	fn trimming_both_edges_keeps_exact_rows_and_rejects_invalid_cuts() {
+		let source = RgbaImage::from_fn(32, 40, |x, y| Rgba([x as u8, y as u8, 0, 255]));
+		let mut editor = Editor::new(RgbaExportImage::from_image(source.clone()));
+		let bounds = GlobalRect::new(0, 0, 16, 20);
+		let render = |e: &Editor| e.job(bounds, Default::default()).render().unwrap();
+		let expected = imageops::crop_imm(&source, 0, 8, 32, 20).to_image();
+
+		assert!(editor.cut(0..8, 6));
+		assert!(editor.cut(20..32, 6));
+		assert_eq!(editor.dimensions(), (32, 20));
+		assert_eq!(editor.source_y(bounds, 0.), 4.);
+		assert_eq!(render(&editor).as_image(), &expected);
+		assert!(editor.undo());
+		assert!(!editor.cut(0..32, 0));
+		assert!(!editor.cut(4..33, 0));
+		assert!(!editor.cut(1..1, 0));
+		assert!(editor.redo());
+		assert_eq!(render(&editor).as_image(), &expected);
+		assert!(editor.undo());
+		assert!(editor.undo());
+		assert_eq!(render(&editor).as_image(), &source);
 	}
 
 	#[test]
