@@ -19,10 +19,12 @@ for (const link of document.querySelectorAll('a[href^="#"]')) {
 window.addEventListener('hashchange', () => openLinkedDisclosure(location.hash));
 openLinkedDisclosure(location.hash);
 
-document.querySelector('.hero a[href="#demo"]').addEventListener('click', (event) => {
-	if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-	void video.play().catch(() => {});
-});
+for (const link of document.querySelectorAll('a[href="#edit"], a[href="#demo"]')) {
+	link.addEventListener('click', (event) => {
+		if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+		void document.querySelector(link.hash + ' video').play().catch(() => {});
+	});
+}
 
 function showChapters() {
 	const chapters = Array.from(chapterTrack.track.cues ?? []);

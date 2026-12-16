@@ -7,7 +7,8 @@
 Capture a long page on your Mac. Keep the lines that matter and mark where you skipped the rest.
 
 **[Download for macOS](https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip)** ·
-[Watch the 55s demo](https://acg-box.github.io/rsnap/#demo) ·
+[See the 12s edit](https://acg-box.github.io/rsnap/#edit) ·
+[Watch the 55s walkthrough](https://acg-box.github.io/rsnap/#demo) ·
 [Get started](#take-your-first-screenshot)
 
 Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later

@@ -324,6 +324,24 @@ dd {
 	white-space: nowrap;
 }
 
+.edit.split {
+	align-items: center;
+}
+
+.edit-label {
+	margin-bottom: 0.7rem;
+	color: var(--blue);
+	font-weight: 650;
+}
+
+.edit video {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: var(--control-radius);
+	background: var(--ice);
+}
+
 .demo {
 	/* Keep the player, chapters, and download together on laptop screens. */
 	--rail: clamp(46rem, (100svh - 20rem) * 16 / 9, 72rem);

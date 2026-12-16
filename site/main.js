@@ -1,6 +1,6 @@
 const preview = document.querySelector('.scroll-preview video');
 const toggle = document.querySelector('.scroll-preview button');
-const demo = document.querySelector('#demo video');
+const videos = document.querySelectorAll('video');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function playPreview() {
@@ -14,13 +14,18 @@ toggle.addEventListener('click', () => {
 	else preview.pause();
 });
 preview.addEventListener('play', () => {
-	demo.pause();
 	toggle.textContent = 'Pause preview';
 });
 preview.addEventListener('pause', () => {
 	toggle.textContent = preview.ended ? 'Replay preview' : 'Play preview';
 });
-demo.addEventListener('play', () => preview.pause());
+for (const video of videos) {
+	video.addEventListener('play', () => {
+		for (const other of videos) {
+			if (other !== video) other.pause();
+		}
+	});
+}
 reducedMotion.addEventListener('change', () => preview.pause());
 
 if (!reducedMotion.matches && !location.hash) playPreview();
