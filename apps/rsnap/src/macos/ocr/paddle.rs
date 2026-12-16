@@ -1,14 +1,15 @@
 //! Install and run the official PP-OCRv6 Small ONNX models.
+mod engine;
+
+pub(super) use self::engine::Engine;
+
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread;
 
 use color_eyre::eyre::{self, OptionExt as _, Result, WrapErr as _};
-use image::{DynamicImage, RgbaImage};
-use pure_onnx_ocr::{OcrEngine, OcrEngineBuilder};
 use sha2::{Digest as _, Sha256};
 use tempfile::Builder;
 
@@ -75,46 +76,18 @@ pub(in crate::macos) fn uninstall() -> Result<()> {
 	uninstall_at(&model_path()?)
 }
 
-pub(super) fn engine() -> Result<OcrEngine> {
-	engine_at(&model_path()?)
-}
+pub(super) fn engine() -> Result<Engine> {
+	let root = model_path()?;
 
-pub(super) fn recognize(engine: &OcrEngine, image: RgbaImage) -> Result<String> {
-	let mut lines = engine.run_from_image(&DynamicImage::ImageRgba8(image))?;
+	eyre::ensure!(installed_at(&root), "PaddleOCR models are not installed.");
 
-	lines.retain(|line| !line.text.trim().is_empty());
-
-	// The detector returns regions by confidence. Copy them in top-to-bottom reading order.
-	lines.sort_by(|a, b| {
-		let a = a.bounding_box.exterior().0[0];
-		let b = b.bounding_box.exterior().0[0];
-
-		a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x))
-	});
-
-	Ok(lines.into_iter().map(|line| line.text).collect::<Vec<_>>().join("\n"))
+	Engine::load(&root.join("models"))
 }
 
 fn model_path() -> Result<PathBuf> {
 	startup::project_dirs()
 		.map(|dirs| dirs.data_dir().join("paddleocr-v6-small"))
 		.ok_or_eyre("Could not find the Rsnap application data directory.")
-}
-
-fn engine_at(root: &Path) -> Result<OcrEngine> {
-	eyre::ensure!(installed_at(root), "PaddleOCR models are not installed.");
-
-	let models = root.join("models");
-	let threads = thread::available_parallelism().map_or(1, |threads| threads.get().min(4));
-
-	Ok(OcrEngineBuilder::new()
-		.det_model_dir(models.join("det"))
-		.rec_model_dir(models.join("rec"))
-		.det_postprocess_from_model_config(true)
-		.det_unclip_ratio(1.6)
-		.det_limit_side_len(1_536)
-		.inference_threads(threads)
-		.build()?)
 }
 
 fn installed_at(root: &Path) -> bool {

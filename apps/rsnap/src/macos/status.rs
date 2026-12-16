@@ -35,9 +35,8 @@ gpui::actions!(rsnap_menu, [Quit, Undo, Redo, Cut, Copy, Paste, SelectAll]);
 
 type MenuEntry = (fn() -> &'static str, Command);
 
-const ITEMS: [MenuEntry; 7] = [
+const ITEMS: [MenuEntry; 6] = [
 	(|| t!("New Screenshot"), Command::Capture),
-	(|| t!("Quick Screenshot"), Command::Quick),
 	(|| t!("Open Screenshots Folder"), Command::OpenFolder),
 	(|| t!("Check for Updates…"), Command::Update),
 	(|| t!("Settings…"), Command::Settings(None)),
@@ -101,7 +100,7 @@ impl StatusMenu {
 		let shortcut_error = unsafe {
 			let entry = NSMenuItem::initWithTitle_action_keyEquivalent(
 				NSMenuItem::alloc(mtm),
-				&NSString::from_str(t!("Fix Unavailable Shortcuts…")),
+				&NSString::from_str(t!("Fix Unavailable Shortcut…")),
 				Some(objc2::sel!(rsnapEditShortcuts:)),
 				&NSString::from_str(""),
 			);
@@ -140,7 +139,7 @@ impl StatusMenu {
 			entry.setTitle(&NSString::from_str(title()));
 		}
 
-		self.shortcut_error.setTitle(&NSString::from_str(t!("Fix Unavailable Shortcuts…")));
+		self.shortcut_error.setTitle(&NSString::from_str(t!("Fix Unavailable Shortcut…")));
 		self.show_capture_error(None);
 
 		set_app_menus(cx);
@@ -166,17 +165,14 @@ impl StatusMenu {
 		}
 	}
 	pub fn refresh(&self, bindings: &Shortcuts) {
-		let mut unavailable = false;
+		let chord = bindings.active_chord();
 
 		for (item, (_, command)) in self.entries.iter().zip(ITEMS) {
-			let index = match command {
-				Command::Capture => 0,
-				Command::Quick => 1,
-				_ => continue,
-			};
-			let Some(value) = bindings.active_chord(index) else {
-				unavailable = true;
+			if !matches!(command, Command::Capture) {
+				continue;
+			}
 
+			let Some(value) = &chord else {
 				item.setKeyEquivalent(&NSString::from_str(""));
 				item.setKeyEquivalentModifierMask(NSEventModifierFlags::empty());
 
@@ -199,7 +195,7 @@ impl StatusMenu {
 			item.setKeyEquivalentModifierMask(modifiers);
 		}
 
-		self.shortcut_error.setHidden(!unavailable);
+		self.shortcut_error.setHidden(chord.is_some());
 		self.update_indicator();
 	}
 }

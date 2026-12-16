@@ -10,6 +10,7 @@ mod widgets;
 
 pub(super) use dashboard::Pane;
 
+use std::mem;
 use std::{cell::RefCell, rc::Rc};
 
 use async_channel::Sender;
@@ -37,6 +38,7 @@ use crate::macos::{Command, onboarding, platform};
 use controls::Controls;
 use dashboard::text_recognition;
 use motion::Motion;
+use rsnap_capture_core::HostEvent;
 use rsnap_capture_core::PngCompression;
 use swatches::Swatches;
 
@@ -45,16 +47,13 @@ type Binding = Result<HotKey, ShortcutError>;
 pub(super) const FORMAT_KEY: &str = "screenshotFormat";
 pub(super) const PNG_COMPRESSION_KEY: &str = "pngCompression";
 
-const BINDINGS: [(&str, &str, Command); 2] = [
-	("captureHotkey", "Option-X", Command::Capture),
-	("quickScreenshotHotkey", "Option-Shift-X", Command::Quick),
-];
+const CAPTURE_KEY: &str = "captureHotkey";
+const DEFAULT_HOTKEY: &str = "Option-X";
 
 // A binding error can outlive the language in which it first occurred.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum ShortcutError {
 	Invalid,
-	Duplicate,
 	InUse,
 	Unavailable,
 }
@@ -62,7 +61,6 @@ impl ShortcutError {
 	fn message(self) -> &'static str {
 		match self {
 			Self::Invalid => t!("Invalid shortcut. Choose another."),
-			Self::Duplicate => t!("Already used by Rsnap. Choose another shortcut."),
 			Self::InUse => t!("Shortcut already in use. Choose another."),
 			Self::Unavailable => t!("Shortcut unavailable. Choose another."),
 		}
@@ -71,103 +69,102 @@ impl ShortcutError {
 
 pub(super) struct Shortcuts {
 	manager: GlobalHotKeyManager,
-	keys: [Binding; 2],
+	capture: Binding,
 }
 impl Shortcuts {
 	pub fn new() -> color_eyre::eyre::Result<Self> {
 		let manager = GlobalHotKeyManager::new()?;
-		let keys = BINDINGS.map(|(name, default, _)| {
-			let key = Self::parse(&stored(name, default))?;
-
+		let capture = Self::parse(&stored(CAPTURE_KEY, DEFAULT_HOTKEY)).and_then(|key| {
 			manager.register(key).map_err(shortcut_error)?;
 
 			Ok(key)
 		});
 
-		Ok(Self { manager, keys })
+		Ok(Self { manager, capture })
 	}
 	fn parse(value: &str) -> Binding {
 		value.replace('-', "+").parse().map_err(|_| ShortcutError::Invalid)
 	}
-	fn bind(&mut self, index: usize, value: &str) -> Result<(), ShortcutError> {
-		let mut next = self.keys;
+	fn bind(&mut self, value: &str) -> Result<(), ShortcutError> {
+		let next = Self::parse(value)?;
 
-		next[index] = Ok(Self::parse(value)?);
-
-		if next[0] == next[1] {
-			return Err(ShortcutError::Duplicate);
+		if self.capture == Ok(next) {
+			return Ok(());
 		}
 
-		self.replace(next)
-	}
-	fn restore(&mut self) -> Result<(), ShortcutError> {
-		let [live, quick] = BINDINGS.map(|(_, default, _)| Self::parse(default));
+		// Keep the current shortcut if the new one is unavailable.
+		self.manager.register(next).map_err(shortcut_error)?;
 
-		self.replace([Ok(live?), Ok(quick?)])
-	}
-	fn replace(&mut self, next: [Binding; 2]) -> Result<(), ShortcutError> {
-		// Keep both current shortcuts until every new one is available. Swapping
-		// the two actions only changes routing and needs no new registration.
-		let mut added = Vec::new();
-
-		for &key in next.iter().flatten() {
-			if self.keys.contains(&Ok(key)) {
-				continue;
-			}
-
-			if let Err(error) = self.manager.register(key) {
-				for staged in added {
-					let _ = self.manager.unregister(staged);
-				}
-
-				return Err(shortcut_error(error));
-			}
-
-			added.push(key);
-		}
-		for &key in self.keys.iter().flatten() {
-			if !next.contains(&Ok(key))
-				&& let Err(error) = self.manager.unregister(key)
-			{
-				tracing::warn!(%error, "Could not release the previous shortcut");
-			}
+		if let Ok(previous) = self.capture
+			&& let Err(error) = self.manager.unregister(previous)
+		{
+			tracing::warn!(%error, "Could not release the previous shortcut");
 		}
 
-		self.keys = next;
+		self.capture = Ok(next);
 
 		Ok(())
 	}
-	pub fn active_chord(&self, index: usize) -> Option<String> {
-		let (name, default, _) = BINDINGS[index];
-
-		self.keys[index].ok().map(|_| stored(name, default))
+	pub fn active_chord(&self) -> Option<String> {
+		self.capture.ok().map(|_| stored(CAPTURE_KEY, DEFAULT_HOTKEY))
 	}
 	pub fn action(&self, id: u32) -> Option<Command> {
-		self.keys.iter().position(|key| key.is_ok_and(|k| k.id() == id)).map(|i| BINDINGS[i].2)
+		self.capture.is_ok_and(|key| key.id() == id).then_some(Command::Capture)
 	}
 }
 
-/// Quick selection keeps the front application active, so its NSWindow cannot receive Escape.
-pub(super) struct QuickEscape(Rc<RefCell<Shortcuts>>);
-impl QuickEscape {
-	fn key() -> HotKey {
-		HotKey::new(None, Code::Escape)
-	}
-	pub fn matches(id: u32) -> bool {
-		Self::key().id() == id
-	}
-	pub fn register(shortcuts: &Rc<RefCell<Shortcuts>>) -> color_eyre::eyre::Result<Self> {
-		shortcuts.borrow().manager.register(Self::key())?;
-
-		Ok(Self(shortcuts.clone()))
-	}
+/// The source app keeps keyboard focus until the editor opens.
+pub(super) struct SelectionKeys {
+	release: Box<dyn Fn(Code)>,
+	loupe: bool,
 }
-
-impl Drop for QuickEscape {
-	fn drop(&mut self) {
-		if let Err(error) = self.0.borrow().manager.unregister(Self::key()) {
-			tracing::warn!(%error,"Cannot release the quick selection Escape shortcut");
+impl SelectionKeys {
+	pub fn event(id: u32) -> Option<HostEvent> {
+		if id == HotKey::new(None, Code::Escape).id() {
+			Some(HostEvent::CancelRequested)
+		} else if id == HotKey::new(None, Code::Tab).id() {
+			Some(HostEvent::ToggleLoupe)
+		} else {
+			None
 		}
+	}
+
+	pub fn register(shortcuts: &Rc<RefCell<Shortcuts>>) -> Result<Self, String> {
+		let register = |key| {
+			shortcuts.borrow().manager.register(HotKey::new(None, key)).map_err(|error| {
+				tracing::warn!(%error, ?key, "Cannot register the selection shortcut");
+			})
+		};
+		let shortcuts = shortcuts.clone();
+
+		Self::acquire(register, move |key| {
+			if let Err(error) = shortcuts.borrow().manager.unregister(HotKey::new(None, key)) {
+				tracing::warn!(%error, ?key, "Cannot release the selection shortcut");
+			}
+		})
+		.map_err(|()| t!("Esc is unavailable for screenshots. Try again.").to_owned())
+	}
+	fn acquire(
+		register: impl Fn(Code) -> Result<(), ()>,
+		release: impl Fn(Code) + 'static,
+	) -> Result<Self, ()> {
+		register(Code::Escape)?;
+
+		// A conflict with the magnifier shortcut must not prevent capture.
+		Ok(Self { release: Box::new(release), loupe: register(Code::Tab).is_ok() })
+	}
+
+	pub fn release_loupe(&mut self) {
+		if mem::take(&mut self.loupe) {
+			(self.release)(Code::Tab);
+		}
+	}
+}
+impl Drop for SelectionKeys {
+	fn drop(&mut self) {
+		self.release_loupe();
+
+		(self.release)(Code::Escape);
 	}
 }
 
@@ -175,7 +172,7 @@ pub(super) struct Settings {
 	commands: Sender<Command>,
 	updater: Option<Updater>,
 	shortcuts: Rc<RefCell<Shortcuts>>,
-	recording: Option<usize>,
+	recording: bool,
 	focus: FocusHandle,
 	message: Option<String>,
 	section: Pane,
@@ -207,14 +204,12 @@ impl Settings {
 	}
 	// macOS sends a registered chord to the global handler before the recorder.
 	pub fn record_registered(&mut self, id: u32, cx: &mut Context<Self>) -> bool {
-		let Some(index) = self.recording else { return false };
-
-		if self.shortcuts.borrow().keys[index].is_ok_and(|key| key.id() == id) {
-			self.recording = None;
-			self.message = None;
-		} else {
-			self.message = Some(ShortcutError::Duplicate.message().into());
+		if !self.recording || self.shortcuts.borrow().action(id).is_none() {
+			return false;
 		}
+
+		self.recording = false;
+		self.message = None;
 
 		cx.notify();
 
@@ -222,17 +217,17 @@ impl Settings {
 	}
 	fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
 		let k = &e.keystroke;
-		let Some(index) = self.recording else {
+
+		if !self.recording {
 			if k.modifiers.platform && k.key == "w" {
 				self.dismiss_getting_started();
 				w.remove_window();
 			}
 
 			return;
-		};
-
+		}
 		if k.key == "escape" {
-			self.recording = None;
+			self.recording = false;
 			self.message = None;
 		} else {
 			let mut parts = Vec::new();
@@ -257,11 +252,11 @@ impl Settings {
 
 				let value = parts.join("-");
 
-				match self.shortcuts.borrow_mut().bind(index, &value) {
+				match self.shortcuts.borrow_mut().bind(&value) {
 					Ok(()) => {
-						self.recording = None;
+						self.recording = false;
 
-						set(BINDINGS[index].0, &value);
+						set(CAPTURE_KEY, &value);
 
 						let _ = self.commands.try_send(Command::ShortcutsChanged);
 
@@ -466,7 +461,7 @@ fn open_settings(
 						}
 
 						matches!(settings.section, Pane::General | Pane::About)
-					} else if settings.recording.take().is_some() {
+					} else if mem::take(&mut settings.recording) {
 						settings.message = None;
 
 						true
@@ -485,7 +480,7 @@ fn open_settings(
 					updater,
 					commands,
 					shortcuts,
-					recording: None,
+					recording: false,
 					focus,
 					message: None,
 					section,
@@ -516,4 +511,86 @@ fn set(key: &str, value: &str) {
 
 fn stored(key: &str, default: &str) -> String {
 	platform::preference(key).unwrap_or_else(|| default.into())
+}
+
+#[cfg(test)]
+mod tests {
+	use std::sync::mpsc;
+
+	use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+
+	use crate::macos::settings::{DEFAULT_HOTKEY, SelectionKeys, Shortcuts};
+	use rsnap_capture_core::HostEvent;
+
+	#[test]
+	fn selection_shortcuts_only_handle_plain_escape_and_tab() {
+		let action = |mods, key| SelectionKeys::event(HotKey::new(mods, key).id());
+
+		assert_eq!(action(None, Code::Escape), Some(HostEvent::CancelRequested));
+		assert_eq!(action(None, Code::Tab), Some(HostEvent::ToggleLoupe));
+		assert_eq!(action(Some(Modifiers::META), Code::Tab), None);
+		assert_eq!(action(Some(Modifiers::SHIFT), Code::Tab), None);
+		assert_eq!(action(Some(Modifiers::ALT), Code::Escape), None);
+		assert_eq!(action(None, Code::Space), None);
+	}
+
+	#[test]
+	fn default_and_custom_capture_shortcuts_leave_selection_keys_available() {
+		for (binding, modifiers, code) in [
+			(DEFAULT_HOTKEY, Modifiers::ALT, Code::KeyX),
+			("Control-Shift-K", Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyK),
+		] {
+			let key = Shortcuts::parse(binding).ok().expect("capture shortcut");
+
+			assert_eq!(key, HotKey::new(Some(modifiers), code));
+			assert_eq!(SelectionKeys::event(key.id()), None);
+		}
+	}
+
+	#[test]
+	fn releasing_the_magnifier_keeps_escape_until_selection_ends() {
+		let (tx, rx) = mpsc::channel();
+		let mut keys = SelectionKeys::acquire(|_| Ok(()), move |key| tx.send(key).unwrap())
+			.expect("selection shortcuts");
+
+		keys.release_loupe();
+
+		assert_eq!(rx.try_recv(), Ok(Code::Tab));
+		assert!(rx.try_recv().is_err());
+
+		drop(keys);
+
+		assert_eq!(rx.into_iter().collect::<Vec<_>>(), [Code::Escape]);
+	}
+
+	#[test]
+	fn unavailable_tab_keeps_capture_and_escape_available() {
+		let (tx, rx) = mpsc::channel();
+		let keys = SelectionKeys::acquire(
+			|key| if key == Code::Tab { Err(()) } else { Ok(()) },
+			move |key| tx.send(key).unwrap(),
+		)
+		.expect("capture without magnifier shortcut");
+
+		assert!(rx.try_recv().is_err());
+
+		drop(keys);
+
+		assert_eq!(rx.try_recv(), Ok(Code::Escape));
+		assert!(rx.try_recv().is_err());
+	}
+
+	#[test]
+	fn unavailable_escape_aborts_capture_without_registering_tab() {
+		let keys = SelectionKeys::acquire(
+			|key| {
+				assert_eq!(key, Code::Escape);
+
+				Err(())
+			},
+			|_| panic!("no key was registered"),
+		);
+
+		assert!(keys.is_err());
+	}
 }

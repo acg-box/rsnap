@@ -38,8 +38,9 @@ use smol::lock::OnceCell;
 use crate::macos::export::ScreenshotFormat;
 use crate::macos::hdr;
 use crate::macos::settings;
-use crate::macos::stream::{LiveFeed, ScreenPixels};
+use crate::macos::stream::{self, LiveFeed, ReadPixels, ScreenPixels};
 use rsnap_capture_core::RectPoints;
+use rsnap_capture_core::{BgraFrameView, DisplayPointRect, Rgb};
 use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
 
 type CaptureResult = Result<DesktopFrame, String>;
@@ -50,7 +51,6 @@ type Target = (Retained<SCContentFilter>, Retained<SCStreamConfiguration>, Monit
 
 #[derive(Clone, Copy)]
 pub(super) enum StreamPurpose {
-	DirectPointer,
 	/// A display-local seed, or the current system pointer when the stream opens.
 	#[cfg(feature = "hud-bench")]
 	Pointer(Option<CGPoint>),
@@ -110,6 +110,50 @@ impl DesktopFrame {
 	}
 }
 
+// Hold one read lock while the pointer moves. HDR keeps its original native
+// image for export and samples the sRGB rendition of that same image.
+pub(super) enum SnapshotSampler {
+	Sdr(ReadPixels),
+	Hdr(Arc<RenderImage>),
+}
+impl SnapshotSampler {
+	pub fn new(frame: &DesktopFrame) -> Option<Self> {
+		if let Some(pixels) = &frame.pixels {
+			return ReadPixels::new(pixels.clone()).map(Self::Sdr);
+		}
+
+		frame.render_image().map(Self::Hdr)
+	}
+
+	fn view(&self) -> Option<BgraFrameView<'_>> {
+		match self {
+			Self::Sdr(pixels) => pixels.view(),
+			Self::Hdr(image) => {
+				let size = image.size(0);
+
+				Some(BgraFrameView {
+					width: size.width.0 as u32,
+					height: size.height.0 as u32,
+					bytes_per_row: size.width.0 as usize * 4,
+					bytes: image.as_bytes(0)?,
+				})
+			},
+		}
+	}
+	pub fn sample(
+		&self,
+		monitor: MonitorRect,
+		x: f32,
+		y: f32,
+		side: Option<u32>,
+	) -> (Option<Rgb>, Option<RgbaImage>) {
+		let Some(frame) = self.view() else { return (None, None) };
+		let bounds = DisplayPointRect::new(0., 0., monitor.width.into(), monitor.height.into());
+
+		stream::sample(frame, bounds, x.into(), y.into(), side)
+	}
+}
+
 #[derive(Clone)]
 pub(super) struct WindowShape(Arc<OnceCell<Option<CFRetained<CGImage>>>>);
 impl WindowShape {
@@ -127,7 +171,8 @@ impl WindowShape {
 			windows::capture_shape(&content, id, selection, monitor, format).await
 		});
 
-		// Start on selection, without holding either the live capture or frozen editor.
+		// Resolve the contour in parallel with editing. A stale or unavailable window
+		// leaves the original rectangular crop intact.
 		smol::spawn(async move {
 			let mask = future::race(capture, async {
 				Timer::after(Duration::from_millis(250)).await;
@@ -313,18 +358,6 @@ pub(super) fn stream_configuration(format: ScreenshotFormat) -> Retained<SCStrea
 	}
 }
 
-pub(super) fn freeze(display: u32, overlay: u32, format: ScreenshotFormat) -> Task<CaptureResult> {
-	capture_task(move || async move {
-		let content = shareable_content(request_capture_window).await?;
-		let (filter, config, monitor) = capture_target(&content, display, Some(overlay), format)?;
-
-		capture_snapshot(&filter, &config, monitor, format)
-			.recv()
-			.await
-			.map_err(|e| e.to_string())?
-	})
-}
-
 pub(super) fn display_id(screen: &NSScreen) -> Option<u32> {
 	let number = screen
 		.deviceDescription()
@@ -337,7 +370,6 @@ pub(super) fn display_id(screen: &NSScreen) -> Option<u32> {
 
 /// Prepare the source while GPUI creates the still-hidden capture window.
 pub(super) fn begin_selection(
-	quick: bool,
 	mtm: MainThreadMarker,
 ) -> Result<(DesktopFrame, Task<CaptureResult>), String> {
 	let format = settings::screenshot_format();
@@ -360,16 +392,7 @@ pub(super) fn begin_selection(
 		pixels: None,
 		fallback: Default::default(),
 	};
-	let mut ready = frame.clone();
-	let prepare = capture_task(move || async move {
-		if quick {
-			return quick_frame(monitor.id, format).await;
-		}
-
-		ready.windows = live_windows().await?;
-
-		Ok(ready)
-	});
+	let prepare = capture_task(move || selection_frame(monitor.id, format));
 
 	Ok((frame, prepare))
 }
@@ -441,14 +464,9 @@ fn start_live(
 		let result = (unsafe { content.as_ref() })
 			.ok_or_else(|| error_message(error, "Cannot start the live sample stream."))
 			.and_then(|content| {
-				let excluded =
-					(!matches!(purpose, StreamPurpose::DirectPointer)).then_some(overlay);
 				let (filter, config, monitor) =
-					capture_target(content, display, excluded, ScreenshotFormat::Sdr)?;
+					capture_target(content, display, Some(overlay), ScreenshotFormat::Sdr)?;
 				let mut feed = match purpose {
-					StreamPurpose::DirectPointer => {
-						LiveFeed::start_direct(&filter, &config, monitor)?
-					},
 					#[cfg(feature = "hud-bench")]
 					StreamPurpose::Pointer(seed) => {
 						let point = seed.unwrap_or_else(|| {
@@ -515,8 +533,6 @@ fn capture_filter(
 	overlay: Option<u32>,
 ) -> Result<Retained<SCContentFilter>, String> {
 	unsafe {
-		// Direct pointer frames include the overlay so WindowServer can supply the
-		// composed display. The pointer reader verifies the sampled footprint.
 		let excluded = if let Some(id) = overlay {
 			let window = content
 				.windows()
@@ -564,7 +580,7 @@ fn request_capture_window(callback: &ContentCallback) {
 	}
 }
 
-// Start the request immediately so Quick can read its Quartz map while ScreenCaptureKit responds.
+// Start the request immediately so selection can read its Quartz map while ScreenCaptureKit responds.
 fn shareable_content(
 	request: fn(&ContentCallback),
 ) -> impl Future<Output = Result<Retained<SCShareableContent>, String>> {
@@ -580,27 +596,126 @@ fn shareable_content(
 	async move { rx.recv().await.map_err(|e| e.to_string())? }
 }
 
-async fn quick_frame(display: u32, format: ScreenshotFormat) -> CaptureResult {
+async fn selection_frame(display: u32, format: ScreenshotFormat) -> CaptureResult {
 	let content = shareable_content(request_on_screen_windows);
 	let candidates = windows::candidates()?;
 	let content = content.await?;
 	let (filter, config, monitor) = capture_target(&content, display, None, format)?;
 	let snapshot = capture_snapshot(&filter, &config, monitor, format);
-	let windows = windows::resolve(candidates, Some(&content)).await;
+	let windows = windows::resolve(candidates, &content).await;
 	let mut frame = snapshot.recv().await.map_err(|e| e.to_string())??;
 
 	frame.windows = windows;
 
+	if format == ScreenshotFormat::Hdr {
+		// Do the one-time color conversion off the UI thread, before the first hover.
+		frame.render_image().ok_or("Could not prepare the HDR color preview.")?;
+	}
+
 	Ok(frame)
 }
 
-async fn live_windows() -> Result<Vec<WindowRect>, String> {
-	let candidates = windows::candidates()?;
-	let content = if candidates.iter().any(|w| matches!(w, windows::Candidate::Dock(_))) {
-		shareable_content(request_on_screen_windows).await.ok()
-	} else {
-		None
-	};
+#[cfg(test)]
+mod tests {
+	use std::ptr::{self, NonNull};
 
-	Ok(windows::resolve(candidates, content.as_deref()).await)
+	use image::{Rgba, RgbaImage};
+	use objc2_core_foundation::CFRetained;
+	use objc2_core_video::{CVPixelBufferCreateWithBytes, kCVPixelFormatType_32BGRA};
+
+	use crate::macos::capture::{DesktopFrame, ScreenPixels, ScreenshotFormat, SnapshotSampler};
+	use crate::macos::hdr;
+	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, Rgb};
+
+	fn still() -> DesktopFrame {
+		DesktopFrame {
+			format: ScreenshotFormat::Sdr,
+			monitor: MonitorRect {
+				id: 1,
+				origin: GlobalPoint::new(-8, 12),
+				width: 8,
+				height: 6,
+				scale_factor_x1000: 2_000,
+			},
+			windows: vec![],
+			native_image: None,
+			pixels: None,
+			fallback: Default::default(),
+		}
+	}
+
+	#[test]
+	fn pointer_and_loupe_match_the_original_crop_on_a_scaled_display() {
+		// A padded stride makes a wrong display scale or row offset visible.
+		let mut bytes = vec![0_u8; 12 * 96];
+		let mut buffer = ptr::null_mut();
+		let mut frame = still();
+
+		for (y, row) in bytes.chunks_mut(96).enumerate() {
+			for (x, pixel) in row.chunks_mut(4).enumerate() {
+				pixel.copy_from_slice(&[17, y as u8, x as u8, 255]);
+			}
+		}
+
+		// The buffer borrows bytes until the frame and its sampler drop.
+		unsafe {
+			assert_eq!(
+				CVPixelBufferCreateWithBytes(
+					None,
+					16,
+					12,
+					kCVPixelFormatType_32BGRA,
+					NonNull::new(bytes.as_mut_ptr()).unwrap().cast(),
+					96,
+					None,
+					ptr::null_mut(),
+					None,
+					NonNull::from(&mut buffer)
+				),
+				0
+			);
+
+			frame.pixels = Some(ScreenPixels(CFRetained::from_raw(NonNull::new(buffer).unwrap())));
+		}
+
+		let sampler = SnapshotSampler::new(&frame).unwrap();
+
+		for (x, y) in [(0., 0.), (1.5, 2.), (7.5, 5.5)] {
+			let rgb = Rgb::new((x * 2.) as u8, (y * 2.) as u8, 17);
+
+			assert_eq!(sampler.sample(frame.monitor, x, y, None).0, Some(rgb));
+
+			let (color, patch) = sampler.sample(frame.monitor, x, y, Some(9));
+
+			assert_eq!(color, Some(rgb));
+			assert_eq!(patch.unwrap().get_pixel(4, 4).0, [rgb.r, rgb.g, rgb.b, 255]);
+		}
+
+		drop(sampler);
+
+		let crop = frame.crop(GlobalRect::new(-7, 14, 1, 1)).unwrap();
+
+		assert_eq!(crop.as_image().get_pixel(1, 0).0, [3, 4, 17, 255]);
+	}
+
+	#[test]
+	fn native_image_without_a_pixel_buffer_uses_the_same_still_for_color_and_crop() {
+		let mut frame = still();
+		let image = RgbaImage::from_fn(16, 12, |x, y| Rgba([x as u8, 55, y as u8, 255]));
+
+		frame.native_image = Some(hdr::sdr_layer(&image).unwrap());
+
+		let sampler = SnapshotSampler::new(&frame).unwrap();
+		let original = frame.crop(GlobalRect::new(-8, 12, 8, 6)).unwrap();
+		let expected = original.as_image().get_pixel(10, 6);
+
+		assert_eq!(
+			sampler.sample(frame.monitor, 5., 3., Some(9)).1.unwrap().get_pixel(4, 4),
+			expected
+		);
+		assert_eq!(
+			sampler.sample(frame.monitor, 5., 3., None).0,
+			Some(Rgb::new(expected[0], expected[1], expected[2]))
+		);
+	}
 }

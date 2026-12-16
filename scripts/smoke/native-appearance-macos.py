@@ -44,8 +44,7 @@ def snapshot(output, name, area):
 def overlays(app, processes, prefs, probe, output):
     display, events, process = edges.start_session(app, processes, prefs, ["scroll-background"], probe)
     mouse(probe, "waypoints", 400, 220)
-    edges.system_events("key code 7 using {control down, option down, shift down}")
-    cap = edges.await_match(events, r"captureID=(\d+) event=capture_timing\.start_capture ")[1]
+    cap = edges.start_capture(events)
     mouse(probe, "waypoints", 400, 220)
     snapshot(output, "hud", "392,213,370,83")
     edges.system_events("key code 48")
@@ -143,7 +142,7 @@ def settings(app, processes, prefs, probe, output, display):
 
 def capture(app, probe, output, classic):
     output.mkdir(parents=True, exist_ok=True)
-    prefs = dict(captureHotkey="Control-Option-Shift-X", toolbarPlacement="bottom",
+    prefs = dict(toolbarPlacement="bottom",
                  hudGlassEnabled="YES", hudGlassMode="classic_glass" if classic else "liquid_glass")
     processes = []
     with edges.smoke_host(app, prefs) as (app, overrides):

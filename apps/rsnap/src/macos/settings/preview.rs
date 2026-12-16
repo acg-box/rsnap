@@ -24,7 +24,7 @@ use crate::macos::settings::dashboard::ScreenAccess;
 use crate::macos::updater::Updater;
 use crate::macos::{
 	platform,
-	settings::{self, BINDINGS, Pane, Settings, Shortcuts},
+	settings::{self, CAPTURE_KEY, DEFAULT_HOTKEY, Pane, Settings, Shortcuts},
 };
 
 pub(super) struct Layout {
@@ -51,9 +51,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 			let result: Result<()> = async {
 				let keys = Rc::new(RefCell::new(Shortcuts {
 					manager: GlobalHotKeyManager::new()?,
-					keys: BINDINGS.map(|(name, default, _)| {
-						Shortcuts::parse(&settings::stored(name, default))
-					}),
+					capture: Shortcuts::parse(&settings::stored(CAPTURE_KEY, DEFAULT_HOTKEY)),
 				}));
 				let (tx, _rx) = async_channel::unbounded();
 				let updater = Updater::load().map_err(Error::msg)?;

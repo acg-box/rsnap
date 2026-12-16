@@ -1,6 +1,9 @@
 use gpui::Div;
 use gpui::ElementInputHandler;
+use gpui::ObjectFit;
+use gpui::ScrollEvent;
 use gpui::Stateful;
+use gpui::StyledImage as _;
 use gpui::{
 	Context, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
 	MouseUpEvent, ParentElement as _, Render, Styled as _, Window, prelude::FluentBuilder as _,
@@ -29,7 +32,7 @@ impl Overlay {
 		if let Some(material) = &self.material {
 			material
 				.selection
-				.set_hit_region(scrolling || (live && (self.quick || !material.liquid)));
+				.set_hit_region(scrolling || (live && (!self.shows_sampler() || !material.liquid)));
 		}
 
 		gpui::div()
@@ -44,6 +47,15 @@ impl Overlay {
 			.overflow_hidden()
 			.track_focus(&self.focus)
 			.on_key_down(cx.listener(Self::key))
+			.on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
+				if let Some(editor) = &mut this.editor
+					&& editor.stitched
+					&& let Some(r) = this.core.scene_model().frozen_selection
+				{
+					editor.scroll(r, -f32::from(e.delta.pixel_delta(gpui::px(32.)).y));
+					cx.notify();
+				}
+			}))
 			.on_mouse_down(
 				MouseButton::Right,
 				cx.listener(|this, _: &MouseDownEvent, w, cx| {
@@ -95,58 +107,59 @@ impl Overlay {
 			minimum_width: 44.,
 			gap: 10.,
 			margin: 10.,
-			image_inset: 3.,
+			image_inset: 0.,
 			viewport_top_pixels: preview.top.into(),
 			viewport_height_pixels: f64::from(r.height) * f64::from(m.scale_factor()),
 		})?;
-		let f = plan.frame;
-		let local = |part: DisplayPointRect| {
-			(
-				(part.x - f.x) as f32,
-				(f.height - (part.y - f.y) - part.height) as f32,
-				part.width as f32,
-				part.height as f32,
-			)
-		};
+		let f = plan.image_frame;
+		let width = f.width as f32;
+		let height = f.height as f32;
+		let radius = gpui::px(8_f32.min(width.min(height) / 2.));
+		// The layout fits the entire page. The thumbnail can round up by one
+		// source row, so paint directly into those bounds without a second fit.
 		let mut view = chrome::frame((
 			f.x as f32,
 			(f64::from(m.height) - f.y - f.height) as f32,
-			f.width as f32,
-			f.height as f32,
+			width,
+			height,
 		))
-		.rounded(gpui::px(9.))
-		.bg(gpui::rgba(0x000000b8))
+		.rounded(radius)
 		.shadow(vec![gpui::BoxShadow {
 			inset: false,
-			color: gpui::rgba(0x00000052).into(),
+			color: gpui::rgba(0x00000042).into(),
 			offset: gpui::point(gpui::px(0.), gpui::px(2.)),
-			blur_radius: gpui::px(12.),
+			blur_radius: gpui::px(10.),
 			spread_radius: gpui::px(0.),
 		}])
 		.child(
-			chrome::frame(local(plan.image_frame))
-				.rounded(gpui::px(6.))
-				.overflow_hidden()
-				.child(gpui::img(preview.image.clone()).size_full()),
+			gpui::img(preview.image.clone())
+				.size_full()
+				.rounded(radius)
+				.object_fit(ObjectFit::Fill),
+		)
+		.child(
+			chrome::frame((0., 0., width, height))
+				.rounded(radius)
+				.border(gpui::px(0.5))
+				.border_color(gpui::rgba(if dark { 0xffffff59 } else { 0x00000038 })),
 		);
 
-		if let Some(marker) = plan.viewport_frame {
+		// The marker is useful only once the page extends beyond one screen.
+		if let Some(marker) = plan.viewport_frame
+			&& marker.height < f.height - 0.5
+		{
+			let top = (f.height - (marker.y - f.y) - marker.height) as f32;
+			let h = marker.height as f32;
+			let accent = if dark { 0x54acff } else { 0x007aff };
+
 			view = view.child(
-				chrome::frame(local(marker))
-					.bg(gpui::rgba(0xffffff21))
-					.border_1()
-					.border_color(gpui::rgba(0xffffffe0)),
+				chrome::frame((0., top, width, h))
+					.rounded(radius.min(gpui::px(h / 2.)))
+					.bg(gpui::rgb(accent).alpha(0.08))
+					.border(gpui::px(1.5_f32.min(h / 2.)))
+					.border_color(gpui::rgb(accent)),
 			);
 		}
-
-		view = view.child(
-			gpui::div()
-				.absolute()
-				.size_full()
-				.rounded(gpui::px(9.))
-				.border_1()
-				.border_color(gpui::rgba(if dark { 0xffffffe0 } else { 0x000000e0 })),
-		);
 
 		Some(view)
 	}
@@ -196,7 +209,7 @@ impl Overlay {
 		let scene = self.core.scene_model();
 		let frozen = scene.mode == CaptureMode::Frozen;
 		let dragging = !frozen && scene.live_selection_preview.is_some();
-		let show_primary = frozen || (!self.quick && !dragging);
+		let show_primary = frozen || (self.shows_sampler() && !dragging);
 		let m = self.frame.monitor;
 		let selection = scene
 			.frozen_selection
@@ -224,19 +237,7 @@ impl Overlay {
 
 			if show_primary {
 				let content = if frozen {
-					let items = scene
-						.toolbar_items
-						.iter()
-						.map(|i| {
-							(
-								chrome::glyph(i.kind),
-								self.selected(i.kind, i.selected),
-								self.enabled(i.kind, i.enabled),
-							)
-						})
-						.collect();
-
-					Content::Toolbar { items, above: grows_up }
+					Content::Toolbar { items: self.toolbar_glyphs(), above: grows_up }
 				} else {
 					Content::Hud { position: self.coordinates(), rgb, hint: self.hud_hint }
 				};
@@ -269,13 +270,17 @@ impl Overlay {
 				glass: show_primary.then(|| mat.local(primary)),
 				loupe: loupe.map(|frame| mat.local(frame)),
 				handles: frozen
-					&& self.editable
+					&& self.editable()
 					&& self.scroll.is_none()
 					&& self.editor.as_ref().is_none_or(|e| e.is_empty()),
 				inward: self.inward_handles,
 				dimensions: (frozen || dragging).then(|| {
 					self.scroll.as_ref().map_or_else(
 						|| {
+							if let Some(editor) = &self.editor {
+								return editor.dimensions();
+							}
+
 							let extent =
 								RectPoints::new(0, 0, r.width, r.height).scaled(m.scale_factor());
 
@@ -293,32 +298,19 @@ impl Overlay {
 		let (x, y) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 		let side = loupe.then_some(chrome::Loupe::CELLS);
 
-		if let Some(direct) = &self.direct_sample {
-			if self.busy || self.core.scene_model().status_message.is_some() {
-				return (None, None);
-			}
-
-			return self
-				.live
-				.as_ref()
-				.map_or_else(|| (None, None), |feed| direct.sample(feed, (x, y), loupe));
-		}
 		#[cfg(feature = "hud-bench")]
 		if let Some(feed) = &self.live {
 			return feed.pointer_sample(monitor, x, y, side);
 		}
 
-		self.frame
-			.pixels
-			.as_ref()
-			.map(|p| p.pointer_sample(monitor, x, y, side))
-			.unwrap_or_default()
+		self.sampler.as_ref().map(|s| s.sample(monitor, x, y, side)).unwrap_or_default()
 	}
 
+	#[cfg(feature = "hud-bench")]
 	pub(super) fn refresh_sample(&self, cx: &mut Context<Self>) {
 		let scene = self.core.scene_model();
 
-		if self.quick || scene.live_selection_preview.is_some() {
+		if !self.shows_sampler() || scene.live_selection_preview.is_some() {
 			return;
 		}
 
@@ -354,7 +346,7 @@ impl Overlay {
 		let m = self.frame.monitor;
 		let dragging = scene.live_selection_preview.is_some();
 		let pointer = (f32::from(self.pointer.x), f32::from(self.pointer.y));
-		let show_hud = !self.quick && !dragging;
+		let show_hud = self.shows_sampler() && !dragging;
 		let show_loupe = show_hud && scene.hud.loupe_visible;
 		let (rgb, patch) = if show_hud { self.sample_pointer(show_loupe) } else { (None, None) };
 		let loupe = if show_loupe {
@@ -373,19 +365,6 @@ impl Overlay {
 			self.place_native(primary, loupe_frame, rgb, dark, false);
 			mat.live_chrome.show(mat, show_hud.then_some(primary), loupe, pointer, dark);
 
-			if let Some(direct) = &self.direct_sample {
-				if show_hud && !self.busy && scene.status_message.is_none() {
-					direct.update(
-						mat,
-						pointer,
-						[Some(primary), loupe_frame],
-						scene.highlighted_window.and_then(|w| w.global_rect()),
-					);
-				} else {
-					direct.hide(mat);
-				}
-			}
-
 			CATransaction::commit();
 
 			None
@@ -403,14 +382,14 @@ impl Overlay {
 		let dragging = self.core.scene_model().live_selection_preview.is_some();
 		let pointer = (f32::from(self.pointer.x), f32::from(self.pointer.y));
 
-		if !self.quick && !dragging {
+		if self.shows_sampler() && !dragging {
 			root = root.child(chrome::surface(self.material.as_ref(), primary, dark));
 
 			if let Some(loupe) = loupe {
 				root = root.child(loupe.element(self.material.as_ref(), dark));
 			}
 		}
-		if !self.quick {
+		if self.shows_sampler() {
 			let scale = f64::from(self.frame.monitor.scale_factor());
 
 			for (outer, width, color) in material::sampling_halo_rings(scale) {
@@ -458,9 +437,8 @@ impl Overlay {
 		if self.presented && self.displayed.get() != Some(mode) {
 			let displayed = self.displayed.clone();
 			let id = self.capture_id;
-			let editable = self.editable;
-			let source =
-				if self.quick { "mode=live source=quick" } else { "mode=live source=live" };
+			let editable = self.editable();
+			let source = "mode=live source=live";
 
 			root = root.child(
 				gpui::canvas(
@@ -508,16 +486,9 @@ impl Render for Overlay {
 		}
 
 		if let Some(r) = scene.frozen_selection
-			&& let Some(image) = self.editor.as_ref().and_then(|e| e.preview.clone())
+			&& let Some(editor) = &self.editor
 		{
-			root = root.child(
-				gpui::img(image)
-					.absolute()
-					.left(gpui::px((r.x - m.origin.x) as f32))
-					.top(gpui::px((r.y - m.origin.y) as f32))
-					.w(gpui::px(r.width as f32))
-					.h(gpui::px(r.height as f32)),
-			);
+			root = root.child(self.viewport(r, editor));
 		}
 
 		let dark = matches!(

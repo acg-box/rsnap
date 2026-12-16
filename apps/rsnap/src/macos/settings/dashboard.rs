@@ -3,6 +3,8 @@ pub(super) mod text_recognition;
 mod files;
 mod getting_started;
 
+use std::mem;
+
 use gpui::KeyDownEvent;
 use gpui::Rgba;
 use gpui::Stateful;
@@ -23,7 +25,9 @@ use crate::macos::settings::motion::Track;
 use crate::macos::settings::widgets::Change;
 use crate::macos::settings::widgets::Choices;
 use crate::macos::settings::widgets::Value;
-use crate::macos::settings::{self, BINDINGS, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings};
+use crate::macos::settings::{
+	self, CAPTURE_KEY, DEFAULT_HOTKEY, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings,
+};
 use crate::macos::{
 	Command,
 	material::{self, ClassicStyle},
@@ -420,27 +424,22 @@ impl Settings {
 		))
 	}
 	fn capture(&self, cx: &Context<Self>) -> Div {
-		let shortcuts = BINDINGS.iter().enumerate().map(|(i, &(key, default, _))| {
-			let recording = self.recording == Some(i);
-			let (label, purpose) = if i == 0 {
-				(t!("Live screenshot"), t!("Select from the live screen."))
-			} else {
-				(t!("Quick screenshot"), t!("Freeze the screen before selecting."))
-			};
-			let chord = settings::stored(key, default)
+		let shortcut = {
+			let recording = self.recording;
+			let chord = settings::stored(CAPTURE_KEY, DEFAULT_HOTKEY)
 				.split(['-', '+'])
 				.map(key_label)
 				.collect::<Vec<_>>()
 				.join(" ");
 			let begin = move |s: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
-				s.recording = Some(i);
+				s.recording = true;
 				s.message = None;
 
 				w.focus(&s.focus, cx);
 				cx.notify();
 			};
 			let entry = self
-				.interaction(key, line(), cx)
+				.interaction(CAPTURE_KEY, line(), cx)
 				.focusable()
 				.tab_stop(true)
 				.focus(|s| s.bg(gpui::rgba(accent(38))))
@@ -460,7 +459,8 @@ impl Settings {
 				.border_1()
 				.border_color(ink_for_theme(self.dark, 37))
 				.bg(gpui::rgba(accent(
-					(40. * self.motion.value(key, Track::Selection, f32::from(recording))) as u8,
+					(40. * self.motion.value(CAPTURE_KEY, Track::Selection, f32::from(recording)))
+						as u8,
 				)))
 				.child(text(
 					if recording { t!("Press shortcut…").into() } else { chord },
@@ -477,19 +477,19 @@ impl Settings {
 				.on_click(cx.listener(move |s, _, w, cx| begin(s, w, cx)));
 
 			self.row(
-				label,
+				t!("New Screenshot"),
 				if recording {
 					self.message.as_deref().unwrap_or_else(|| t!("Esc to cancel"))
-				} else if let Err(error) = self.shortcuts.borrow().keys[i] {
+				} else if let Err(error) = self.shortcuts.borrow().capture {
 					error.message()
 				} else {
-					purpose
+					t!("Freeze the screen before selecting.")
 				},
 				entry.into_any_element(),
 			)
-		});
+		};
 
-		groups().child(self.group(t!("Keyboard shortcuts"), shortcuts)).child(self.group(
+		groups().child(self.group(t!("Keyboard shortcut"), [shortcut])).child(self.group(
 			t!("Selection tools"),
 			[
 				self.choices(
@@ -740,9 +740,11 @@ impl Settings {
 	fn reset(&mut self, cx: &mut Context<Self>) {
 		let prefs = NSUserDefaults::standardUserDefaults();
 
-		if self.section == Pane::Capture && self.shortcuts.borrow_mut().restore().is_err() {
+		if self.section == Pane::Capture
+			&& self.shortcuts.borrow_mut().bind(DEFAULT_HOTKEY).is_err()
+		{
 			self.message =
-				Some(t!("A default shortcut is unavailable. Your shortcuts are unchanged.").into());
+				Some(t!("The default shortcut is unavailable. Your shortcut is unchanged.").into());
 
 			cx.notify();
 
@@ -751,8 +753,7 @@ impl Settings {
 
 		let keys: &[&str] = match self.section {
 			Pane::Capture => &[
-				"captureHotkey",
-				"quickScreenshotHotkey",
+				CAPTURE_KEY,
 				"toolbarPlacement",
 				"frozenResizeHandleOrientation",
 				"showAltHintKeycap",
@@ -810,7 +811,7 @@ impl Settings {
 		}
 
 		self.section = pane;
-		self.recording = None;
+		self.recording = false;
 		self.message = None;
 
 		cx.notify();
@@ -922,7 +923,7 @@ impl Render for Settings {
 			.gap(gpui::px(14.))
 			.child(header)
 			.child(body.opacity(self.motion.page()))
-			.when_some(self.message.clone().filter(|_| self.recording.is_none()), |d, s| {
+			.when_some(self.message.clone().filter(|_| !self.recording), |d, s| {
 				d.child(text(s, CAPTION, FontWeight::NORMAL).text_color(self.dim()))
 			});
 		let page = stack()
@@ -946,7 +947,7 @@ impl Render for Settings {
 			.track_focus(&self.focus)
 			.on_key_down(cx.listener(Self::key))
 			.capture_any_mouse_down(cx.listener(|s, _, _, cx| {
-				if s.recording.take().is_some() {
+				if mem::take(&mut s.recording) {
 					s.message = None;
 
 					cx.notify();

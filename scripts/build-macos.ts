@@ -100,13 +100,7 @@ async function prepareSparkle() {
 	}
 }
 await prepareSparkle();
-run('cargo', [
-	'build',
-	'--locked',
-	'-p',
-	'rsnap',
-	...(release ? ['--profile', 'final-release'] : []),
-]);
+run('cargo', ['build', '--locked', '-p', 'rsnap', ...(release ? ['--release'] : [])]);
 await mkdir(destination, { recursive: true });
 const staging = await mkdtemp(join(destination, '.stage-'));
 const bundle = join(staging, 'Rsnap.app');
@@ -118,10 +112,11 @@ try {
 	for (const dir of ['MacOS', 'Resources', 'Frameworks'])
 		await mkdir(join(contents, dir), { recursive: true });
 	await copyFile(
-		join(target, release ? 'final-release' : 'debug', 'rsnap'),
+		join(target, release ? 'release' : 'debug', 'rsnap'),
 		join(contents, 'MacOS', exe),
 	);
 	await chmod(join(contents, 'MacOS', exe), 0o755);
+	if (release) run('xcrun', ['strip', '-x', join(contents, 'MacOS', exe)]);
 	run('xcrun', [
 		'actool',
 		join(root, 'apps/rsnap/assets/app-icon/composer/AppIcon.icon'),

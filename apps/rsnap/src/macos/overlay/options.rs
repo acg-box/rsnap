@@ -1,12 +1,12 @@
 //! Inline options for the active annotation tool.
 use gpui::{
 	Context, CursorStyle, Div, FontWeight, InteractiveElement as _, MouseButton, MouseDownEvent,
-	ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+	ParentElement as _, Rgba, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 	prelude::FluentBuilder as _,
 };
 
 use crate::macos::overlay::Overlay;
-use crate::macos::overlay::chrome::{self, TOOLBAR_HEIGHT};
+use crate::macos::overlay::chrome::{self, BUTTON_GAP, BUTTON_PITCH, BUTTON_SIDE, TOOLBAR_HEIGHT};
 use rsnap_capture_core::{FrozenOverlayEditColor, MosaicStyle, ToolbarItemKind};
 
 const PALETTE: [FrozenOverlayEditColor; 10] = [
@@ -23,20 +23,27 @@ const PALETTE: [FrozenOverlayEditColor; 10] = [
 ];
 
 impl Overlay {
-	pub(super) fn style_row(&self, tool: ToolbarItemKind, dark: bool, cx: &Context<Self>) -> Div {
+	pub(super) fn style_row(
+		&self,
+		tool: ToolbarItemKind,
+		columns: usize,
+		dark: bool,
+		cx: &Context<Self>,
+	) -> Div {
 		let row = gpui::div()
 			.flex()
 			.flex_none()
 			.h(gpui::px(TOOLBAR_HEIGHT))
 			.items_center()
-			.justify_center()
+			.self_center()
 			.text_size(gpui::px(11.5))
 			.line_height(gpui::px(16.))
 			.font_weight(FontWeight::MEDIUM)
 			.text_color(chrome::ink(dark, 230));
+		let span = (columns - 1) as f32 * BUTTON_PITCH + BUTTON_SIDE;
 
 		if tool == ToolbarItemKind::Mosaic {
-			return row.child(self.mosaic_options(dark, cx));
+			return self.mosaic_options(row, span, dark, cx);
 		}
 
 		let (size, selected) = match tool {
@@ -46,58 +53,113 @@ impl Overlay {
 			},
 			_ => (self.style.stroke.stroke_width_points, self.style.stroke.color),
 		};
-		let palette = gpui::div().flex().items_center().children(PALETTE.map(|color| {
-			let selected = color == selected && size > 0.;
-			let swatch = gpui::div()
-				.size(gpui::px(13.))
-				.rounded_full()
-				.bg(gpui::rgba(u32::from_be_bytes(color.export_rgba())))
-				.border(gpui::px(0.5))
-				.border_color(chrome::ink(dark, 44));
+		let palette = gpui::div().flex().items_center().gap(gpui::px(BUTTON_GAP)).children(
+			PALETTE.map(|color| {
+				let selected = color == selected && size > 0.;
+				let swatch = gpui::div()
+					.size(gpui::px(13.))
+					.rounded_full()
+					.bg(gpui::rgba(u32::from_be_bytes(color.export_rgba())))
+					.border(gpui::px(0.5))
+					.border_color(chrome::ink(dark, 44));
+
+				gpui::div()
+					.id(SharedString::from(format!("{color:?}")))
+					.flex()
+					.items_center()
+					.justify_center()
+					.size(gpui::px(BUTTON_SIDE))
+					.child(
+						gpui::div()
+							.flex()
+							.items_center()
+							.justify_center()
+							.size(gpui::px(18.))
+							.rounded_full()
+							.when(selected, |d| {
+								d.border(gpui::px(1.)).border_color(chrome::ink(dark, 206))
+							})
+							.child(swatch),
+					)
+					.rounded(gpui::px(6.))
+					.when(!selected, |d| d.hover(|s| s.bg(chrome::ink(dark, 24))))
+					.on_click(cx.listener(move |this, _, w, cx| {
+						match tool {
+							ToolbarItemKind::Text => this.style.text.color = color,
+							ToolbarItemKind::Spotlight => {
+								let border = &mut this.style.spotlight;
+
+								border.border_color = color;
+
+								if border.border_width_points == 0. {
+									border.border_width_points = 1.;
+								}
+							},
+							_ => this.style.stroke.color = color,
+						}
+
+						this.style_changed(w, cx);
+					}))
+			}),
+		);
+		// Align the minus sign and the last swatch with the outermost toolbar icons.
+		let steps = (columns - PALETTE.len() - 1) as f32;
+		let value_width = steps * BUTTON_PITCH - BUTTON_SIDE;
+
+		row.w(gpui::px(span))
+			.justify_between()
+			.child(self.stepper(tool, size, value_width, dark, cx))
+			.child(palette)
+	}
+	fn mosaic_options(&self, row: Div, span: f32, dark: bool, cx: &Context<Self>) -> Div {
+		let options = [
+			(MosaicStyle::Solid, t!("Solid")),
+			(MosaicStyle::Pixelate, t!("Pixelate")),
+			(MosaicStyle::Blur, t!("Blur")),
+		];
+		let width = (span + BUTTON_GAP) / options.len() as f32 - BUTTON_GAP;
+
+		row.gap(gpui::px(BUTTON_GAP)).children(options.map(|(style, label)| {
+			let selected = style == self.style.mosaic;
+			let color = if selected {
+				gpui::rgb(if dark { 0x6ebaff } else { 0x005edb })
+			} else {
+				chrome::ink(dark, 210)
+			};
+			let help = t!("Drag a mask to move it.");
 
 			gpui::div()
-				.id(SharedString::from(format!("{color:?}")))
+				.id(SharedString::from(format!("mosaic-{style:?}")))
+				.w(gpui::px(width))
+				.h(gpui::px(BUTTON_SIDE))
 				.flex()
+				.flex_none()
 				.items_center()
 				.justify_center()
-				.w(gpui::px(21.5))
-				.h(gpui::px(22.))
-				.child(
-					gpui::div()
-						.flex()
-						.items_center()
-						.justify_center()
-						.size(gpui::px(18.))
-						.rounded_full()
-						.when(selected, |d| {
-							d.border(gpui::px(1.)).border_color(chrome::ink(dark, 206))
-						})
-						.child(swatch),
-				)
-				.rounded_full()
-				.when(!selected, |d| d.hover(|s| s.bg(chrome::ink(dark, 24))))
-				.on_click(cx.listener(move |this, _, w, cx| {
-					match tool {
-						ToolbarItemKind::Text => this.style.text.color = color,
-						ToolbarItemKind::Spotlight => {
-							let border = &mut this.style.spotlight;
+				.gap(gpui::px(4.))
+				.rounded(gpui::px(6.))
+				.text_color(color)
+				.whitespace_nowrap()
+				.when(selected, |d| d.bg(chrome::selected_background(dark)))
+				.when(!selected, |d| d.hover(|s| s.bg(chrome::ink(dark, 23))))
+				.child(mosaic_sample(style, color))
+				.child(label)
+				.tooltip(chrome::hint(help, "", dark))
+				.on_click(cx.listener(move |this, _, _, cx| {
+					this.style.mosaic = style;
 
-							border.border_color = color;
-
-							if border.border_width_points == 0. {
-								border.border_width_points = 1.;
-							}
-						},
-						_ => this.style.stroke.color = color,
-					}
-
-					this.style_changed(w, cx);
+					cx.notify();
 				}))
-		}));
-
-		row.gap(gpui::px(9.)).child(self.stepper(tool, size, dark, cx)).child(palette)
+		}))
 	}
-	fn stepper(&self, tool: ToolbarItemKind, value: f64, dark: bool, cx: &Context<Self>) -> Div {
+	fn stepper(
+		&self,
+		tool: ToolbarItemKind,
+		value: f64,
+		value_width: f32,
+		dark: bool,
+		cx: &Context<Self>,
+	) -> Div {
 		let (_, min, max) = size_range(tool);
 		let button = |plus: bool| {
 			let enabled = if plus { value < max } else { value > min };
@@ -106,8 +168,8 @@ impl Overlay {
 			gpui::div()
 				.id(if plus { "increase" } else { "decrease" })
 				.relative()
-				.size(gpui::px(20.))
-				.rounded_full()
+				.size(gpui::px(BUTTON_SIDE))
+				.rounded(gpui::px(6.))
 				.child(chrome::frame((5.5, 9.25, 9., 1.5)).rounded_full().bg(symbol))
 				.when(plus, |d| {
 					d.child(chrome::frame((9.25, 5.5, 1.5, 9.)).rounded_full().bg(symbol))
@@ -122,9 +184,13 @@ impl Overlay {
 		};
 		let stroke = matches!(tool, ToolbarItemKind::Arrow | ToolbarItemKind::Pen);
 		let size = value.to_string();
-		let label = if stroke { size } else { t!("{value} pt").replace("{value}", &size) };
+		let label = if stroke || value_width < 42. {
+			size
+		} else {
+			t!("{value} pt").replace("{value}", &size)
+		};
 		let center = gpui::div()
-			.w(gpui::px(48.))
+			.w(gpui::px(value_width))
 			.h(gpui::px(20.))
 			.flex()
 			.items_center()
@@ -149,14 +215,7 @@ impl Overlay {
 				}),
 			);
 
-		gpui::div()
-			.flex()
-			.items_center()
-			.rounded_full()
-			.bg(chrome::ink(dark, if dark { 29 } else { 17 }))
-			.child(button(false))
-			.child(center)
-			.child(button(true))
+		gpui::div().flex().items_center().child(button(false)).child(center).child(button(true))
 	}
 	pub(super) fn adjust_size(
 		&mut self,
@@ -187,49 +246,30 @@ impl Overlay {
 
 		cx.notify();
 	}
-	fn mosaic_options(&self, dark: bool, cx: &Context<Self>) -> Div {
-		let mut track = gpui::div()
-			.flex()
-			.items_center()
-			.p(gpui::px(2.))
-			.gap(gpui::px(2.))
-			.rounded_full()
-			.bg(chrome::ink(dark, if dark { 29 } else { 17 }));
+}
 
-		for (style, id, label) in [
-			(MosaicStyle::Solid, "Solid", t!("Solid")),
-			(MosaicStyle::Pixelate, "Pixelate", t!("Pixelate")),
-			(MosaicStyle::Blur, "Blur", t!("Blur")),
-		] {
-			let selected = self.style.mosaic == style;
+fn mosaic_sample(style: MosaicStyle, color: Rgba) -> Div {
+	let sample = gpui::div().relative().size(gpui::px(12.)).rounded(gpui::px(2.));
 
-			track = track.child(
-				gpui::div()
-					.id(id)
-					.flex()
-					.items_center()
-					.justify_center()
-					.gap(gpui::px(6.))
-					.rounded_full()
-					.w(gpui::px(102.))
-					.h(gpui::px(19.))
-					.when(selected, |d| {
-						d.bg(gpui::rgb(if dark { 0x666871 } else { 0xffffff }))
-							.shadow_sm()
-							.font_weight(FontWeight::SEMIBOLD)
-					})
-					.when(!selected, |d| d.hover(|s| s.bg(chrome::ink(dark, 19))))
-					.child(mosaic_sample(style, dark))
-					.child(label)
-					.on_click(cx.listener(move |this, _, _, cx| {
-						this.style.mosaic = style;
-
-						cx.notify();
-					})),
-			);
-		}
-
-		track
+	match style {
+		MosaicStyle::Solid => sample.bg(color),
+		MosaicStyle::Pixelate => {
+			sample.overflow_hidden().children((0..9).map(|i| {
+				chrome::frame(((i % 3) as f32 * 4., (i / 3) as f32 * 4., 4., 4.))
+					.bg(if i % 2 == 0 { color } else { color.alpha(0.3) })
+			}))
+		},
+		MosaicStyle::Blur => sample.child(
+			chrome::frame((3., 3., 6., 6.)).rounded_full().bg(color.alpha(0.6)).shadow(vec![
+				gpui::BoxShadow {
+					inset: false,
+					color: color.into(),
+					offset: Default::default(),
+					blur_radius: gpui::px(3.),
+					spread_radius: gpui::px(2.),
+				},
+			]),
+		),
 	}
 }
 
@@ -238,32 +278,5 @@ fn size_range(tool: ToolbarItemKind) -> (f64, f64, f64) {
 		ToolbarItemKind::Text => (1., 12., 72.),
 		ToolbarItemKind::Spotlight => (0.25, 0., 24.),
 		_ => (0.25, 1., 24.),
-	}
-}
-
-fn mosaic_sample(style: MosaicStyle, dark: bool) -> Div {
-	let sample = gpui::div().relative().w(gpui::px(14.)).h(gpui::px(10.5)).rounded(gpui::px(2.5));
-
-	match style {
-		MosaicStyle::Solid => sample.bg(chrome::ink(dark, 229)),
-		MosaicStyle::Pixelate => sample.overflow_hidden().children(
-			[85, 205, 125, 55, 170, 70, 225, 160, 46, 143, 105, 228].into_iter().enumerate().map(
-				|(i, alpha)| {
-					chrome::frame(((i % 4) as f32 * 3.5, (i / 4) as f32 * 3.5, 3.5, 3.5))
-						.bg(chrome::ink(dark, alpha))
-				},
-			),
-		),
-		MosaicStyle::Blur => {
-			sample.child(chrome::frame((2., 3.5, 10., 3.5)).rounded_full().shadow(vec![
-				gpui::BoxShadow {
-					inset: false,
-					color: chrome::ink(dark, 240).into(),
-					offset: Default::default(),
-					blur_radius: gpui::px(4.),
-					spread_radius: gpui::px(1.),
-				},
-			]))
-		},
 	}
 }

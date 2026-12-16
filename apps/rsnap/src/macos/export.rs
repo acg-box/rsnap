@@ -1,5 +1,6 @@
 //! Deliver the completed export and play its macOS feedback sound.
 use std::path::Path;
+use std::sync::Arc;
 
 use color_eyre::eyre::{self, Error, Result};
 use objc2::runtime::ProtocolObject;
@@ -13,7 +14,8 @@ use objc2_foundation::{NSData, NSString};
 use crate::macos::capture::window_image;
 use crate::macos::hdr;
 use crate::macos::platform;
-use rsnap_capture_core::PngCompression;
+use crate::macos::{frame_effect::FrameEffect, ocr};
+use rsnap_capture_core::{HostEffectKind, PngCompression, RgbaExportImage};
 
 thread_local! {
 	static SHUTTER: Option<Retained<NSSound>> =
@@ -60,15 +62,27 @@ pub(super) enum Export {
 	Saved,
 }
 impl Export {
+	pub async fn from_text(image: &RgbaExportImage) -> Result<Self> {
+		Ok(Self::Text(ocr::recognize(image.as_image()).await?))
+	}
+	pub fn from_png(bytes: Vec<u8>, effect: HostEffectKind) -> Result<Self> {
+		match effect {
+			HostEffectKind::CopyCapture => Ok(Self::Png(bytes)),
+			HostEffectKind::SaveCapture => {
+				platform::save_image(ScreenshotFormat::Sdr, &bytes).map(|_| Self::Saved)
+			},
+			HostEffectKind::RecognizeText => eyre::bail!("A PNG cannot be copied as text."),
+		}
+	}
 	pub fn from_hdr(
 		image: &CGImage,
-		effect: rsnap_capture_core::HostEffectKind,
+		effect: HostEffectKind,
 		compression: PngCompression,
 		scale: u32,
 	) -> Result<Self> {
 		let heic = hdr::encode(image)?;
 
-		if effect == rsnap_capture_core::HostEffectKind::SaveCapture {
+		if effect == HostEffectKind::SaveCapture {
 			platform::save_image(ScreenshotFormat::Hdr, &heic)?;
 
 			return Ok(Self::Saved);
@@ -83,14 +97,7 @@ impl Export {
 	pub fn finish(self, board: &NSPasteboard) -> Result<Delivery> {
 		let cue = match self {
 			Self::Png(bytes) => {
-				let data = NSData::with_bytes(&bytes);
-
-				board.clearContents();
-
-				eyre::ensure!(
-					board.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG }),
-					"The clipboard rejected the PNG."
-				);
+				write_png(board, &bytes)?;
 
 				&SHUTTER
 			},
@@ -136,6 +143,36 @@ impl Export {
 	}
 }
 
+pub(super) struct PngOptions {
+	pub compression: PngCompression,
+	pub scale: u32,
+	pub framing: Option<FrameEffect>,
+}
+impl PngOptions {
+	pub fn encode(self, image: Arc<RgbaExportImage>, window_shape: bool) -> Result<Vec<u8>> {
+		let image = if let Some(framing) = self.framing {
+			framing.render(image, self.scale, window_shape)?
+		} else {
+			image
+		};
+
+		self.compression.encode_with_screen_scale(image.as_image(), self.scale)
+	}
+}
+
+fn write_png(board: &NSPasteboard, bytes: &[u8]) -> Result<()> {
+	let data = NSData::with_bytes(bytes);
+
+	board.clearContents();
+
+	eyre::ensure!(
+		board.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG }),
+		"The clipboard rejected the PNG."
+	);
+
+	Ok(())
+}
+
 fn play(cue: Option<&NSSound>) {
 	let Some(sound) = cue else { return };
 
@@ -178,11 +215,40 @@ mod tests {
 	use crate::macos::export::{Delivery, Export, OCR, SHUTTER};
 
 	#[test]
+	fn flattened_png_replaces_all_previous_formats() {
+		let board = NSPasteboard::pasteboardWithUniqueName();
+		let heic = objc2_foundation::ns_string!("public.heic");
+		let text = unsafe { NSPasteboardTypeString };
+
+		board.clearContents();
+
+		assert!(
+			board.setData_forType(Some(&objc2_foundation::NSData::with_bytes(&[1, 2, 3])), heic)
+		);
+		assert!(board.setString_forType(&objc2_foundation::NSString::from_str("secret"), text));
+		assert!(board.dataForType(heic).is_some() && board.stringForType(text).is_some());
+
+		let image = image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 0, 0, 255]));
+		let png = rsnap_capture_core::PngCompression::Fast
+			.encode_with_screen_scale(&image, 1_000)
+			.unwrap();
+
+		super::write_png(&board, &png).unwrap();
+
+		assert!(board.stringForType(text).is_none());
+		assert!(board.dataForType(heic).is_none());
+		assert_eq!(board.dataForType(unsafe { NSPasteboardTypePNG }).unwrap().to_vec(), png);
+	}
+
+	#[test]
 	fn empty_ocr_preserves_clipboard() {
 		let board = NSPasteboard::pasteboardWithUniqueName();
 		let kind = unsafe { NSPasteboardTypeString };
 
-		board.setString_forType(&objc2_foundation::NSString::from_str("previous"), kind);
+		board.clearContents();
+
+		assert!(board.setString_forType(&objc2_foundation::NSString::from_str("previous"), kind));
+		assert!(board.stringForType(kind).is_some());
 
 		let before = board.changeCount();
 

@@ -26,10 +26,9 @@ use objc2_app_kit::{NSColor, NSImage, NSImageScaling, NSImageView, NSView, NSWin
 use objc2_app_kit::{
 	NSColorSpace, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle,
 };
-use objc2_core_graphics::{CGImage, CGRectInset, CGRectOffset, CGRectUnion};
+use objc2_core_graphics::{CGImage, CGRectOffset, CGRectUnion};
 use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 
-use crate::macos::overlay::direct_sampling::PANEL_GUARD;
 use crate::macos::{
 	hdr, platform,
 	selection::{self, SelectionView},
@@ -153,23 +152,11 @@ impl Material {
 	}
 	pub fn end_live(&mut self) {
 		self.live_chrome.hide();
-		self.selection.set_sample_cutout(None);
 
 		if let Some(v) = self.viewport.take() {
 			v.metal.addSubview(&self.foreground);
 			// Neither of the other live views is used after the editor freezes.
 			v.view.removeFromSuperview();
-		}
-	}
-	pub fn enable_direct_sampling(&mut self) {
-		self.live_chrome.clip_sampling_panels();
-
-		if let Some(glass) = &mut self.glass {
-			glass.clip_live = true;
-
-			if let Some(layer) = glass.host.layer() {
-				layer.setMasksToBounds(true);
-			}
 		}
 	}
 	pub fn freeze(&self, image: &CGImage) {
@@ -247,7 +234,6 @@ struct LiquidGlass {
 	loupe: Retained<NSGlassEffectView>,
 	toolbar: Retained<NSGlassEffectView>,
 	backdrop: Retained<NSImageView>,
-	clip_live: bool,
 	source: RefCell<Option<RgbaExportImage>>,
 }
 impl LiquidGlass {
@@ -316,16 +302,7 @@ impl LiquidGlass {
 		content.addSubview(&loupe);
 		parent.addSubview_positioned_relativeTo(&toolbar, NSWindowOrderingMode::Below, Some(metal));
 
-		Self {
-			host,
-			live: group,
-			hud,
-			loupe,
-			toolbar,
-			backdrop,
-			clip_live: false,
-			source: RefCell::default(),
-		}
+		Self { host, live: group, hud, loupe, toolbar, backdrop, source: RefCell::default() }
 	}
 	fn place_live(&self, hud: Option<NSRect>, loupe: Option<NSRect>) {
 		let Some(bounds) = hud.or(loupe) else {
@@ -336,22 +313,14 @@ impl LiquidGlass {
 			return;
 		};
 		let bounds = loupe.map_or(bounds, |r| CGRectUnion(bounds, r));
-		let bounds = if self.clip_live {
-			let padding = -f64::from(PANEL_GUARD);
-
-			CGRectInset(bounds, padding, padding)
-		} else {
-			bounds
-		};
 		let local = |r| CGRectOffset(r, -bounds.origin.x, -bounds.origin.y);
 		// Keep the transparent host wide enough for previously seen coordinate labels.
 		// The native material views retain their visible sizes inside it.
 		let previous = self.host.frame();
 		let mut host_frame = bounds;
 
-		if !self.clip_live {
-			host_frame.size.width = previous.size.width.max(bounds.size.width);
-		}
+		host_frame.size.width = previous.size.width.max(bounds.size.width);
+
 		if previous.size != host_frame.size {
 			self.host.setFrame(host_frame);
 			self.live.setFrameSize(host_frame.size);

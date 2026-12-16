@@ -214,7 +214,7 @@ pub(super) fn native_view(window: &Window) -> Option<&NSView> {
 	Some(unsafe { handle.ns_view.cast::<NSView>().as_ref() })
 }
 
-pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView, quick: bool) {
+pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView) {
 	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
 	native.setHasShadow(false);
 	native.setHidesOnDeactivate(false);
@@ -229,13 +229,8 @@ pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView, quick: bool
 
 	size_overlay(native, surface);
 
-	if quick {
-		native.orderFrontRegardless();
-	} else {
-		NSApplication::sharedApplication(native.mtm()).activate();
-
-		native.makeKeyAndOrderFront(None);
-	}
+	// Keep the source app and its menus active until a selection is committed.
+	native.orderFrontRegardless();
 }
 
 pub(super) fn size_overlay(native: &NSWindow, surface: &NSView) {

@@ -8,11 +8,11 @@
 			name="description"
 			content="Capture windows and scrolling pages, add annotations, and copy text with on-device OCR in Rsnap, a free and open-source macOS app."
 		/>
-		<meta name="theme-color" content="#181f2a" />
+		<meta name="theme-color" content="#161e29" />
 		<meta property="og:title" content="Rsnap — Screenshots for macOS" />
 		<meta
 			property="og:description"
-			content="Capture windows and scrolling pages, add annotations, and copy text with on-device OCR."
+			content="Capture long pages, collapse the parts you skip, and copy text on your Mac."
 		/>
 		<link rel="canonical" href="https://acg-box.github.io/rsnap/" />
 		<meta property="og:type" content="website" />
@@ -20,11 +20,11 @@
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta
 			property="og:image"
-			content="https://acg-box.github.io/rsnap/site/media/rsnap-demo-poster.webp"
+			content="https://acg-box.github.io/rsnap/site/media/scroll.webp"
 		/>
-		<meta property="og:image:width" content="1440" />
-		<meta property="og:image:height" content="810" />
-		<meta property="og:image:alt" content="Rsnap’s color magnifier sampling the Kyoto demo image." />
+		<meta property="og:image:width" content="1216" />
+		<meta property="og:image:height" content="760" />
+		<meta property="og:image:alt" content="Rsnap shows a scrolling page beside the growing screenshot." />
 		<link rel="icon" href="./apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png" />
 		<link
 			rel="apple-touch-icon"
@@ -48,7 +48,7 @@
 				</a>
 				<nav class="site-nav" aria-label="Main">
 					<a href="#features">Features</a>
-					<a href="#getting-started">Getting started</a>
+					<a href="#getting-started">Setup</a>
 					<a href="https://github.com/acg-box/rsnap">GitHub</a>
 				</nav>
 			</div>
@@ -59,11 +59,12 @@
 				<div class="rail hero-content">
 					<div class="hero-copy">
 						<h1 id="hero-title">
-							Screenshots with<br class="hero-break" />
-							a lighter touch.
+							One screenshot.<br />
+							The whole page.
 						</h1>
 						<p class="hero-summary">
-							Capture an area, a window, or a scrolling page. Mark it up and copy the image or its text.
+							Rsnap stitches a page as you scroll. Collapse the middle,
+							hide private details, or copy the text on your Mac.
 						</p>
 						<div class="actions">
 							<a
@@ -72,32 +73,45 @@
 							>
 								Download for macOS
 							</a>
-							<a class="button button-secondary" href="#demo">Watch the demo</a>
+							<a class="button button-secondary" href="#demo">Watch the 55s demo</a>
 						</div>
 						<p class="compatibility">
-							<span>Free and open source</span>
+							<span>Free &amp; open source</span>
 							<span class="compatibility-divider" aria-hidden="true">·</span>
 							<span>Apple silicon</span>
 							<span class="compatibility-divider" aria-hidden="true">·</span>
 							<span>macOS 14+</span>
 						</p>
 					</div>
-				</div>
-				<div class="hero-art" aria-hidden="true">
-					<canvas id="capture-field"></canvas>
+					<figure class="scroll-preview">
+						<video
+							muted
+							playsinline
+							preload="none"
+							width="960"
+							height="600"
+							poster="./site/media/scroll.webp"
+							aria-label="A long screenshot grows beside the selection as the page scrolls."
+							src="./site/media/scroll.mp4"
+						></video>
+						<figcaption>
+							<span>Select an area, press <kbd>S</kbd>, then scroll.</span>
+							<button type="button" hidden>Play preview</button>
+						</figcaption>
+					</figure>
 				</div>
 			</section>
 
 			<section class="demo" id="demo" aria-labelledby="demo-title">
 				<div class="rail">
-					<h2 id="demo-title">Rsnap in action</h2>
+					<h2 id="demo-title">Rsnap in action · v0.4.9</h2>
 				</div>
 				<video
 					controls
 					playsinline
 					preload="none"
-					width="2560"
-					height="1440"
+					width="1920"
+					height="1080"
 					poster="./site/media/rsnap-demo-poster.webp"
 					aria-labelledby="demo-title"
 					aria-describedby="demo-note"
@@ -113,6 +127,7 @@
 					<track
 						kind="chapters"
 						label="Chapters"
+						data-fragments="select markup center menu scroll ocr"
 						srclang="en"
 						src="./site/media/rsnap-demo-chapters-en.vtt"
 					/>
@@ -123,7 +138,19 @@
 						<h3 id="demo-chapters-title">Chapters</h3>
 						<ol role="list"></ol>
 					</nav>
-					<p class="media-note" id="demo-note">The narration and Kyoto scene were generated with AI.</p>
+					<div class="demo-actions">
+						<p class="media-note" id="demo-note">
+							The demo shows the older toolbar and menu shortcut. In v0.5.0, press
+							<kbd aria-label="Option X">⌥X</kbd> for open menus too.
+							Silent video with English captions and an AI-generated Kyoto scene.
+						</p>
+						<a
+							class="button button-primary"
+							href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip"
+						>
+							Download for macOS
+						</a>
+					</div>
 				</div>
 			</section>
 
@@ -133,9 +160,9 @@
 					<article>
 						<h3>Capture a right-click menu</h3>
 						<p>
-							Clicking away can close a right-click menu. With it open, press
-							<kbd aria-label="Option Shift X">⌥⇧X</kbd> (Quick Screenshot) to freeze
-							the screen, then drag around the menu.
+							Open the menu and press <kbd aria-label="Option X">⌥X</kbd>.
+							Rsnap freezes the screen and keeps the current app in focus
+							while you drag around the menu.
 						</p>
 					</article>
 					<article>
@@ -149,16 +176,17 @@
 						<h3>Center and annotate</h3>
 						<p>
 							After dragging a selection, press <kbd>C</kbd> to center the subject
-							when there’s room. Add arrows, text, or pen strokes. Use Mosaic to
-							cover, pixelate, or blur a detail. Use Spotlight to dim the area around it.
+							when there’s room. Add arrows, text, or pen strokes. To hide a detail,
+							choose <strong>Mosaic</strong>, select <strong>Solid</strong>, <strong>Pixelate</strong>,
+							or <strong>Blur</strong>, then drag over the area. Use <strong>Solid</strong> for private details.
 						</p>
 					</article>
 					<article>
-						<h3>Capture a long page in one image</h3>
+						<h3>Keep the command and the error</h3>
 						<p>
-							Select the scrolling area and leave fixed sidebars out.
-							Press <kbd>S</kbd>, then scroll through the content you
-							want to capture. Rsnap joins it into one image.
+							Select a build log, press <kbd>S</kbd>, then scroll. Press <kbd>Return</kbd>
+							to edit the image. Drag the scissors across the lines in between
+							to replace them with a divider.
 						</p>
 					</article>
 					<article>
@@ -177,6 +205,31 @@
 						</p>
 					</article>
 				</div>
+				<details class="help preview-note">
+					<summary>What’s new in v0.5.0?</summary>
+					<p>
+						Use <strong>New Screenshot</strong> (<kbd aria-label="Option X">⌥X</kbd>)
+						for all captures, including open menus. The current app keeps focus until you finish selecting.
+						Click a window to keep its native outline when available. Drag to select a rectangle.
+						The eyedropper reads the frozen image. Press <kbd>Tab</kbd> to magnify the same pixels.
+					</p>
+					<p>
+						Choose <strong>Scroll</strong> to capture live content as you scroll.
+						After scrolling, click the check mark (<strong>Finish &amp; Edit</strong>) or press
+						<kbd>Return</kbd> to edit the full image. To skip the editor, press <kbd>Space</kbd>
+						to copy or <kbd aria-label="Command S">⌘S</kbd> to save.
+					</p>
+					<p>
+						Click the scissors and drag vertically
+						across a middle section. Release to collapse the rows into a divider.
+						Option-drag to remove them without a divider. Edited scrolling captures and images
+						with rows removed or collapsed use PNG, even if you selected HDR.
+					</p>
+					<p>
+						With <strong>Mosaic</strong> selected, drag a mask to move it.
+						Press <kbd aria-label="Command Z">⌘Z</kbd> to undo the last edit. Check the image before sharing.
+					</p>
+				</details>
 			</section>
 
 			<section class="ocr section-space" id="ocr" aria-labelledby="ocr-title">
@@ -238,7 +291,11 @@
 						Open the Rsnap ZIP. Move Rsnap.app to Applications and open it there.
 						Look for Rsnap in the menu bar.
 					</p>
-					<details class="permission-help">
+					<div class="actions">
+						<a class="button button-primary" href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip">Download for macOS</a>
+					</div>
+					<p class="help">Signed with Developer ID and notarized by Apple.</p>
+					<details class="help permission-help">
 						<summary id="screen-recording">Allow screen recording</summary>
 						<p>
 							Rsnap needs this permission to take screenshots. In
@@ -257,8 +314,8 @@
 							<p>
 								Press <kbd aria-label="Option X">⌥X</kbd> or open the Rsnap menu in the
 								menu bar and choose <strong>New Screenshot</strong>. If Rsnap
-								opens Settings, click <strong>Request Access…</strong> under
-								<strong>Permissions</strong>, then
+								opens Settings, click <strong>Request Access…</strong> next to
+								<strong>Screen Recording</strong>, then
 								<a href="#screen-recording">allow screen recording in macOS</a>.
 							</p>
 						</div>

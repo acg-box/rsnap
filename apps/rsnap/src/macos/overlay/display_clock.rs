@@ -1,4 +1,20 @@
 //! Coalesce pointer and sample changes at the capture display's refresh rate.
+#[cfg(all(test, feature = "hud-bench"))]
+mod tests {
+	use crate::macos::overlay::display_clock::Change;
+
+	#[test]
+	fn hidden_samples_do_not_wake_the_clock_or_block_pointer_updates() {
+		for (busy, dragging) in [(false, true), (true, false), (true, true)] {
+			assert!(!Change::Sample.needs_frame(busy, dragging));
+			assert!(Change::Pointer.needs_frame(busy, dragging));
+		}
+
+		assert!(Change::Sample.needs_frame(false, false));
+		assert!(Change::Pointer.needs_frame(false, false));
+	}
+}
+
 use std::cell::{Cell, RefCell};
 #[cfg(feature = "hud-bench")]
 use std::io::{BufWriter, Write as _};
@@ -42,6 +58,7 @@ objc2::define_class!(
 					match change {
 						Change::Pointer if overlay.material.is_none() => cx.notify(),
 						Change::Pointer => overlay.update_live(window),
+						#[cfg(feature = "hud-bench")]
 						Change::Sample => overlay.refresh_sample(cx),
 					}
 					#[cfg(feature = "hud-bench")]
@@ -49,9 +66,8 @@ objc2::define_class!(
 						ready = objc2_quartz_core::CACurrentMediaTime();
 						x = f32::from(overlay.pointer.x).floor() as i32;
 					}
-					// Quick handles native motion in the input handler. Live still uses
-					// this clock for sample changes and selection drags.
-					if !overlay.quick {
+					// Coalesce selection drags until the next display tick.
+					if overlay.shows_sampler() {
 						CATransaction::flush();
 					}
 				}
@@ -150,6 +166,7 @@ struct Frame {
 // Each change includes the work of all preceding variants.
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum Change {
+	#[cfg(feature = "hud-bench")]
 	Sample,
 	Pointer,
 }
@@ -255,20 +272,4 @@ pub(in crate::macos) fn start_trace() {
 #[cfg(feature = "hud-bench")]
 pub(in crate::macos) fn finish_trace() -> Vec<TickTimes> {
 	TRACE.take().unwrap_or_default()
-}
-
-#[cfg(test)]
-mod tests {
-	use crate::macos::overlay::display_clock::Change;
-
-	#[test]
-	fn hidden_samples_do_not_wake_the_clock_or_block_pointer_updates() {
-		for (busy, dragging) in [(false, true), (true, false), (true, true)] {
-			assert!(!Change::Sample.needs_frame(busy, dragging));
-			assert!(Change::Pointer.needs_frame(busy, dragging));
-		}
-
-		assert!(Change::Sample.needs_frame(false, false));
-		assert!(Change::Pointer.needs_frame(false, false));
-	}
 }

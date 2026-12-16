@@ -1092,6 +1092,7 @@ checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags",
  "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
 ]
 
@@ -3678,6 +3679,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bfc194758a2d5d7540b1ad283bfb9ca318ec608991892326e95b428230b2689b"
 dependencies = [
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
@@ -4491,12 +4493,13 @@ dependencies = [
 
 [[package]]
 name = "rsnap"
-version = "0.4.9"
+version = "0.5.0"
 dependencies = [
  "async-channel",
  "block2 0.6.2",
  "color-eyre",
  "directories",
+ "dispatch2",
  "global-hotkey",
  "gpui",
  "gpui_platform",
@@ -4518,8 +4521,10 @@ dependencies = [
  "oslog",
  "pure-onnx-ocr",
  "raw-window-handle",
+ "rayon",
  "rsnap-capture-core",
  "serde",
+ "serde_json",
  "sha2 0.11.3",
  "smol",
  "tempfile",
@@ -4531,7 +4536,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap-capture-core"
-version = "0.4.9"
+version = "0.5.0"
 dependencies = [
  "color-eyre",
  "fast_image_resize",
@@ -4548,7 +4553,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap-perf"
-version = "0.4.9"
+version = "0.5.0"
 dependencies = [
  "color-eyre",
  "image",

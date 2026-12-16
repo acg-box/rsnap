@@ -64,15 +64,11 @@ pub fn scroll_minimap_plan(input: ScrollMinimapInput) -> Option<ScrollMinimapPla
 	let max_width = input.preferred_width.min(if inside { bounds.width } else { side_space });
 	let aspect = input.export_height / input.export_width;
 	let padding = 2.0 * input.image_inset;
-	// Keep the usual inset. Fit long pages and shallow strips inside a visible frame.
+	// Fit the image first so that only the requested inset surrounds it.
 	let image_width = (max_width - padding).min((bounds.height - padding) / aspect);
-	let image_height = if image_width * aspect < compact - padding {
-		image_width * aspect
-	} else {
-		(max_width * aspect).clamp(compact, bounds.height) - padding
-	};
-	let width = (image_width + padding).max(compact);
-	let height = (image_height + padding).max(compact);
+	let image_height = image_width * aspect;
+	let width = image_width + padding;
+	let height = image_height + padding;
 	let upper_y = (max_y(bounds) - height).max(bounds.y);
 	let y = (mid_y(input.selection) - height / 2.0).clamp(bounds.y, upper_y);
 	let x = if inside {
@@ -84,8 +80,8 @@ pub fn scroll_minimap_plan(input: ScrollMinimapInput) -> Option<ScrollMinimapPla
 	};
 	let frame = DisplayPointRect::new(x, y, width, height);
 	let image_frame = DisplayPointRect::new(
-		x + (width - image_width) / 2.0,
-		y + (height - image_height) / 2.0,
+		x + input.image_inset,
+		y + input.image_inset,
 		image_width,
 		image_height,
 	);
@@ -134,13 +130,15 @@ fn scroll_minimap_viewport_frame(
 
 	let export_height = export_height.max(1.0);
 	let viewport_height = viewport_height_pixels.clamp(1.0, export_height);
-	let max_top = (export_height - viewport_height).max(0.0);
-	let viewport_top = viewport_top_pixels.clamp(0.0, max_top);
-	let marker_height = 2.0_f64.max(frame.height * viewport_height / export_height);
-	let marker_y = max_y(frame) - frame.height * (viewport_top + viewport_height) / export_height;
-	let marker = DisplayPointRect::new(frame.x, marker_y, frame.width, marker_height);
+	let max_top = export_height - viewport_height;
+	let progress =
+		if max_top > 0.0 { (viewport_top_pixels / max_top).clamp(0.0, 1.0) } else { 0.0 };
+	let marker_height =
+		(frame.height * (viewport_height / export_height)).max(2.0).min(frame.height);
+	// Map the scroll distance to the available travel of the full marker.
+	let marker_y = frame.y + (frame.height - marker_height) * (1.0 - progress);
 
-	intersect_rect(marker, frame)
+	Some(DisplayPointRect::new(frame.x, marker_y, frame.width, marker_height))
 }
 
 fn rect_is_valid(rect: DisplayPointRect) -> bool {
@@ -169,21 +167,6 @@ fn inset_rect(rect: DisplayPointRect, inset: f64) -> DisplayPointRect {
 	)
 }
 
-fn intersect_rect(a: DisplayPointRect, b: DisplayPointRect) -> Option<DisplayPointRect> {
-	let min_x = a.x.max(b.x);
-	let min_y = a.y.max(b.y);
-	let max_x = max_x(a).min(max_x(b));
-	let max_y = max_y(a).min(max_y(b));
-	let width = max_x - min_x;
-	let height = max_y - min_y;
-
-	if width <= 0.0 || height <= 0.0 {
-		return None;
-	}
-
-	Some(DisplayPointRect::new(min_x, min_y, width, height))
-}
-
 fn max_x(rect: DisplayPointRect) -> f64 {
 	rect.x + rect.width
 }
@@ -208,9 +191,28 @@ mod tests {
 		)))
 		.expect("right-side minimap plan");
 
-		assert_eq!(plan.frame, DisplayPointRect::new(210.0, 54.0, 96.0, 192.0));
-		assert_eq!(plan.image_frame, DisplayPointRect::new(213.0, 57.0, 90.0, 186.0));
-		assert_eq!(plan.viewport_frame, Some(DisplayPointRect::new(213.0, 131.4, 90.0, 93.0)));
+		assert_eq!(plan.frame, DisplayPointRect::new(210.0, 57.0, 96.0, 186.0));
+		assert_eq!(plan.image_frame, DisplayPointRect::new(213.0, 60.0, 90.0, 180.0));
+		assert_eq!(plan.viewport_frame, Some(DisplayPointRect::new(213.0, 132.0, 90.0, 90.0)));
+	}
+
+	#[test]
+	fn zero_inset_fills_the_frame_and_keeps_tiny_markers_visible_at_both_ends() {
+		let mut input = test_input(DisplayPointRect::new(100., 100., 100., 100.));
+
+		input.image_inset = 0.;
+		input.export_height = 800.;
+		input.viewport_height_pixels = 1.;
+
+		for (top, y) in [(0., 488.), (399.5, 249.), (799., 10.)] {
+			input.viewport_top_pixels = top;
+
+			let plan = minimap::scroll_minimap_plan(input).expect("edge-to-edge preview");
+
+			assert_eq!(plan.frame, DisplayPointRect::new(210., 10., 60., 480.));
+			assert_eq!(plan.image_frame, plan.frame);
+			assert_eq!(plan.viewport_frame, Some(DisplayPointRect::new(210., y, 60., 2.)));
+		}
 	}
 
 	#[test]
@@ -221,7 +223,7 @@ mod tests {
 
 		let plan = minimap::scroll_minimap_plan(input).expect("left-side minimap plan");
 
-		assert_eq!(plan.frame, DisplayPointRect::new(24.0, 54.0, 96.0, 192.0));
+		assert_eq!(plan.frame, DisplayPointRect::new(24.0, 57.0, 96.0, 186.0));
 	}
 
 	#[test]
@@ -234,14 +236,14 @@ mod tests {
 
 		let plan = minimap::scroll_minimap_plan(input).expect("inset preview");
 
-		assert_eq!(plan.frame, DisplayPointRect::new(-106., -154., 96., 48.));
+		assert_eq!(plan.frame, DisplayPointRect::new(-106., -155.5, 96., 51.));
 	}
 
 	#[test]
 	fn extreme_aspect_ratios_keep_the_whole_preview_and_marker_visible() {
 		let mut input = test_input(DisplayPointRect::new(100., 100., 100., 100.));
 
-		for (width, height) in [(100., 10_000.), (2_000., 100.)] {
+		for (width, height) in [(100., 10_000.), (2_000., 100.), (10_000., 100.)] {
 			input.export_width = width;
 			input.export_height = height;
 			input.viewport_top_pixels = height - input.viewport_height_pixels;
@@ -251,6 +253,8 @@ mod tests {
 			let marker = plan.viewport_frame.expect("viewport marker");
 
 			assert!(plan.frame.y >= 10. && minimap::max_y(plan.frame) <= 490.);
+			assert_eq!(plan.frame.width, image.width + 6.);
+			assert_eq!(plan.frame.height, image.height + 6.);
 			assert!((image.width * height - image.height * width).abs() < 1e-6);
 			assert!((marker.y - image.y).abs() < 1e-6);
 			assert!(marker.height > 0. && marker.height <= image.height + 1e-6);

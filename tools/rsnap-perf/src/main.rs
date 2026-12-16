@@ -541,15 +541,15 @@ fn verify_scroll_minimap_plan() -> Result<()> {
 		.ok_or_else(|| eyre::eyre!("scroll minimap plan fixture is invalid"))?;
 
 	eyre::ensure!(
-		plan.frame == DisplayPointRect::new(210.0, 54.0, 96.0, 192.0),
+		plan.frame == DisplayPointRect::new(210.0, 57.0, 96.0, 186.0),
 		"scroll minimap frame changed"
 	);
 	eyre::ensure!(
-		plan.image_frame == DisplayPointRect::new(213.0, 57.0, 90.0, 186.0),
+		plan.image_frame == DisplayPointRect::new(213.0, 60.0, 90.0, 180.0),
 		"scroll minimap image frame changed"
 	);
 	eyre::ensure!(
-		plan.viewport_frame == Some(DisplayPointRect::new(213.0, 131.4, 90.0, 93.0)),
+		plan.viewport_frame == Some(DisplayPointRect::new(213.0, 132.0, 90.0, 90.0)),
 		"scroll minimap viewport frame changed"
 	);
 

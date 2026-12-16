@@ -23,11 +23,7 @@ use crate::macos::material::window_test::bench::compare::TRACE_Y;
 use crate::macos::material::window_test::bench::{self, input::Replay};
 use crate::macos::material::window_test::record::Recorder;
 use crate::macos::platform::hover;
-use crate::macos::{
-	capture::{self, StreamPurpose},
-	material::window_test::WIDTH,
-	overlay::display_clock,
-};
+use crate::macos::{capture, material::window_test::WIDTH, overlay::display_clock};
 use rsnap_capture_core::HostEvent;
 
 const INITIAL_X: i32 = 16;
@@ -107,18 +103,11 @@ async fn measure_startup(
 
 	eyre::ensure!(CGPreflightScreenCaptureAccess(), "Screen Recording unavailable");
 
-	let (frame, prepare) = capture::begin_selection(false, mtm).map_err(Error::msg)?;
+	let (frame, prepare) = capture::begin_selection(mtm).map_err(Error::msg)?;
 	let monitor = frame.monitor;
 	let metadata = CACurrentMediaTime();
 	let overlay = bench::open_overlay(cx, frame, false)?;
 	let opened = CACurrentMediaTime();
-	// Replay moves its own pointer. Its first crop must follow that same input device.
-	let seed = CGPoint::new(f64::from(INITIAL_X) + 0.5, f64::from(TRACE_Y));
-
-	overlay
-		.update(cx, |v, w, cx| v.start_live_samples(StreamPurpose::Pointer(Some(seed)), w, cx))
-		.map_err(Error::msg)?;
-
 	let frame = prepare.await.map_err(Error::msg)?;
 	let ready = CACurrentMediaTime();
 
@@ -201,7 +190,8 @@ async fn measure_startup(
 
 	write_motion_trace(dir, run, scale, inputs, &observed)?;
 
-	let first_color = first_color.ok_or_eyre("No live color in three seconds")?;
+	let first_color = first_color.ok_or_eyre("No sampled color in three seconds")?;
+	let seed = CGPoint::new(f64::from(INITIAL_X) + 0.5, f64::from(TRACE_Y));
 	let initial_halo_to_replay_pt =
 		(f64::from(f32::from(first.x)) - seed.x).hypot(f64::from(f32::from(first.y)) - seed.y);
 

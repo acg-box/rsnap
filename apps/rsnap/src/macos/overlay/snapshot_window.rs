@@ -1,4 +1,4 @@
-//! Keep the fixed Quick Screenshot out of the moving Liquid Glass window's backing store.
+//! Keep the fixed benchmark image out of the moving Liquid Glass window's backing store.
 use gpui::Window;
 use objc2::{AnyThread as _, MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::NSImageDynamicRange;

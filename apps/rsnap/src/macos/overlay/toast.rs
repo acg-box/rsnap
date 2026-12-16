@@ -35,7 +35,7 @@ impl Location {
 		})
 		.detach();
 	}
-	pub(super) fn present(&self, message: &str) -> Toast {
+	fn present(&self, message: &str) -> Toast {
 		let mtm = self.screen.mtm();
 		let label = NSTextField::labelWithString(&NSString::from_str(message), mtm);
 
@@ -88,7 +88,7 @@ impl Location {
 	}
 }
 
-pub(super) struct Toast(Retained<NSPanel>);
+struct Toast(Retained<NSPanel>);
 impl Drop for Toast {
 	fn drop(&mut self) {
 		self.0.orderOut(None);

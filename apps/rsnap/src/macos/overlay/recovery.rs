@@ -17,7 +17,7 @@ impl Recovery {
 		let (tx, rx) = mpsc::channel();
 		let reply = tx.clone();
 
-		Builder::new().name("rsnap-quick-recovery".into()).spawn(move || {
+		Builder::new().name("rsnap-selection-recovery".into()).spawn(move || {
 			let main = CFRunLoop::main().expect("AppKit has a main run loop");
 			let pong = RcBlock::new(move || {
 				let _ = reply.send(Signal::Responsive);
@@ -37,7 +37,7 @@ impl Recovery {
 						// WindowServer releases all of our windows on exit. Running AppKit
 						// or exit handlers here could wait on the stalled main thread.
 						OsLog::new("box.acg.rsnap", "Capture").error(
-							"Quick Screenshot main loop stopped responding. Releasing its windows.",
+							"Screenshot selection stopped responding. Releasing its windows.",
 						);
 
 						unsafe { libc::_exit(70) }

@@ -271,7 +271,7 @@ dependencies = [
 	"test-release",
 ]
 script = '''
-# Reserve final-release LTO for the distributable executable.
+# Stage the app with the same release profile to reuse compiled dependencies.
 cargo test --locked --workspace --all-targets --all-features --release
 '''
 
