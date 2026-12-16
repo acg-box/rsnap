@@ -2813,55 +2813,55 @@
         }
       }
     },
-    "Drag to collapse rows. Option-drag to remove them." : {
+    "Drag across the rows to remove." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ziehe zum Einklappen der Zeilen. Zum Löschen halte beim Ziehen ⌥ gedrückt."
+            "value" : "Ziehe über die Zeilen, die du entfernen möchtest."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag to collapse rows. Option-drag to remove them."
+            "value" : "Drag across the rows to remove."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra para contraer filas. Arrastra con ⌥ pulsada para eliminarlas."
+            "value" : "Arrastra sobre las filas que quieras eliminar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faites glisser pour réduire les lignes. Maintenez ⌥ en faisant glisser pour les supprimer."
+            "value" : "Faites glisser le pointeur sur les lignes à supprimer."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ドラッグで行を折りたたみます。⌥ を押しながらドラッグすると削除します。"
+            "value" : "削除する範囲をドラッグしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "드래그하여 행을 접으세요. ⌥ 키를 누른 채 드래그하면 삭제됩니다."
+            "value" : "잘라낼 부분을 드래그하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖动折叠选区，按住 ⌥ 拖动直接删除。"
+            "value" : "拖选要剪掉的部分。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖移以摺疊選取範圍，按住 ⌥ 拖移即可直接刪除。"
+            "value" : "拖移選取要剪掉的部分。"
           }
         }
       }
@@ -4192,55 +4192,55 @@
         }
       }
     },
-    "Keep at least one row above and below the selection." : {
+    "Keep at least one row." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lass über und unter der Auswahl jeweils mindestens eine Zeile frei."
+            "value" : "Lass mindestens eine Zeile stehen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep at least one row above and below the selection."
+            "value" : "Keep at least one row."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deja al menos una fila encima y otra debajo de la selección."
+            "value" : "Deja al menos una fila."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conservez au moins une ligne au-dessus et une en dessous de la sélection."
+            "value" : "Conservez au moins une ligne."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選択範囲の上下に少なくとも 1 行ずつ残してください。"
+            "value" : "少なくとも 1 行は残してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택 영역 위아래에 최소 한 행씩 남기세요."
+            "value" : "한 행 이상 남겨 주세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选区上方和下方各需保留至少一行。"
+            "value" : "请至少保留一行。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選取範圍上方和下方各需保留至少一列。"
+            "value" : "請至少保留一列。"
           }
         }
       }
@@ -4564,6 +4564,59 @@
       }
     },
 
+    "Mark cuts in the middle of the image" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnitte in der Bildmitte markieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark cuts in the middle of the image"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marcar los cortes en medio de la imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer les coupes au milieu de l’image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の途中を切り取った箇所に印を付ける"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이미지 중간에서 잘라낸 위치 표시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪掉中间部分时保留标记"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪掉中間部分時保留標記"
+          }
+        }
+      }
+    },
     "Material" : {
       "extractionState" : "manual",
       "localizations" : {

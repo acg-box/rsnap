@@ -162,6 +162,11 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     def option(column):
         mouse(probe, "click-point", tools[TOOLS[column]], button_y + 30)
 
+    def require_stroke(tool, bounds):
+        left, top, right, bottom = [v / scale for v in bounds]
+        if not (55 < left < 110 and 40 < top < 87 and 244 < right < 302 and 135 < bottom < 184):
+            raise ValueError(f"{tool} misplaced: {bounds}")
+
     def require_orange(image, tool, area):
         # Allow antialiasing and the spotlight stroke's 96% opacity.
         _, _, channels, rows = image
@@ -232,8 +237,8 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
                 require_orange(image, name, (85, 80, 155, 130))
                 if not (55<l<115 and 65<t<120 and r<300 and b<160 and count>20):
                     raise ValueError(f"Text misplaced: {bounds}")
-            elif not (55<l<110 and 40<t<87 and 244<r<302 and 135<b<184):
-                raise ValueError(f"{name} misplaced: {bounds}")
+            else:
+                require_stroke(name, bounds)
             if name=="Pen":
                 pen=image
         print(f"PASS {name}",flush=True)
@@ -345,6 +350,39 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         raise ValueError(f"Scroll seam or wrong row at pixel y={bad}, height={stitched[1]}")
     print(f"PASS scroll {base[0]}x{base[1]} -> {stitched[0]}x{stitched[1]}, every pixel matches the independent reference",flush=True)
 
+    # Reuse the six wheel steps we rewound. Each capture stays inside the reference.
+    for tool in ("Cut", "Arrow", "Return"):
+        cap = freeze()
+        start_scroll()
+        pointer_events.clear()
+        top = round((offsets[-1] - initial_offset) * scale)
+        wheel((center_x, center_y), 10, count=2)
+        bottom = round((offsets[-1] - initial_offset) * scale) + base[1]
+        original = reference[3][top:bottom]
+        if len(original) <= base[1]:
+            raise ValueError(f"Fixture did not scroll before {tool}")
+
+        if tool == "Return":
+            edge.system_events("key code 36")
+            wheel((center_x, center_y), 10, count=2)
+            if save(cap, force_focus=False)[3] != original:
+                raise ValueError("Return did not stop scrolling and preserve the stitched image")
+        else:
+            if tool == "Cut" and scroll_only:
+                edge.system_events("key code 7")  # X stops scrolling and selects the scissors.
+            else:
+                choose(tool)
+            edge.drag(probe, (x+76, y+60), (x+275, y+161))
+            image = save(cap, force_focus=False)
+            if tool == "Cut":
+                # Both endpoints are removed. The two remaining strips meet directly.
+                if image[3] != original[:60*scale] + original[161*scale+1:]:
+                    raise ValueError("The first scissors drag did not remove exactly the selected rows")
+            else:
+                _, bounds = difference((base[0], len(original), base[2], original), image)
+                require_stroke("First arrow on the stitched image", bounds)
+        print(f"PASS scroll to {tool}", flush=True)
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -364,7 +402,7 @@ def main():
         if any(args.artifacts.iterdir()): raise ValueError("The artifacts directory must be empty.")
     with (nullcontext(args.artifacts.resolve()) if args.artifacts else tempfile.TemporaryDirectory(prefix="rsnap-edit-scroll-")) as directory:
         tmp=Path(directory)
-        prefs=dict(outputDirectory=tmp,outputNaming="sequence",
+        prefs=dict(outputDirectory=tmp,outputNaming="sequence",showCutMarker="NO",
                    outputFilenamePrefix="edit",hudGlassEnabled="YES",hudGlassMode="liquid_glass",toolbarPlacement="bottom",captureFrameEffectEnabled="NO")
         with edge.smoke_host(args.app.resolve(), prefs) as (app, overrides):
             try:

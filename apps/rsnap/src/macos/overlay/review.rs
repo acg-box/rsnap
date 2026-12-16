@@ -4,7 +4,12 @@ use gpui::{Context, Div, KeyDownEvent, ParentElement as _, Styled as _, Window};
 
 use crate::macos::{
 	editor::{Editor, Preview, TILE},
-	overlay::{Overlay, Phase, chrome},
+	material::Frame,
+	overlay::{
+		Overlay, Phase,
+		chrome::{self, Button},
+	},
+	settings,
 };
 use rsnap_capture_core::{GlobalRect, HostEvent, HostReport, RectPoints, ToolbarItemKind};
 
@@ -13,7 +18,6 @@ pub(super) struct Review {
 	pub cutting: bool,
 	start: Option<u32>,
 	draft: Option<RectPoints>,
-	remove_rows: bool,
 }
 impl Review {
 	pub fn reset(&mut self) {
@@ -30,7 +34,16 @@ impl Overlay {
 		cx.notify();
 	}
 
-	pub(super) fn finish_scroll(&mut self, w: &Window, cx: &mut Context<Self>) {
+	pub(super) fn finish_scroll(
+		&mut self,
+		tool: Option<Button>,
+		w: &Window,
+		cx: &mut Context<Self>,
+	) {
+		if self.busy {
+			return;
+		}
+
 		let Some(scroll) = &mut self.scroll else { return };
 
 		scroll.input.stop();
@@ -50,13 +63,18 @@ impl Overlay {
 				observer.await;
 			}
 
-			let _ = this.update_in(cx, |this, w, cx| this.open_stitched_image(w, cx));
+			let _ = this.update_in(cx, |this, w, cx| this.open_stitched_image(tool, w, cx));
 		}));
 
 		cx.notify();
 	}
 
-	fn open_stitched_image(&mut self, w: &Window, cx: &mut Context<Self>) {
+	fn open_stitched_image(
+		&mut self,
+		tool: Option<Button>,
+		w: &mut Window,
+		cx: &mut Context<Self>,
+	) {
 		self.busy = false;
 
 		let Some(scroll) = &self.scroll else { return };
@@ -81,7 +99,13 @@ impl Overlay {
 
 		self.show_snapshot();
 		self.focus_editor(w, cx);
-		self.select_pointer();
+
+		if let Some(button) = tool {
+			self.apply_button(button, w, cx);
+		} else {
+			self.select_pointer();
+		}
+
 		self.refresh_edit(w, cx);
 		cx.notify();
 	}
@@ -135,23 +159,20 @@ impl Overlay {
 		if self.busy
 			|| self.core.scene_model().frozen_selection.is_none()
 			|| self.editor.as_ref().is_some_and(Editor::interacting)
+			|| event.keystroke.modifiers.modified()
 		{
 			return false;
 		}
-		if self.scroll.is_some() {
-			if event.keystroke.key != "enter" || event.keystroke.modifiers.modified() {
-				return false;
-			}
 
-			self.finish_scroll(w, cx);
-		} else if self.review.cutting
-			&& event.keystroke.key == "escape"
-			&& !event.keystroke.modifiers.modified()
-			&& !event.is_held
-		{
-			self.tool(ToolbarItemKind::Pointer, w, cx);
-		} else {
-			return false;
+		match event.keystroke.key.as_str() {
+			"x" if !event.is_held && !self.review.pending() => {
+				self.press_button(Button::Cut, w, cx)
+			},
+			"enter" if self.scroll.is_some() => self.finish_scroll(None, w, cx),
+			"escape" if self.review.cutting && !event.is_held => {
+				self.tool(ToolbarItemKind::Pointer, w, cx);
+			},
+			_ => return false,
 		}
 
 		true
@@ -186,7 +207,6 @@ impl Overlay {
 				return;
 			}
 
-			self.review.remove_rows = w.modifiers().alt;
 			self.review.start = Some(row);
 			self.review.draft = None;
 
@@ -201,10 +221,11 @@ impl Overlay {
 			self.review.draft = None;
 
 			if rect.height >= 3 {
-				let marker = if self.review.remove_rows { 0 } else { (20. * scale) as u32 };
+				let marker =
+					if settings::show_cut_marker() { (14. * scale).round() as u32 } else { 0 };
 
 				if !editor.cut(rect.y..rect.y + rect.height, marker) {
-					self.message(t!("Keep at least one row above and below the selection."), cx);
+					self.message(t!("Keep at least one row."), cx);
 
 					return;
 				}
@@ -222,13 +243,22 @@ impl Overlay {
 }
 
 impl Overlay {
-	pub(super) fn viewport(&self, r: GlobalRect, editor: &Editor) -> Div {
+	// The original selection still maps annotations to source pixels. Only the
+	// visible image, selection outline and toolbar follow the cropped height.
+	pub(super) fn selection_frame(&self, r: GlobalRect) -> Frame {
 		let m = self.frame.monitor;
-		let width = r.width as f32;
-		let height = r.height as f32;
-		let mut view =
-			chrome::frame(((r.x - m.origin.x) as f32, (r.y - m.origin.y) as f32, width, height))
-				.overflow_hidden();
+		let mut height = r.height as f32;
+
+		if let Some(editor) = &self.editor {
+			height = height.min(editor.dimensions().1 as f32 / editor.scale(r));
+		}
+
+		((r.x - m.origin.x) as f32, (r.y - m.origin.y) as f32, r.width as f32, height)
+	}
+
+	pub(super) fn viewport(&self, r: GlobalRect, editor: &Editor) -> Div {
+		let frame @ (_, _, width, height) = self.selection_frame(r);
+		let mut view = chrome::frame(frame).overflow_hidden();
 		let scale = editor.scale(r);
 		let region = |a: RectPoints| {
 			chrome::frame((
@@ -242,7 +272,7 @@ impl Overlay {
 		match &editor.preview {
 			Preview::Native => {},
 			Preview::Tiles(tiles) => {
-				if editor.stitched || editor.dimensions().1 as f32 / scale < height - 0.5 {
+				if editor.stitched {
 					view = view.bg(gpui::rgb(0x212328));
 				}
 

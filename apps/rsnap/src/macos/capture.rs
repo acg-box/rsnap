@@ -125,7 +125,7 @@ impl SnapshotSampler {
 		frame.render_image().map(Self::Hdr)
 	}
 
-	fn view(&self) -> Option<BgraFrameView<'_>> {
+	pub(super) fn view(&self) -> Option<BgraFrameView<'_>> {
 		match self {
 			Self::Sdr(pixels) => pixels.view(),
 			Self::Hdr(image) => {

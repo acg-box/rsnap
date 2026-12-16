@@ -26,7 +26,7 @@ use crate::macos::settings::widgets::Change;
 use crate::macos::settings::widgets::Choices;
 use crate::macos::settings::widgets::Value;
 use crate::macos::settings::{
-	self, CAPTURE_KEY, DEFAULT_HOTKEY, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings,
+	self, CAPTURE_KEY, CUT_MARKER_KEY, DEFAULT_HOTKEY, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings,
 };
 use crate::macos::{
 	Command,
@@ -512,6 +512,12 @@ impl Settings {
 					material::flag("showAltHintKeycap", true),
 					cx,
 				),
+				self.switch(
+					CUT_MARKER_KEY,
+					t!("Mark cuts in the middle of the image"),
+					settings::show_cut_marker(),
+					cx,
+				),
 			],
 		))
 	}
@@ -757,6 +763,7 @@ impl Settings {
 				"toolbarPlacement",
 				"frozenResizeHandleOrientation",
 				"showAltHintKeycap",
+				CUT_MARKER_KEY,
 			],
 			Pane::Output => &[
 				"outputDirectory",

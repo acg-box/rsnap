@@ -185,7 +185,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 			}
 
 			if matches!(command, Command::Capture) {
-				if overlay.is_some_and(|w| w.read_with(cx, |_, _| ()).is_ok()) {
+				if overlay.is_some_and(|w| w.update(cx, Overlay::resume_capture).unwrap_or(false)) {
 					continue;
 				}
 				if !CGPreflightScreenCaptureAccess() {
