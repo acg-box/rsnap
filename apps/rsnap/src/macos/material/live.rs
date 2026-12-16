@@ -72,7 +72,7 @@ impl LiveChrome {
 
 			paint_sampling_halo(&halo, scale.max(1.));
 		} else {
-			paint_quick_halo(&halo);
+			paint_plain_halo(&halo);
 		}
 
 		Some(Self {
@@ -91,10 +91,6 @@ impl LiveChrome {
 	}
 	pub(super) fn has_sampling_halo(&self) -> bool {
 		self.sampling_halo
-	}
-	pub(super) fn clip_sampling_panels(&self) {
-		self.hud.setMasksToBounds(true);
-		self.loupe.setMasksToBounds(true);
 	}
 	#[cfg(feature = "hud-bench")]
 	pub fn tracking_marks(&self) {
@@ -347,7 +343,7 @@ fn paint_sampling_halo(halo: &CALayer, scale: f64) {
 	halo.addSublayer(&ring);
 }
 
-fn paint_quick_halo(halo: &CALayer) {
+fn paint_plain_halo(halo: &CALayer) {
 	for (d, fill, shadow, radius) in HALO {
 		let disk = child(halo);
 		let d = f64::from(d);

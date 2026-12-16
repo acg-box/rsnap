@@ -1,25 +1,19 @@
 WEBVTT
 
-00:00.000 --> 00:09.900
-Windows and displays
+00:00.000 --> 00:07.000
+Select an area
 
-00:09.900 --> 00:20.117
-Select an area and sample a color
+00:07.000 --> 00:25.000
+Mark up a screenshot
 
-00:20.117 --> 00:38.817
-Annotate and cover details
-
-00:38.817 --> 00:44.600
+00:25.000 --> 00:30.000
 Center a subject
 
-00:44.600 --> 00:51.233
-Quick Screenshot for menus
+00:30.000 --> 00:36.000
+Capture a menu
 
-00:51.233 --> 01:05.233
-Capture a scrolling page
+00:36.000 --> 00:49.000
+Capture a long page
 
-01:05.233 --> 01:12.750
-Copy text with PaddleOCR
-
-01:12.750 --> 01:23.850
-Frame and save a screenshot
+00:49.000 --> 00:55.000
+Copy text

@@ -12,6 +12,7 @@ use gpui::Window;
 use image::RgbaImage;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
+use smol::{Timer, future};
 
 use crate::macos::capture;
 use crate::macos::capture::HdrRegion;
@@ -182,7 +183,7 @@ impl ScrollFrames {
 
 			last_signal = Some(signal);
 
-			if samples.force_send(sample).is_err() {
+			if !sample.enqueue(&samples, self.wake.is_closed()).await {
 				break;
 			}
 		}
@@ -194,8 +195,21 @@ struct Sample {
 	native: Option<CFRetained<CGImage>>,
 }
 impl Sample {
+	async fn enqueue(self, samples: &Sender<Self>, finishing: bool) -> bool {
+		// Once input stops, the last frame must not evict a queued overlap.
+		if finishing { samples.send(self).await.is_ok() } else { samples.force_send(self).is_ok() }
+	}
+
 	async fn hdr(region: &mut HdrRegion) -> Result<Self, String> {
-		let native = region.capture().recv().await.map_err(|e| e.to_string())??;
+		// A missing system callback must not block Finish & Edit indefinitely.
+		let capture = region.capture();
+		let native =
+			future::race(async { capture.recv().await.map_err(|e| e.to_string())? }, async {
+				Timer::after(Duration::from_secs(3)).await;
+
+				Err("HDR scroll capture timed out.".to_owned())
+			})
+			.await?;
 		let image = capture::draw_rgba(&native)?;
 
 		Ok(Self { image, native: Some(native) })
@@ -228,7 +242,7 @@ pub(super) async fn observe(
 	frames: ScrollFrames,
 	stitcher: Arc<Mutex<ScrollImages>>,
 	crop: RectPoints,
-	mut preview: Preview,
+	preview: Preview,
 	updates: Sender<Update>,
 ) {
 	// Retain cropped copies only, never a queue of full desktop IOSurfaces.
@@ -236,37 +250,14 @@ pub(super) async fn observe(
 	let bytes = crop.width as usize * crop.height as usize * 4;
 	let depth = (48 * 1_024 * 1_024 / bytes).clamp(1, 5);
 	let (tx, samples) = async_channel::bounded(depth);
+	let wake = frames.wake.clone();
 	let _reader = smol::spawn(frames.read(crop, tx, updates.clone()));
-	let mut published = Instant::now();
 
-	while let Ok(sample) = samples.recv().await {
-		let Ok(mut images) = stitcher.lock() else { break };
+	register_samples(samples, stitcher, preview, &updates).await;
 
-		images.register(sample);
-
-		let sdr = &images.sdr;
-
-		// Coalesce thumbnail work when behind, never the last update of a gesture.
-		if !samples.is_empty() && published.elapsed() < Duration::from_millis(33) {
-			continue;
-		}
-		if preview.dimensions != sdr.export().dimensions() {
-			preview = Preview::new(sdr);
-		} else if preview.gap != sdr.overlap_missing()
-			|| preview.top != sdr.current_viewport_top_y()
-		{
-			preview.gap = sdr.overlap_missing();
-			preview.top = sdr.current_viewport_top_y();
-		} else {
-			continue;
-		}
-
-		published = Instant::now();
-
-		let _ = updates.force_send(Update::Preview(preview.clone()));
+	if !wake.is_closed() {
+		let _ = updates.force_send(Update::SourceChanged);
 	}
-
-	let _ = updates.force_send(Update::SourceChanged);
 }
 
 /// Avoid making a full selection copy or requesting an HDR still when only
@@ -299,4 +290,95 @@ fn selection_signature(
 	}
 
 	Some(hash)
+}
+
+async fn register_samples(
+	samples: Receiver<Sample>,
+	stitcher: Arc<Mutex<ScrollImages>>,
+	mut preview: Preview,
+	updates: &Sender<Update>,
+) {
+	let mut published = Instant::now();
+
+	while let Ok(sample) = samples.recv().await {
+		let Ok(mut images) = stitcher.lock() else { break };
+
+		images.register(sample);
+
+		let sdr = &images.sdr;
+
+		// Coalesce thumbnail work when behind, never the last update of a gesture.
+		if !samples.is_empty() && published.elapsed() < Duration::from_millis(33) {
+			continue;
+		}
+		if preview.dimensions != sdr.export().dimensions() {
+			preview = Preview::new(sdr);
+		} else if preview.gap != sdr.overlap_missing()
+			|| preview.top != sdr.current_viewport_top_y()
+		{
+			preview.gap = sdr.overlap_missing();
+			preview.top = sdr.current_viewport_top_y();
+		} else {
+			continue;
+		}
+
+		published = Instant::now();
+
+		let _ = updates.force_send(Update::Preview(preview.clone()));
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use std::sync::{Arc, Mutex};
+
+	use image::{Rgba, RgbaImage, imageops};
+	use smol::future;
+
+	use crate::macos::scroll::{self, Preview, Sample, ScrollImages, Update};
+	use rsnap_capture_core::ScrollStitchSession;
+
+	#[test]
+	fn finishing_drains_the_last_frame_without_losing_the_queued_overlap() {
+		let page = RgbaImage::from_fn(256, 500, |x, y| {
+			let v = x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(2_246_822_519);
+
+			Rgba([(v >> 17) as u8, (v >> 11) as u8, (v >> 21) as u8, 255])
+		});
+		let viewport = |y| imageops::crop_imm(&page, 0, y, 256, 240).to_image();
+		let sdr = ScrollStitchSession::new(viewport(0), 64).unwrap();
+		let preview = Preview::new(&sdr);
+		let stitcher = Arc::new(Mutex::new(ScrollImages { sdr, hdr: None }));
+		let (updates, result) = async_channel::bounded(1);
+		let (tx, samples) = async_channel::bounded(1);
+		let (signal, wake) = async_channel::bounded(1);
+
+		// The final viewport has no overlap with the initial one. It needs the
+		// intermediate sample that is already waiting in the full queue.
+		assert!(tx.try_send(Sample { image: viewport(130), native: None }).is_ok());
+
+		signal.try_send(()).unwrap();
+		wake.close();
+
+		let last = Sample { image: viewport(260), native: None };
+		let reader = async move {
+			wake.recv().await.unwrap();
+
+			assert!(last.enqueue(&tx, wake.is_closed()).await);
+			assert!(wake.recv().await.is_err());
+		};
+
+		smol::block_on(future::zip(
+			reader,
+			scroll::register_samples(samples, stitcher.clone(), preview, &updates),
+		));
+
+		assert_eq!(stitcher.lock().unwrap().sdr.export_snapshot().as_image(), &page);
+
+		let Update::Preview(preview) = result.try_recv().unwrap() else {
+			panic!("missing final preview");
+		};
+
+		assert_eq!(preview.dimensions, page.dimensions());
+	}
 }

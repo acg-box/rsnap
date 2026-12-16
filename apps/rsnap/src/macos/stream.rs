@@ -1,4 +1,3 @@
-mod direct;
 #[cfg(feature = "hud-bench")]
 mod region;
 
@@ -40,9 +39,11 @@ use objc2_screen_capture_kit::{
 };
 
 use crate::macos::capture::HdrRegion;
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
+use rsnap_capture_core::MonitorRect;
 use rsnap_capture_core::RectPoints;
 use rsnap_capture_core::RgbaExportImage;
-use rsnap_capture_core::{BgraFrameView, DisplayPointRect, MonitorRect, Rgb};
+use rsnap_capture_core::{BgraFrameView, DisplayPointRect, Rgb};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -60,10 +61,6 @@ objc2::define_class!(
 
 						StreamFrame::Desktop(ScreenPixels(image), tick)
 					},
-					Source::Direct(format) => {
-						let Some(frame) = format.read(sample, ScreenPixels(image)) else { return };
-						frame
-					}
 					#[cfg(feature = "hud-bench")]
 					Source::Pointer { mapping, .. } => {
 						let Some(rect) = mapping.read(sample, &image) else { return };
@@ -82,7 +79,6 @@ objc2::define_class!(
 
 enum Source {
 	Desktop,
-	Direct(direct::Format),
 	#[cfg(feature = "hud-bench")]
 	Pointer {
 		mapping: region::FrameRegion,
@@ -93,7 +89,6 @@ enum Source {
 #[derive(Clone)]
 enum StreamFrame {
 	Desktop(ScreenPixels, u64),
-	Direct(Arc<ReadPixels>, u64),
 	#[cfg(feature = "hud-bench")]
 	Pointer(Arc<ReadPixels>, CGRect),
 }
@@ -144,10 +139,8 @@ impl Latest {
 			let mut frames = self.frames.lock().expect("frame mutex poisoned");
 
 			// Retain the displayed generation when callbacks arrive out of order.
-			if let (
-				Some(StreamFrame::Direct(_, previous) | StreamFrame::Desktop(_, previous)),
-				StreamFrame::Direct(_, tick) | StreamFrame::Desktop(_, tick),
-			) = (&frames.current, &frame)
+			if let (Some(StreamFrame::Desktop(_, previous)), StreamFrame::Desktop(_, tick)) =
+				(&frames.current, &frame)
 				&& tick <= previous
 			{
 				return;
@@ -196,6 +189,7 @@ impl Latest {
 #[derive(Clone)]
 pub(super) struct ScreenPixels(pub CFRetained<CVPixelBuffer>);
 impl ScreenPixels {
+	#[cfg(any(debug_assertions, feature = "hud-bench"))]
 	pub fn pointer_sample(
 		&self,
 		m: MonitorRect,
@@ -253,15 +247,6 @@ unsafe impl Send for LiveFeed {}
 impl LiveFeed {
 	pub fn start(filter: &SCContentFilter, config: &SCStreamConfiguration) -> Result<Self, String> {
 		Self::open(filter, config, Source::Desktop)
-	}
-	pub fn start_direct(
-		filter: &SCContentFilter,
-		config: &SCStreamConfiguration,
-		monitor: MonitorRect,
-	) -> Result<Self, String> {
-		unsafe { config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero) };
-
-		Self::open(filter, config, Source::Direct(direct::Format::new(monitor)))
 	}
 	#[cfg(feature = "hud-bench")]
 	pub fn start_pointer(
@@ -328,19 +313,6 @@ impl LiveFeed {
 
 			Ok(Self { stream, output, wake, started, hdr_region: None })
 		}
-	}
-
-	/// Expose only a borrowed view of the exact unfiltered generation being verified.
-	pub fn direct_frame<T>(
-		&self,
-		read: impl FnOnce(BgraFrameView<'_>, u64) -> Option<T>,
-	) -> Option<T> {
-		let StreamFrame::Direct(pixels, display_tick) = self.frames.lock().ok()?.current.clone()?
-		else {
-			return None;
-		};
-
-		read(pixels.view()?, display_tick)
 	}
 
 	#[cfg(feature = "hud-bench")]
@@ -420,22 +392,14 @@ impl Drop for LiveFeed {
 	}
 }
 
-#[derive(Default)]
-struct Frames {
-	current: Option<StreamFrame>,
-	#[cfg(feature = "hud-bench")]
-	interest: Option<(CGPoint, u32)>,
-}
-
 // Hold the Core Video read lock for exactly as long as readers can see this native frame.
-// For live pointer frames the capture callback takes the lock before publishing the frame.
-struct ReadPixels {
+pub(super) struct ReadPixels {
 	pixels: ScreenPixels,
 	#[cfg(feature = "hud-bench")]
 	display_time: Option<f64>,
 }
 impl ReadPixels {
-	fn new(pixels: ScreenPixels) -> Option<Self> {
+	pub(super) fn new(pixels: ScreenPixels) -> Option<Self> {
 		if unsafe { CVPixelBufferLockBaseAddress(&pixels.0, CVPixelBufferLockFlags::ReadOnly) } != 0
 		{
 			return None;
@@ -447,7 +411,7 @@ impl ReadPixels {
 			display_time: None,
 		})
 	}
-	fn view(&self) -> Option<BgraFrameView<'_>> {
+	pub(super) fn view(&self) -> Option<BgraFrameView<'_>> {
 		let image = &self.pixels.0;
 
 		unsafe {
@@ -471,6 +435,13 @@ impl Drop for ReadPixels {
 	}
 }
 
+#[derive(Default)]
+struct Frames {
+	current: Option<StreamFrame>,
+	#[cfg(feature = "hud-bench")]
+	interest: Option<(CGPoint, u32)>,
+}
+
 // ScreenCaptureKit reports WindowServer display time in Mach absolute units.
 #[cfg(any(debug_assertions, feature = "hud-bench"))]
 pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
@@ -480,6 +451,29 @@ pub(super) fn display_time(sample: &CMSampleBuffer) -> Option<f64> {
 // The sampling core measures y from the bottom. Keep the top row inside its bounds.
 pub(super) fn core_y(height: f64, top: f64) -> f64 {
 	(height - top).min(height.next_down())
+}
+
+pub(super) fn sample(
+	frame: BgraFrameView<'_>,
+	bounds: DisplayPointRect,
+	x: f64,
+	y: f64,
+	loupe: Option<u32>,
+) -> (Option<Rgb>, Option<RgbaImage>) {
+	let y = core_y(bounds.height, y);
+
+	if let Some(side) = loupe {
+		let patch = rsnap_capture_core::loupe_patch_rgba_from_bgra_frame(frame, bounds, x, y, side);
+		let rgb = patch.as_ref().map(|p| {
+			let c = p.get_pixel(p.width() / 2, p.height() / 2);
+
+			Rgb::new(c[0], c[1], c[2])
+		});
+
+		(rgb, patch)
+	} else {
+		(rsnap_capture_core::sample_rgb_from_bgra_frame(frame, bounds, x, y), None)
+	}
 }
 
 fn display_tick(sample: &CMSampleBuffer) -> Option<u64> {
@@ -560,29 +554,7 @@ fn same_patch(a: BgraFrameView<'_>, b: BgraFrameView<'_>, x: usize, y: usize, si
 	})
 }
 
-fn sample(
-	frame: BgraFrameView<'_>,
-	bounds: DisplayPointRect,
-	x: f64,
-	y: f64,
-	loupe: Option<u32>,
-) -> (Option<Rgb>, Option<RgbaImage>) {
-	let y = core_y(bounds.height, y);
-
-	if let Some(side) = loupe {
-		let patch = rsnap_capture_core::loupe_patch_rgba_from_bgra_frame(frame, bounds, x, y, side);
-		let rgb = patch.as_ref().map(|p| {
-			let c = p.get_pixel(p.width() / 2, p.height() / 2);
-
-			Rgb::new(c[0], c[1], c[2])
-		});
-
-		(rgb, patch)
-	} else {
-		(rsnap_capture_core::sample_rgb_from_bgra_frame(frame, bounds, x, y), None)
-	}
-}
-
+#[cfg(any(debug_assertions, feature = "hud-bench"))]
 fn local_rect(m: MonitorRect) -> DisplayPointRect {
 	DisplayPointRect::new(0., 0., m.width.into(), m.height.into())
 }

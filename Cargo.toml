@@ -10,7 +10,7 @@ homepage    = "https://acg-box.github.io/rsnap/"
 license     = "GPL-3.0"
 readme      = "README.md"
 repository  = "https://github.com/acg-box/rsnap"
-version     = "0.4.9"
+version     = "0.5.0"
 
 [workspace.dependencies]
 color-eyre         = { version = "~0.6" }
@@ -23,6 +23,7 @@ fontdue            = { version = "~0.9" }
 image              = { version = "~0.25", default-features = false, features = ["png"] }
 png                = { version = "~0.18" }
 pure-onnx-ocr      = { version = "~0.3" }
+rayon              = { version = "~1.12" }
 serde              = { version = "~1.0", features = ["derive"] }
 sha2               = { version = "~0.11", default-features = false }
 toml               = { version = "~1.2" }
@@ -34,6 +35,7 @@ ttf-parser         = { version = "~0.25" }
 # macOS app dependencies. Framework features are declared by the app.
 async-channel            = { version = "~2.5" }
 block2                   = { version = "~0.6" }
+dispatch2                = { version = "~0.3" }
 global-hotkey            = { version = "~0.11" }
 gpui                     = { git = "https://github.com/zed-industries/zed", rev = "6bf2ec8c2d547ffc92451c4eb79de12b3b3b0610", default-features = false }
 gpui_platform            = { git = "https://github.com/zed-industries/zed", rev = "6bf2ec8c2d547ffc92451c4eb79de12b3b3b0610", default-features = false }
@@ -53,11 +55,8 @@ objc2-service-management = { version = "~0.3" }
 objc2-vision             = { version = "~0.3", default-features = false }
 oslog                    = { version = "~0.2", default-features = false }
 raw-window-handle        = { version = "~0.6" }
+serde_json               = { version = "~1.0" }
 smol                     = { version = "~2.0" }
 tempfile                 = { version = "~3.27" }
 
-rsnap-capture-core = { version = "~0.4", path = "packages/rsnap-capture-core" }
-
-[profile.final-release]
-inherits = "release"
-lto      = true
+rsnap-capture-core = { version = "~0.5", path = "packages/rsnap-capture-core" }

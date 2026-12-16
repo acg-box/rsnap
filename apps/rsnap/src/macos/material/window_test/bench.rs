@@ -130,7 +130,7 @@ fn open_overlay(
 			},
 			|w, cx| {
 				cx.new(|cx| {
-					let mut overlay = Overlay::new(frame, quick, None, w, cx);
+					let mut overlay = Overlay::new(frame, None, w, cx);
 
 					overlay.set_benchmark_source(quick, None);
 

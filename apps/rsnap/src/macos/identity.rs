@@ -11,7 +11,6 @@ use crate::startup::{BUNDLE_ID, LEGACY_BUNDLE_ID};
 const MIGRATION_KEY: &str = "didMigrateAcgIdentity";
 const PREFERENCES: &[&str] = &[
 	"captureHotkey",
-	"quickScreenshotHotkey",
 	"toolbarPlacement",
 	"frozenResizeHandleOrientation",
 	"showAltHintKeycap",
@@ -124,11 +123,16 @@ mod tests {
 		old.setDouble_forKey(0.7, tint);
 		old.setBool_forKey(true, permission);
 		new.setDouble_forKey(0., tint);
-		unsafe { old.setObject_forKey(Some(objc2_foundation::ns_string!("Option-X")), hotkey) };
+		unsafe {
+			old.setObject_forKey(Some(objc2_foundation::ns_string!("Control-Shift-K")), hotkey)
+		};
 
 		identity::migrate_domain(&new, &source, &target);
 
-		assert_eq!(new.stringForKey(hotkey).expect("Migrated shortcut").to_string(), "Option-X");
+		assert_eq!(
+			new.stringForKey(hotkey).expect("Migrated shortcut").to_string(),
+			"Control-Shift-K"
+		);
 		assert_eq!(
 			new.URLForKey(directory).expect("Migrated URL").to_file_path(),
 			url.to_file_path()

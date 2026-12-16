@@ -1,11 +1,16 @@
 use gpui::Anchor;
 use gpui::Anchored;
+use gpui::AnyView;
+use gpui::App;
 use gpui::Bounds;
 use gpui::Hsla;
+use gpui::IntoElement;
+use gpui::Render;
 use gpui::Rgba;
+use gpui::Window;
 use gpui::{
-	Context, Div, InteractiveElement as _, MouseButton, ParentElement as _, SharedString,
-	StatefulInteractiveElement as _, Styled as _, prelude::FluentBuilder as _,
+	AppContext as _, Context, Div, InteractiveElement as _, MouseButton, ParentElement as _,
+	SharedString, StatefulInteractiveElement as _, Styled as _, prelude::FluentBuilder as _,
 };
 use image::RgbaImage;
 
@@ -13,9 +18,10 @@ use crate::macos::foreground;
 use crate::macos::material::{self, Frame, Material};
 use crate::macos::overlay::Overlay;
 use crate::macos::platform;
-use rsnap_capture_core::{GlobalRect, MonitorRect, ToolbarItemKind};
+use rsnap_capture_core::{GlobalRect, MonitorRect, ToolbarItemKind, ToolbarItemModel};
 
 pub(in crate::macos) const TOOLBAR_HEIGHT: f32 = 30.;
+pub(in crate::macos) const BUTTON_PITCH: f32 = 28. * SCALE;
 pub(in crate::macos) const EXPANDED_HEIGHT: f32 = TOOLBAR_HEIGHT * 2.;
 pub(in crate::macos) const HALO: [(f32, u32, u32, f32); 3] = [
 	(13., 0x00000033, 0x0000005c, 3.5),
@@ -24,186 +30,14 @@ pub(in crate::macos) const HALO: [(f32, u32, u32, f32); 3] = [
 ];
 
 pub(super) const SCALE: f32 = TOOLBAR_HEIGHT / 34.;
+pub(super) const BUTTON_SIDE: f32 = 20.;
+pub(super) const BUTTON_GAP: f32 = BUTTON_PITCH - BUTTON_SIDE;
 
-impl Overlay {
-	pub(super) fn style_tool(&self) -> Option<ToolbarItemKind> {
-		self.core
-			.scene_model()
-			.toolbar_items
-			.iter()
-			.find(|i| {
-				i.selected
-					&& self.scroll.is_none()
-					&& matches!(
-						i.kind,
-						ToolbarItemKind::Pen
-							| ToolbarItemKind::Arrow
-							| ToolbarItemKind::Text
-							| ToolbarItemKind::Mosaic
-							| ToolbarItemKind::Spotlight
-					)
-			})
-			.map(|i| i.kind)
-	}
-	pub(super) fn coordinates(&self) -> (i32, i32) {
-		let m = self.frame.monitor;
-		let display_top = self.display_top;
-
-		(
-			m.origin.x + f32::from(self.pointer.x).round() as i32,
-			(display_top - f64::from(m.origin.y) - f64::from(f32::from(self.pointer.y))).round()
-				as i32,
-		)
-	}
-	pub(super) fn toolbar_layout(&self, r: GlobalRect, scroll: bool) -> (Frame, bool) {
-		let m = self.frame.monitor;
-		let count = self.core.scene_model().toolbar_items.len() as f32;
-		let width = (24. + 24. * count + 4. * (count - 1.)) * SCALE;
-		let height =
-			if !scroll && self.style_tool().is_some() { EXPANDED_HEIGHT } else { TOOLBAR_HEIGHT };
-		let top = (r.y - m.origin.y) as f32;
-		let (y, grows_up) = toolbar_position(
-			top,
-			top + r.height as f32,
-			height,
-			m.height as f32,
-			self.toolbar_above,
-		);
-		let x = (r.x - m.origin.x) as f32 + (r.width as f32 - width) * 0.5;
-
-		((x.clamp(10., (m.width as f32 - width - 10.).max(10.)), y, width, height), grows_up)
-	}
-	pub(super) fn hud_bounds(&self) -> Frame {
-		if self.quick {
-			return (0., 0., 0., 0.);
-		}
-
-		let m = self.frame.monitor;
-		let (width, height) =
-			*self.hud_size.get_or_init(|| hud_size(m, self.display_top, self.hud_hint));
-		let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
-		let mut x = px + 48.;
-
-		if x + width > m.width as f32 - 6. {
-			x = px - width - 48.;
-		}
-
-		let mut y = py + 24.;
-
-		if y + height > m.height as f32 - 6. {
-			y = py - 24. - height;
-		}
-
-		(
-			x.clamp(6., (m.width as f32 - width - 6.).max(6.)),
-			y.clamp(6., (m.height as f32 - height - 6.).max(6.)),
-			width,
-			height,
-		)
-	}
-	pub(super) fn selected(&self, kind: ToolbarItemKind, selected: bool) -> bool {
-		if self.scroll.is_some() { kind == ToolbarItemKind::Scroll } else { selected }
-	}
-	pub(super) fn enabled(&self, k: ToolbarItemKind, default: bool) -> bool {
-		if self.busy {
-			return false;
-		}
-		if self.scroll.is_some() {
-			matches!(
-				k,
-				ToolbarItemKind::Scroll
-					| ToolbarItemKind::Copy
-					| ToolbarItemKind::Save
-					| ToolbarItemKind::Ocr
-			)
-		} else {
-			match k {
-				ToolbarItemKind::Undo => {
-					!self.undo_frames.is_empty()
-						|| self.editor.as_ref().is_some_and(|e| e.can_undo())
-				},
-				ToolbarItemKind::Redo => {
-					!self.redo_frames.is_empty()
-						|| self.editor.as_ref().is_some_and(|e| e.can_redo())
-				},
-				ToolbarItemKind::AutoCenter | ToolbarItemKind::Scroll => {
-					default && self.editable && self.editor.as_ref().is_none_or(|e| e.is_empty())
-				},
-				_ => default,
-			}
-		}
-	}
-	pub(super) fn toolbar(
-		&self,
-		surface: Div,
-		above: bool,
-		dark: bool,
-		cx: &mut Context<Self>,
-	) -> Div {
-		let side = 20.;
-		let gap = 28. * SCALE - side;
-		let mut row = gpui::div()
-			.flex()
-			.flex_none()
-			.h(gpui::px(TOOLBAR_HEIGHT))
-			.items_center()
-			.justify_center()
-			.gap(gpui::px(gap));
-
-		for item in &self.core.scene_model().toolbar_items {
-			let k = item.kind;
-			let enabled = self.enabled(k, item.enabled);
-			let selected = self.selected(k, item.selected);
-
-			row = row.child(
-				gpui::div()
-					.id(SharedString::from(format!("{k:?}")))
-					.size(gpui::px(side))
-					.flex()
-					.flex_none()
-					.justify_center()
-					.items_center()
-					.rounded(gpui::px(6.))
-					.when(selected && enabled, |d| {
-						d.bg(gpui::rgba(if dark { 0x3895ff47 } else { 0x007aff21 }))
-					})
-					.when(matches!(k, ToolbarItemKind::Undo | ToolbarItemKind::Copy), |d| {
-						d.relative()
-							.child(frame((-(gap + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 40)))
-					})
-					.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-					.when(enabled, |d| {
-						d.when(!selected, |d| d.hover(|s| s.bg(ink(dark, 23))))
-							.on_click(cx.listener(move |this, _, w, cx| this.tool(k, w, cx)))
-					}),
-			);
-		}
-
-		// A clear pane alone lets fine lines in the capture compete with the controls.
-		let surface = surface
-			.when(
-				self.material.as_ref().is_none_or(|m| {
-					!m.has_classic_glass() && (!m.liquid || (m.clear && self.scroll.is_none()))
-				}),
-				|d| d.bg(gpui::rgba(if dark { 0x22242bd4 } else { 0xf9faffce })),
-			)
-			.flex()
-			.flex_col()
-			.justify_center()
-			.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-
-		if let Some(tool) = self.style_tool() {
-			let style = self.style_row(tool, dark, cx);
-
-			return if above {
-				surface.child(style).child(row)
-			} else {
-				surface.child(row).child(style)
-			};
-		}
-
-		surface.child(row)
-	}
+// Keep the AppKit glyphs and GPUI click targets in the same order.
+#[derive(Clone, Copy)]
+enum Button {
+	Tool(ToolbarItemModel),
+	Cut,
 }
 
 pub(in crate::macos) struct Loupe {
@@ -277,41 +111,284 @@ impl Loupe {
 	}
 }
 
-pub(in crate::macos) fn surface(mat: Option<&Material>, f: Frame, dark: bool) -> Div {
-	let (fill, border, radius) = surface_style(mat, dark);
-
-	frame(f).rounded(gpui::px(18.)).bg(fill).border(gpui::px(1.)).border_color(border).when(
-		radius > 0.,
-		|d| {
-			d.shadow(vec![gpui::BoxShadow {
-				inset: false,
-				color: gpui::rgba(0x00000022).into(),
-				offset: Default::default(),
-				blur_radius: gpui::px(radius),
-				spread_radius: gpui::px(0.),
-			}])
-		},
-	)
+// Keep shortcut hints in the delayed tooltip so they do not change the toolbar layout.
+struct ToolTip {
+	label: SharedString,
+	dark: bool,
+}
+impl Render for ToolTip {
+	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+		gpui::div()
+			.px(gpui::px(8.))
+			.rounded(gpui::px(6.))
+			.bg(gpui::rgb(if self.dark { 0x34363a } else { 0xf6f6f6 }))
+			.text_color(ink(self.dark, 230))
+			.text_size(gpui::px(12.))
+			.line_height(gpui::px(22.))
+			.child(self.label.clone())
+	}
 }
 
-pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hsla, Rgba, f32) {
-	let base = Hsla::from(gpui::rgb(if dark { 0x1c1c20 } else { 0xe8ecf3 }));
-	let mut radius = 0.;
-	let fill = match mat {
-		Some(m) if m.liquid => m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }),
-		Some(m) => {
-			let amount = m.strength * if dark { 0.72 } else { 0.62 };
-			let opacity = if m.has_classic_glass() { 0.16 } else { 0.5 };
+impl Overlay {
+	pub(super) fn style_tool(&self) -> Option<ToolbarItemKind> {
+		self.core
+			.scene_model()
+			.toolbar_items
+			.iter()
+			.find(|i| {
+				i.selected
+					&& self.scroll.is_none()
+					&& matches!(
+						i.kind,
+						ToolbarItemKind::Pen
+							| ToolbarItemKind::Arrow
+							| ToolbarItemKind::Text
+							| ToolbarItemKind::Spotlight
+							| ToolbarItemKind::Mosaic
+					)
+			})
+			.map(|i| i.kind)
+	}
+	pub(super) fn coordinates(&self) -> (i32, i32) {
+		let m = self.frame.monitor;
+		let display_top = self.display_top;
 
-			radius = 10.;
+		(
+			m.origin.x + f32::from(self.pointer.x).round() as i32,
+			(display_top - f64::from(m.origin.y) - f64::from(f32::from(self.pointer.y))).round()
+				as i32,
+		)
+	}
+	pub(super) fn toolbar_layout(&self, r: GlobalRect, scrolling: bool) -> (Frame, bool) {
+		let m = self.frame.monitor;
+		let count = self.buttons().count() as f32;
+		let width = 20. * SCALE + count * BUTTON_PITCH;
+		let height = if !scrolling && self.style_tool().is_some() {
+			EXPANDED_HEIGHT
+		} else {
+			TOOLBAR_HEIGHT
+		};
+		let top = (r.y - m.origin.y) as f32;
+		let (y, grows_up) = toolbar_position(
+			top,
+			top + r.height as f32,
+			height,
+			m.height as f32,
+			self.toolbar_above,
+		);
+		let x = (r.x - m.origin.x) as f32 + (r.width as f32 - width) * 0.5;
 
-			base.blend(m.tint.alpha(amount)).alpha(opacity)
-		},
-		None => base.alpha(0.5),
-	};
-	let stroke = if dark { 0.19 } else { 0.22 };
+		((x.clamp(10., (m.width as f32 - width - 10.).max(10.)), y, width, height), grows_up)
+	}
+	pub(super) fn hud_bounds(&self) -> Frame {
+		if !self.shows_sampler() {
+			return (0., 0., 0., 0.);
+		}
 
-	(fill, ink(dark, (stroke * 255.) as u32), radius)
+		let m = self.frame.monitor;
+		let (width, height) =
+			*self.hud_size.get_or_init(|| hud_size(m, self.display_top, self.hud_hint));
+		let (px, py) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
+		let mut x = px + 48.;
+
+		if x + width > m.width as f32 - 6. {
+			x = px - width - 48.;
+		}
+
+		let mut y = py + 24.;
+
+		if y + height > m.height as f32 - 6. {
+			y = py - 24. - height;
+		}
+
+		(
+			x.clamp(6., (m.width as f32 - width - 6.).max(6.)),
+			y.clamp(6., (m.height as f32 - height - 6.).max(6.)),
+			width,
+			height,
+		)
+	}
+	fn buttons(&self) -> impl Iterator<Item = Button> + '_ {
+		self.core.scene_model().toolbar_items.iter().flat_map(|item| {
+			let extra = (item.kind == ToolbarItemKind::Undo).then_some(Button::Cut);
+
+			extra.into_iter().chain([Button::Tool(*item)])
+		})
+	}
+
+	fn appearance(&self, button: Button) -> (&'static str, bool, bool) {
+		let scrolling = self.scroll.is_some();
+		let editing = !scrolling && !self.busy;
+
+		match button {
+			Button::Cut => ("\u{eae0}", self.review.cutting, editing),
+			Button::Tool(item) => {
+				let finishing = scrolling && item.kind == ToolbarItemKind::Scroll;
+				let icon = if finishing { "\u{e182}" } else { glyph(item.kind) };
+				let selected = finishing || (!scrolling && !self.review.cutting && item.selected);
+
+				(icon, selected, self.enabled(item.kind, item.enabled))
+			},
+		}
+	}
+
+	fn press_button(&mut self, button: Button, w: &mut Window, cx: &mut Context<Self>) {
+		match button {
+			Button::Tool(item) => self.tool(item.kind, w, cx),
+			Button::Cut => self.toggle_cut(w, cx),
+		}
+	}
+
+	fn button_hint(&self, button: Button) -> (&'static str, &'static str) {
+		match button {
+			Button::Cut => (t!("Drag to collapse rows. Option-drag to remove them."), ""),
+			Button::Tool(item) => match item.kind {
+				ToolbarItemKind::Pointer => (t!("Pointer"), ""),
+				ToolbarItemKind::Pen => (t!("Pen"), ""),
+				ToolbarItemKind::Arrow => (t!("Arrow"), ""),
+				ToolbarItemKind::Text => (t!("Text"), ""),
+				ToolbarItemKind::Mosaic if item.selected => (t!("Drag a mask to move it."), ""),
+				ToolbarItemKind::Mosaic => (t!("Mosaic"), ""),
+				ToolbarItemKind::Spotlight => (t!("Spotlight"), ""),
+				ToolbarItemKind::Undo => (t!("Undo"), "⌘Z"),
+				ToolbarItemKind::Redo => (t!("Redo"), "⇧⌘Z"),
+				ToolbarItemKind::AutoCenter => (t!("Center content"), "C"),
+				ToolbarItemKind::Scroll if self.scroll.is_some() => (t!("Finish & Edit"), "↩"),
+				ToolbarItemKind::Scroll => (t!("Scroll capture"), "S"),
+				ToolbarItemKind::Ocr => (t!("Copy text"), "R"),
+				ToolbarItemKind::Copy => (t!("Copy"), "Space"),
+				ToolbarItemKind::Save => (t!("Save"), "⌘S"),
+			},
+		}
+	}
+
+	pub(super) fn toolbar_glyphs(&self) -> Vec<(&'static str, bool, bool)> {
+		self.buttons().map(|button| self.appearance(button)).collect()
+	}
+
+	pub(super) fn enabled(&self, k: ToolbarItemKind, default: bool) -> bool {
+		if self.busy {
+			return false;
+		}
+		if self.scroll.is_some() {
+			matches!(
+				k,
+				ToolbarItemKind::Scroll
+					| ToolbarItemKind::Copy
+					| ToolbarItemKind::Save
+					| ToolbarItemKind::Ocr
+			)
+		} else {
+			match k {
+				ToolbarItemKind::Undo => {
+					!self.undo_frames.is_empty()
+						|| self.editor.as_ref().is_some_and(|e| e.can_undo())
+				},
+				ToolbarItemKind::Redo => {
+					!self.redo_frames.is_empty()
+						|| self.editor.as_ref().is_some_and(|e| e.can_redo())
+				},
+				ToolbarItemKind::AutoCenter | ToolbarItemKind::Scroll => {
+					default && self.editable() && self.editor.as_ref().is_none_or(|e| e.is_empty())
+				},
+				_ => default,
+			}
+		}
+	}
+	pub(super) fn toolbar(
+		&self,
+		surface: Div,
+		above: bool,
+		dark: bool,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let side = BUTTON_SIDE;
+		let gap = BUTTON_GAP;
+		let mut row = gpui::div()
+			.flex()
+			.flex_none()
+			.h(gpui::px(TOOLBAR_HEIGHT))
+			.items_center()
+			.justify_center()
+			.gap(gpui::px(gap));
+
+		for button in self.buttons() {
+			let (_, selected, enabled) = self.appearance(button);
+			let id = match button {
+				Button::Tool(item) => format!("{:?}", item.kind),
+				Button::Cut => "cut-rows".into(),
+			};
+			let separator = match button {
+				Button::Tool(item) => matches!(
+					item.kind,
+					ToolbarItemKind::Mosaic
+						| ToolbarItemKind::AutoCenter
+						| ToolbarItemKind::Undo
+						| ToolbarItemKind::Ocr
+				),
+				_ => false,
+			};
+
+			row = row.child(
+				gpui::div()
+					.id(SharedString::from(id))
+					.size(gpui::px(side))
+					.flex()
+					.flex_none()
+					.justify_center()
+					.items_center()
+					.rounded(gpui::px(6.))
+					.when(selected && enabled, |d| d.bg(selected_background(dark)))
+					.when(separator, |d| {
+						d.relative()
+							.child(frame((-(gap + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 54)))
+					})
+					.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+					.when(enabled, |d| {
+						let (label, key) = self.button_hint(button);
+
+						d.tooltip(hint(label, key, dark))
+							.when(!selected, |d| d.hover(|s| s.bg(ink(dark, 23))))
+							.on_click(
+								cx.listener(move |this, _, w, cx| this.press_button(button, w, cx)),
+							)
+					}),
+			);
+		}
+
+		// A clear pane alone lets fine lines in the capture compete with the controls.
+		let surface = surface
+			.when(
+				self.material.as_ref().is_none_or(|m| {
+					!m.has_classic_glass() && (!m.liquid || (m.clear && self.scroll.is_none()))
+				}),
+				|d| d.bg(gpui::rgba(if dark { 0x22242bd4 } else { 0xf9faffce })),
+			)
+			.flex()
+			.flex_col()
+			.justify_center()
+			.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+		let Some(tool) = self.style_tool() else { return surface.child(row) };
+		let style = self.style_row(tool, self.buttons().count(), dark, cx);
+
+		if above { surface.child(style).child(row) } else { surface.child(row).child(style) }
+	}
+}
+
+pub(super) fn hint(
+	label: &'static str,
+	key: &'static str,
+	dark: bool,
+) -> impl Fn(&mut Window, &mut App) -> AnyView {
+	move |_, cx| {
+		let label = if key.is_empty() {
+			SharedString::from(label)
+		} else {
+			SharedString::from(format!("{label}  {key}"))
+		};
+
+		cx.new(|_| ToolTip { label, dark }).into()
+	}
 }
 
 pub(super) fn frame((x, y, w, h): Frame) -> Div {
@@ -356,11 +433,11 @@ pub(super) fn glyph(tool: ToolbarItemKind) -> &'static str {
 		ToolbarItemKind::Text => "\u{e48a}",
 		ToolbarItemKind::Mosaic => "\u{e8c4}",
 		ToolbarItemKind::Spotlight => "\u{e626}",
-		ToolbarItemKind::Undo => "\u{e038}",
-		ToolbarItemKind::Redo => "\u{e036}",
-		ToolbarItemKind::AutoCenter => "\u{e09c}",
-		ToolbarItemKind::Scroll => "\u{e098}",
-		ToolbarItemKind::Ocr => "\u{e23a}",
+		ToolbarItemKind::Undo => "\u{e014}",
+		ToolbarItemKind::Redo => "\u{e016}",
+		ToolbarItemKind::AutoCenter => "\u{e1d8}",
+		ToolbarItemKind::Scroll => "\u{e332}",
+		ToolbarItemKind::Ocr => "\u{e198}",
 		ToolbarItemKind::Copy => "\u{e1ca}",
 		ToolbarItemKind::Save => "\u{e248}",
 	}
@@ -373,8 +450,49 @@ pub(super) fn preferences() -> (bool, bool) {
 	)
 }
 
+pub(super) fn selected_background(dark: bool) -> Rgba {
+	gpui::rgba(if dark { 0x3895ff47 } else { 0x007aff21 })
+}
+
 pub(super) fn ink(dark: bool, alpha: u32) -> Rgba {
 	gpui::rgba(if dark { 0xffffff00 | alpha } else { alpha })
+}
+
+pub(in crate::macos) fn surface(mat: Option<&Material>, f: Frame, dark: bool) -> Div {
+	let (fill, border, radius) = surface_style(mat, dark);
+
+	frame(f).rounded(gpui::px(18.)).bg(fill).border(gpui::px(1.)).border_color(border).when(
+		radius > 0.,
+		|d| {
+			d.shadow(vec![gpui::BoxShadow {
+				inset: false,
+				color: gpui::rgba(0x00000022).into(),
+				offset: Default::default(),
+				blur_radius: gpui::px(radius),
+				spread_radius: gpui::px(0.),
+			}])
+		},
+	)
+}
+
+pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hsla, Rgba, f32) {
+	let base = Hsla::from(gpui::rgb(if dark { 0x1c1c20 } else { 0xe8ecf3 }));
+	let mut radius = 0.;
+	let fill = match mat {
+		Some(m) if m.liquid => m.tint.alpha(if m.clear { m.strength * 0.22 } else { 0. }),
+		Some(m) => {
+			let amount = m.strength * if dark { 0.72 } else { 0.62 };
+			let opacity = if m.has_classic_glass() { 0.16 } else { 0.5 };
+
+			radius = 10.;
+
+			base.blend(m.tint.alpha(amount)).alpha(opacity)
+		},
+		None => base.alpha(0.5),
+	};
+	let stroke = if dark { 0.19 } else { 0.22 };
+
+	(fill, ink(dark, (stroke * 255.) as u32), radius)
 }
 
 fn hud_size(monitor: MonitorRect, display_top: f64, hint: bool) -> (f32, f32) {

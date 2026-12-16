@@ -17,7 +17,7 @@ impl Settings {
 	}
 	pub(super) fn getting_started(&self, cx: &Context<Self>) -> Div {
 		let primary = gpui::rgba(dashboard::accent(if self.dark { 58 } else { 35 }));
-		let shortcut = self.shortcuts.borrow().active_chord(0).map_or_else(
+		let shortcut = self.shortcuts.borrow().active_chord().map_or_else(
 			|| t!("Choose New Screenshot from the Rsnap menu.").into(),
 			|value| {
 				let chord =

@@ -17,7 +17,11 @@ from lib.window_list import visible_windows
 spec = importlib.util.spec_from_file_location("edge_driver", Path(__file__).with_name("native-drag-edges-macos.py"))
 edge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(edge)
-TOOLS = "Pointer Pen Arrow Text Mosaic Spotlight Undo Redo Center Scroll OCR Copy Save".split()
+TOOLS = "Pointer Pen Arrow Text Spotlight Mosaic Center Scroll Cut Undo Redo OCR Copy Save".split()
+# options.rs aligns the ten swatches with the right edge of the toolbar.
+PALETTE_START = len(TOOLS) - 10
+PLUS_COLUMN = PALETTE_START - 1
+ORANGE_COLUMN = PALETTE_START + 3
 
 
 def pixels(path):
@@ -110,8 +114,7 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         edge.system_events(f"tell {process}\nset frontmost to true\n{command}\nend tell")
 
     def freeze(rows=height, left=x, top=y, columns=width):
-        edge.system_events("key code 7 using {control down, option down, shift down}")
-        cap = edge.await_match(events, r"captureID=(\d+) event=capture_timing\.start_capture ")[1]
+        cap = edge.start_capture(events)
         edge.drag(probe, (left, top), (left + columns, top + rows))
         edge.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff .*frozenSelectionEditable=true")
         return cap
@@ -156,8 +159,8 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     def choose(tool):
         mouse(probe, "click-point", tools[tool], button_y)
 
-    def option(offset):
-        mouse(probe, "click-point", center_x + offset, button_y + 30)
+    def option(column):
+        mouse(probe, "click-point", tools[TOOLS[column]], button_y + 30)
 
     def require_orange(image, tool, area):
         # Allow antialiasing and the spotlight stroke's 96% opacity.
@@ -175,21 +178,21 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         if name == "Text":
             mouse(probe, "click-point", x+92, y+98)
             key('keystroke "Rust"')
-            option(-78)  # Increase the size while the text is still being edited.
-            option(16)  # Orange
+            option(PLUS_COLUMN)  # Increase the size while the text is still being edited.
+            option(ORANGE_COLUMN)
             key("key code 36")
         elif name == "Mosaic":
-            # Select the first style before there is an edit session.
-            for index, top in [(1, 96), (0, 24), (2, 168)]:
-                option((index - 1) * 104)
+            # Aim at the centers of the three equal-width style buttons.
+            for column, top in ((2, 24), (7, 96), (11, 168)):
+                option(column)
                 edge.drag(probe, (x+64, y+top), (x+296, y+top+48))
         else:
             if name == "Spotlight":
-                option(16)  # Color selection should enable the initially hidden border.
+                option(ORANGE_COLUMN)  # Color selection should enable the initially hidden border.
             edge.drag(probe,(x+76,y+60),(x+275,y+161))
         if artifacts and name not in ("Undo", "Redo"):
             sleep(0.25)
-            subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x},{y+height},360,84",
+            subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-20},{y+height},400,84",
                             tmp / f"{name.lower()}-toolbar.png"], check=True)
             if name == "Mosaic":
                 subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-20},{y-20},400,355",
@@ -361,7 +364,7 @@ def main():
         if any(args.artifacts.iterdir()): raise ValueError("The artifacts directory must be empty.")
     with (nullcontext(args.artifacts.resolve()) if args.artifacts else tempfile.TemporaryDirectory(prefix="rsnap-edit-scroll-")) as directory:
         tmp=Path(directory)
-        prefs=dict(outputDirectory=tmp,captureHotkey="Control-Option-Shift-X",outputNaming="sequence",
+        prefs=dict(outputDirectory=tmp,outputNaming="sequence",
                    outputFilenamePrefix="edit",hudGlassEnabled="YES",hudGlassMode="liquid_glass",toolbarPlacement="bottom",captureFrameEffectEnabled="NO")
         with edge.smoke_host(args.app.resolve(), prefs) as (app, overrides):
             try:

@@ -29,6 +29,7 @@ tracing-subscriber = { workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 async-channel            = { workspace = true }
 block2                   = { workspace = true }
+dispatch2                = { workspace = true }
 global-hotkey            = { workspace = true }
 gpui                     = { workspace = true }
 gpui_platform            = { workspace = true, features = ["font-kit"] }
@@ -46,11 +47,13 @@ objc2-io-surface         = { workspace = true, features = ["IOSurfaceRef", "IOSu
 objc2-quartz-core        = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics", "std"] }
 objc2-screen-capture-kit = { workspace = true, features = ["SCScreenshotManager", "SCShareableContent", "SCStream", "block2", "dispatch2", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media", "std"] }
 objc2-service-management = { workspace = true }
-objc2-vision             = { workspace = true, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-graphics", "objc2-core-video", "std"] }
+objc2-vision             = { workspace = true, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-video", "std"] }
 oslog                    = { workspace = true }
 pure-onnx-ocr            = { workspace = true }
 raw-window-handle        = { workspace = true }
+rayon                    = { workspace = true }
 rsnap-capture-core       = { workspace = true }
+serde_json               = { workspace = true }
 sha2                     = { workspace = true }
 smol                     = { workspace = true }
 tempfile                 = { workspace = true }

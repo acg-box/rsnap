@@ -1,19 +1,20 @@
 <div align="center">
 
-<img src="apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png" alt="" width="92">
+<img src="apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png" alt="" width="72">
 
 # Rsnap
 
-Capture, mark up, and copy screenshots on your Mac.
+Capture a long page on your Mac. Keep the lines that matter and mark where you skipped the rest.
 
-[Download for macOS](https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip) ·
-[Getting started](https://acg-box.github.io/rsnap/#getting-started) ·
-[Features](https://acg-box.github.io/rsnap/#features) ·
-[Watch the demo](https://acg-box.github.io/rsnap/#demo)
+**[Download for macOS](https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip)** ·
+[Watch the 55s demo](https://acg-box.github.io/rsnap/#demo) ·
+[Get started](#take-your-first-screenshot)
 
 Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
 
-[<img src="site/media/rsnap-demo-poster.webp" alt="Watch the Rsnap product walkthrough" width="800">](https://acg-box.github.io/rsnap/#demo)
+[<img src="site/media/scroll.webp" alt="The side preview grows as Rsnap captures a scrolling page. Watch the demo." width="720">](https://acg-box.github.io/rsnap/#demo-scroll)
+
+**⌥X** to start · **S** to scroll · **Return** to edit · **Space** to copy · **⌘S** to save · **R** to copy text
 
 </div>
 
@@ -25,16 +26,30 @@ Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
 
 Open **Getting Started…** from the Rsnap menu bar icon to see these steps and your current capture shortcut.
 
+## What’s new in v0.5.0
+
+Use **New Screenshot** (default **⌥X**) for all captures, including open menus. The v0.4.9 demo shows the older toolbar and a separate menu shortcut.
+
+Rsnap freezes the screen and keeps the current app in focus while you select. The eyedropper and magnifier read the same frozen image. After you select, the editor takes keyboard focus. Choose **Scroll** to capture live content as you scroll.
+
+1. **Edit a long capture.** After scrolling, click the check mark (**Finish & Edit**) or press **Return**. Scroll inside the image to add arrows, notes, or solid masks. To skip the editor, press **Space** to copy or **⌘S** to save.
+2. **Shorten the image.** Click the scissors and drag vertically across a middle section. Release to collapse the rows into a divider. Option-drag to remove them without a divider. Press **⌘Z** to undo.
+3. **Adjust a mask.** With **Mosaic** selected, drag a mask to move it. Press **⌘Z** to undo the last edit. Check the entire image before sharing.
+
+For example, keep the command at the top of a build log and the error at the bottom. Collapse the rows between them and cover your username with **Mosaic → Solid**.
+
+Rsnap exports edited scrolling captures and images with rows removed or collapsed as PNG, even if you selected HDR. Press **R** to copy text from the edited image.
+
 ## Capture and edit
 
 | Action | How to use it |
 | --- | --- |
-| Area, window, or display | Press **⌥X**. Drag an area, click a highlighted window, or click the desktop with no window highlighted to capture the display. |
-| Pixel inspection | Read the sRGB hex color at the pointer. Press **Tab** for the 9 × 9 magnifier. The on-screen controls support Liquid Glass on macOS 26. |
-| Capture an open menu | Press **⌥⇧X**. Quick Screenshot keeps the source app in focus while you select. |
+| Area, window, or display | Press **⌥X**. Drag to select a rectangle. Click a highlighted window to keep its native outline when available. To capture the display, click the desktop with no window highlighted. |
+| Pixel inspection | In **New Screenshot**, read the sRGB hex code under the pointer or press **Tab** for the 9 × 9 magnifier. The on-screen controls support Liquid Glass on macOS 26. |
+| Capture an open menu | Open the menu, press **⌥X**, then drag around the menu. |
 | Mark up a capture | Use the toolbar to add arrows, pen strokes, text, or a spotlight. Use **⌘Z** and **⌘⇧Z** to undo and redo. |
 | Style an annotation | Select Pen, Arrow, Text, or Spotlight and choose a color. Drag the size value left or right, or click **−** or **+** for a smaller adjustment. |
-| Hide a detail | Select **Mosaic**. Choose **Solid** (default), **Pixelate**, or **Blur**, then drag over the area. Use **Solid** for confidential information. |
+| Hide a detail | Click **Mosaic**, select **Solid**, **Pixelate**, or **Blur**, then drag over the area. Use **Solid** (the default) for confidential information. |
 | Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject on each axis where it fits. |
 | Capture a scrolling area | Drag to select the content, then press **S** or click **Scroll**. Scroll down inside the selection. The side preview shows the stitched image. Keep fixed sidebars outside the selection. |
 | Copy or save | Use **Space** or **⌘S**. Press **Esc** to close the capture. |

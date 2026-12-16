@@ -10,7 +10,7 @@ pub use self::elements::{
 	FrozenOverlayEditTextStyle, FrozenOverlayTextEdit, MosaicStyle,
 };
 
-use std::ops::Range;
+use std::{mem, ops::Range};
 
 use crate::{FrozenOverlayTextBounds, ToolbarItemKind};
 
@@ -18,6 +18,7 @@ const PEN_SAMPLE_MIN_DISTANCE_POINTS: f64 = 1.5;
 const ARROW_MIN_DISTANCE_POINTS: f64 = 6.0;
 const RECT_MIN_SIZE_POINTS: f64 = 6.0;
 const TEXT_HIT_PADDING_POINTS: f64 = 4.0;
+const MOSAIC_DRAG_THRESHOLD_POINTS: f64 = 3.0;
 
 #[derive(Clone, Debug, PartialEq)]
 enum ActiveFrozenOverlayEdit {
@@ -39,6 +40,7 @@ enum ActiveFrozenOverlayEdit {
 		index: usize,
 		current_annotation: FrozenOverlayEditMosaic,
 		drag_offset: FrozenOverlayEditPoint,
+		pending_drag: Option<FrozenOverlayEditPoint>,
 	},
 	TextMove {
 		index: usize,
@@ -58,11 +60,35 @@ enum FrozenOverlayMoveTarget {
 	Text { index: usize, annotation: FrozenOverlayEditText },
 }
 
+// Additions use the end of the stack. Moves keep the original layer index.
+#[derive(Debug)]
+enum Change {
+	Push(FrozenOverlayEditElement),
+	Pop,
+	Replace(usize, FrozenOverlayEditElement),
+}
+impl Change {
+	fn apply(self, edits: &mut Vec<FrozenOverlayEditElement>) -> Self {
+		match self {
+			Self::Push(edit) => {
+				edits.push(edit);
+
+				Self::Pop
+			},
+			Self::Pop => Self::Push(edits.pop().expect("an added annotation")),
+			Self::Replace(index, edit) => {
+				Self::Replace(index, mem::replace(&mut edits[index], edit))
+			},
+		}
+	}
+}
+
 /// Rust-owned frozen-overlay edit state.
 #[derive(Debug, Default)]
 pub struct FrozenOverlayEditSession {
 	edits: Vec<FrozenOverlayEditElement>,
-	redo_edits: Vec<FrozenOverlayEditElement>,
+	undo: Vec<Change>,
+	redo: Vec<Change>,
 	active_interaction: Option<ActiveFrozenOverlayEdit>,
 	active_text_edit: Option<FrozenOverlayTextEdit>,
 }
@@ -70,7 +96,8 @@ impl FrozenOverlayEditSession {
 	/// Clears all committed, redo, and active edit state.
 	pub fn reset(&mut self) {
 		self.edits.clear();
-		self.redo_edits.clear();
+		self.undo.clear();
+		self.redo.clear();
 
 		self.active_interaction = None;
 		self.active_text_edit = None;
@@ -91,8 +118,10 @@ impl FrozenOverlayEditSession {
 		match tool {
 			ToolbarItemKind::Pen => self.begin_pen(point, style.stroke),
 			ToolbarItemKind::Arrow => self.begin_arrow(point, style.stroke),
-			ToolbarItemKind::Mosaic => self.begin_mosaic(point, style.mosaic),
-			ToolbarItemKind::Pointer => self.begin_move(point),
+			ToolbarItemKind::Mosaic => {
+				self.begin_move(point, tool) || self.begin_mosaic(point, style.mosaic)
+			},
+			ToolbarItemKind::Pointer => self.begin_move(point, tool),
 			ToolbarItemKind::Spotlight => self.begin_spotlight(point, style.spotlight),
 			ToolbarItemKind::Text => {
 				let _ = self.commit_text_edit(style.text);
@@ -120,6 +149,13 @@ impl FrozenOverlayEditSession {
 		point: FrozenOverlayEditPoint,
 		selection: FrozenOverlayEditRect,
 	) -> bool {
+		if let Some(ActiveFrozenOverlayEdit::MosaicMove { pending_drag: Some(start), .. }) =
+			&self.active_interaction
+			&& start.distance_to(point) <= MOSAIC_DRAG_THRESHOLD_POINTS
+		{
+			return false;
+		}
+
 		let Some(active) = self.active_interaction.take() else {
 			return false;
 		};
@@ -151,11 +187,22 @@ impl FrozenOverlayEditSession {
 					style,
 				}
 			},
-			ActiveFrozenOverlayEdit::MosaicMove { index, mut current_annotation, drag_offset } => {
+			ActiveFrozenOverlayEdit::MosaicMove {
+				index,
+				mut current_annotation,
+				drag_offset,
+				..
+			} => {
 				current_annotation.rect =
 					moved_rect(current_annotation.rect, drag_offset, point, selection);
 
-				ActiveFrozenOverlayEdit::MosaicMove { index, current_annotation, drag_offset }
+				ActiveFrozenOverlayEdit::MosaicMove {
+					index,
+					current_annotation,
+					drag_offset,
+					// A drag that returns to the starting point is still a drag.
+					pending_drag: None,
+				}
 			},
 			ActiveFrozenOverlayEdit::TextMove { index, current_annotation, drag_offset } => {
 				ActiveFrozenOverlayEdit::TextMove {
@@ -183,13 +230,18 @@ impl FrozenOverlayEditSession {
 		true
 	}
 
+	/// Discards the pointer preview and leaves the edit history unchanged.
+	pub fn cancel_interaction(&mut self) -> bool {
+		self.active_interaction.take().is_some()
+	}
+
 	/// Finishes the active frozen-overlay pointer interaction.
 	pub fn finish(&mut self, selection: FrozenOverlayEditRect) -> bool {
 		let Some(active) = self.active_interaction.take() else {
 			return false;
 		};
-		let mut changed = true;
-		let accepted = match active {
+
+		match active {
 			ActiveFrozenOverlayEdit::Pen { points, style } => self.finish_pen(points, style),
 			ActiveFrozenOverlayEdit::Arrow { start, current, style } => {
 				self.finish_arrow(start, current, style)
@@ -197,34 +249,17 @@ impl FrozenOverlayEditSession {
 			ActiveFrozenOverlayEdit::Mosaic { anchor, current, style } => {
 				self.finish_mosaic(selection, anchor, current, style)
 			},
+			ActiveFrozenOverlayEdit::MosaicMove { pending_drag: Some(_), .. } => false,
 			ActiveFrozenOverlayEdit::MosaicMove { index, current_annotation, .. } => {
-				let Some(moved) = self.finish_mosaic_move(index, current_annotation.rect) else {
-					return false;
-				};
-
-				changed = moved;
-
-				true
+				self.finish_move(index, FrozenOverlayEditElement::Mosaic(current_annotation))
 			},
 			ActiveFrozenOverlayEdit::TextMove { index, current_annotation, .. } => {
-				let Some(moved) = self.finish_text_move(index, current_annotation) else {
-					return false;
-				};
-
-				changed = moved;
-
-				true
+				self.finish_move(index, FrozenOverlayEditElement::Text(current_annotation))
 			},
 			ActiveFrozenOverlayEdit::Spotlight { anchor, current, style } => {
 				self.finish_spotlight(selection, anchor, current, style)
 			},
-		};
-
-		if accepted && changed {
-			self.redo_edits.clear();
 		}
-
-		accepted
 	}
 
 	/// Replaces a valid UTF-8 range of the active annotation during text composition.
@@ -273,12 +308,11 @@ impl FrozenOverlayEditSession {
 			return false;
 		}
 
-		self.edits.push(FrozenOverlayEditElement::Text(FrozenOverlayEditText {
+		self.add(FrozenOverlayEditElement::Text(FrozenOverlayEditText {
 			anchor: active_text_edit.anchor,
 			text: active_text_edit.text,
 			style,
 		}));
-		self.redo_edits.clear();
 
 		true
 	}
@@ -288,15 +322,25 @@ impl FrozenOverlayEditSession {
 		self.active_text_edit = None;
 	}
 
-	/// Moves the last committed edit to the redo stack.
+	fn add(&mut self, edit: FrozenOverlayEditElement) {
+		self.commit(Change::Push(edit));
+	}
+
+	fn commit(&mut self, change: Change) {
+		self.undo.push(change.apply(&mut self.edits));
+		self.redo.clear();
+	}
+
+	/// Reverses the last addition or move.
 	pub fn undo(&mut self) -> bool {
 		self.active_text_edit = None;
 
-		let Some(edit) = self.edits.pop() else {
+		let Some(change) = self.undo.pop() else {
 			return false;
 		};
 
-		self.redo_edits.push(edit);
+		self.cancel_interaction();
+		self.redo.push(change.apply(&mut self.edits));
 
 		true
 	}
@@ -305,11 +349,12 @@ impl FrozenOverlayEditSession {
 	pub fn redo(&mut self) -> bool {
 		self.active_text_edit = None;
 
-		let Some(edit) = self.redo_edits.pop() else {
+		let Some(change) = self.redo.pop() else {
 			return false;
 		};
 
-		self.edits.push(edit);
+		self.cancel_interaction();
+		self.undo.push(change.apply(&mut self.edits));
 
 		true
 	}
@@ -317,7 +362,7 @@ impl FrozenOverlayEditSession {
 	/// Returns true if a movable annotation is under the provided point.
 	#[must_use]
 	pub fn contains_movable_annotation(&self, point: FrozenOverlayEditPoint) -> bool {
-		self.move_target(point).is_some()
+		self.move_target(point, ToolbarItemKind::Pointer).is_some()
 	}
 
 	/// Copies the current edit state as host-renderable data.
@@ -330,7 +375,7 @@ impl FrozenOverlayEditSession {
 			can_undo: self.can_undo(),
 			can_redo: self.can_redo(),
 			keeps_frozen_selection_fixed: self.keeps_frozen_selection_fixed(),
-			is_moving_movable_annotation: self.is_moving_movable_annotation(),
+			is_moving_movable_annotation: moving_mosaic.is_some() || moving_text.is_some(),
 			has_active_interaction: self.active_interaction.is_some(),
 			elements: self.visible_elements(moving_mosaic, moving_text),
 			preview_pen: self.preview_pen(),
@@ -381,8 +426,8 @@ impl FrozenOverlayEditSession {
 		true
 	}
 
-	fn begin_move(&mut self, point: FrozenOverlayEditPoint) -> bool {
-		let Some(target) = self.move_target(point) else {
+	fn begin_move(&mut self, point: FrozenOverlayEditPoint, tool: ToolbarItemKind) -> bool {
+		let Some(target) = self.move_target(point, tool) else {
 			return false;
 		};
 
@@ -391,6 +436,7 @@ impl FrozenOverlayEditSession {
 				ActiveFrozenOverlayEdit::MosaicMove {
 					index,
 					current_annotation: annotation,
+					pending_drag: Some(point),
 					drag_offset: FrozenOverlayEditPoint::new(
 						point.x - annotation.rect.x,
 						point.y - annotation.rect.y,
@@ -421,7 +467,7 @@ impl FrozenOverlayEditSession {
 			return false;
 		}
 
-		self.edits.push(FrozenOverlayEditElement::Pen(FrozenOverlayEditPen { points, style }));
+		self.add(FrozenOverlayEditElement::Pen(FrozenOverlayEditPen { points, style }));
 
 		true
 	}
@@ -436,7 +482,7 @@ impl FrozenOverlayEditSession {
 			return false;
 		}
 
-		self.edits.push(FrozenOverlayEditElement::Arrow(FrozenOverlayEditArrow {
+		self.add(FrozenOverlayEditElement::Arrow(FrozenOverlayEditArrow {
 			start,
 			end: current,
 			style,
@@ -457,7 +503,7 @@ impl FrozenOverlayEditSession {
 			return false;
 		};
 
-		self.edits.push(FrozenOverlayEditElement::Mosaic(annotation));
+		self.add(FrozenOverlayEditElement::Mosaic(annotation));
 
 		true
 	}
@@ -475,49 +521,26 @@ impl FrozenOverlayEditSession {
 			return false;
 		}
 
-		self.edits
-			.push(FrozenOverlayEditElement::Spotlight(FrozenOverlayEditSpotlight { rect, style }));
+		self.add(FrozenOverlayEditElement::Spotlight(FrozenOverlayEditSpotlight { rect, style }));
 
 		true
 	}
 
-	fn finish_mosaic_move(
-		&mut self,
-		index: usize,
-		current_rect: FrozenOverlayEditRect,
-	) -> Option<bool> {
-		let Some(FrozenOverlayEditElement::Mosaic(annotation)) = self.edits.get_mut(index) else {
-			return None;
-		};
-
-		if annotation.rect == current_rect {
-			return Some(false);
+	fn finish_move(&mut self, index: usize, annotation: FrozenOverlayEditElement) -> bool {
+		if self.edits[index] == annotation {
+			return false;
 		}
 
-		annotation.rect = current_rect;
+		self.commit(Change::Replace(index, annotation));
 
-		Some(true)
+		true
 	}
 
-	fn finish_text_move(
-		&mut self,
-		index: usize,
-		current_annotation: FrozenOverlayEditText,
-	) -> Option<bool> {
-		let Some(FrozenOverlayEditElement::Text(annotation)) = self.edits.get_mut(index) else {
-			return None;
-		};
-
-		if *annotation == current_annotation {
-			return Some(false);
-		}
-
-		*annotation = current_annotation;
-
-		Some(true)
-	}
-
-	fn move_target(&self, point: FrozenOverlayEditPoint) -> Option<FrozenOverlayMoveTarget> {
+	fn move_target(
+		&self,
+		point: FrozenOverlayEditPoint,
+		tool: ToolbarItemKind,
+	) -> Option<FrozenOverlayMoveTarget> {
 		for (index, edit) in self.edits.iter().enumerate().rev() {
 			match edit {
 				FrozenOverlayEditElement::Mosaic(annotation) if annotation.rect.contains(point) => {
@@ -527,7 +550,8 @@ impl FrozenOverlayEditSession {
 					});
 				},
 				FrozenOverlayEditElement::Text(annotation)
-					if text_hit_bounds(annotation).contains(point) =>
+					if tool == ToolbarItemKind::Pointer
+						&& text_hit_bounds(annotation).contains(point) =>
 				{
 					return Some(FrozenOverlayMoveTarget::Text {
 						index,
@@ -547,17 +571,40 @@ impl FrozenOverlayEditSession {
 
 	/// Returns whether the last committed edit can be undone.
 	pub fn can_undo(&self) -> bool {
-		!self.edits.is_empty()
+		!self.undo.is_empty()
+	}
+
+	/// Returns the number of committed annotations in the image.
+	#[must_use]
+	pub fn committed_count(&self) -> usize {
+		self.edits.len()
+	}
+
+	/// Returns the number of undoable steps for host history checkpoints.
+	#[must_use]
+	pub fn history_depth(&self) -> usize {
+		self.undo.len()
+	}
+
+	/// Discard undone operations when a host edit starts a new history branch.
+	pub fn discard_redo(&mut self) {
+		self.redo.clear();
 	}
 
 	/// Returns whether an undone edit can be restored.
 	pub fn can_redo(&self) -> bool {
-		!self.redo_edits.is_empty()
+		!self.redo.is_empty()
 	}
 
 	/// Returns the text that the user is currently editing.
 	pub fn active_text(&self) -> Option<&str> {
 		self.active_text_edit.as_ref().map(|e| e.text.as_str())
+	}
+
+	/// Returns whether the user is drawing or moving an annotation.
+	#[must_use]
+	pub fn is_dragging(&self) -> bool {
+		self.active_interaction.is_some()
 	}
 
 	/// Returns whether the current selection has a visible or active annotation.
@@ -567,23 +614,16 @@ impl FrozenOverlayEditSession {
 			|| self.active_text_edit.is_some()
 	}
 
-	fn is_moving_movable_annotation(&self) -> bool {
-		matches!(
-			self.active_interaction,
-			Some(
-				ActiveFrozenOverlayEdit::MosaicMove { .. }
-					| ActiveFrozenOverlayEdit::TextMove { .. }
-			)
-		)
-	}
-
 	fn moving_mosaic_edit_index(&self) -> Option<usize> {
 		match self.active_interaction {
-			Some(ActiveFrozenOverlayEdit::MosaicMove { index, .. }) => Some(index),
+			Some(ActiveFrozenOverlayEdit::MosaicMove { index, pending_drag: None, .. }) => {
+				Some(index)
+			},
 			Some(
 				ActiveFrozenOverlayEdit::Pen { .. }
 				| ActiveFrozenOverlayEdit::Arrow { .. }
 				| ActiveFrozenOverlayEdit::Mosaic { .. }
+				| ActiveFrozenOverlayEdit::MosaicMove { pending_drag: Some(_), .. }
 				| ActiveFrozenOverlayEdit::TextMove { .. }
 				| ActiveFrozenOverlayEdit::Spotlight { .. },
 			)
@@ -654,11 +694,12 @@ impl FrozenOverlayEditSession {
 			ActiveFrozenOverlayEdit::Mosaic { anchor, current, style } => {
 				mosaic_annotation(normalized_rect(*anchor, *current), *style)
 			},
-			ActiveFrozenOverlayEdit::MosaicMove { current_annotation, .. } => {
-				Some(*current_annotation)
-			},
+			ActiveFrozenOverlayEdit::MosaicMove {
+				current_annotation, pending_drag: None, ..
+			} => Some(*current_annotation),
 			ActiveFrozenOverlayEdit::Pen { .. }
 			| ActiveFrozenOverlayEdit::Arrow { .. }
+			| ActiveFrozenOverlayEdit::MosaicMove { pending_drag: Some(_), .. }
 			| ActiveFrozenOverlayEdit::TextMove { .. }
 			| ActiveFrozenOverlayEdit::Spotlight { .. } => None,
 		}
@@ -785,6 +826,17 @@ mod tests {
 		FrozenOverlayEditRect::new(10.0, 20.0, 400.0, 240.0)
 	}
 
+	fn draw_mosaic(session: &mut FrozenOverlayEditSession, style: MosaicStyle) {
+		assert!(session.begin(
+			ToolbarItemKind::Mosaic,
+			FrozenOverlayEditPoint::new(20., 30.),
+			selection(),
+			FrozenOverlayEditStyle { mosaic: style, ..Default::default() },
+		));
+		assert!(session.update(FrozenOverlayEditPoint::new(80., 100.), selection()));
+		assert!(session.finish(selection()));
+	}
+
 	#[test]
 	fn pen_lifecycle_exports_visible_stroke() {
 		let style = FrozenOverlayEditStyle::default();
@@ -874,17 +926,12 @@ mod tests {
 
 	#[test]
 	fn mosaic_move_hides_original_while_preview_is_active() {
-		let style = FrozenOverlayEditStyle { mosaic: MosaicStyle::Blur, ..Default::default() };
 		let mut session = FrozenOverlayEditSession::default();
 
-		assert!(session.begin(
-			ToolbarItemKind::Mosaic,
-			FrozenOverlayEditPoint::new(20.0, 30.0),
-			selection(),
-			style,
-		));
-		assert!(session.update(FrozenOverlayEditPoint::new(80.0, 100.0), selection()));
-		assert!(session.finish(selection()));
+		draw_mosaic(&mut session, MosaicStyle::Blur);
+
+		let original = session.snapshot().elements;
+
 		assert!(session.begin(
 			ToolbarItemKind::Pointer,
 			FrozenOverlayEditPoint::new(30.0, 40.0),
@@ -902,6 +949,143 @@ mod tests {
 		assert_eq!(moved.rect, FrozenOverlayEditRect::new(40., 60., 60., 70.));
 		assert!(session.finish(selection()));
 		assert_eq!(session.snapshot().elements, [FrozenOverlayEditElement::Mosaic(moved)]);
+		assert!(session.undo());
+		assert_eq!(session.snapshot().elements, original);
+		assert!(session.redo());
+		assert_eq!(session.snapshot().elements, [FrozenOverlayEditElement::Mosaic(moved)]);
+	}
+
+	#[test]
+	fn dragging_moves_only_the_topmost_mosaic_and_clicks_preserve_all_layers() {
+		let mut session = FrozenOverlayEditSession::default();
+		let style = FrozenOverlayEditStyle::default();
+		let hit = FrozenOverlayEditPoint::new(55., 75.);
+		let moved_hit = FrozenOverlayEditPoint::new(75., 85.);
+
+		draw_mosaic(&mut session, MosaicStyle::Pixelate);
+
+		// Start outside the first mosaic and drag back across it.
+		assert!(session.begin(
+			ToolbarItemKind::Mosaic,
+			FrozenOverlayEditPoint::new(100., 120.),
+			selection(),
+			style,
+		));
+		assert!(session.update(FrozenOverlayEditPoint::new(40., 60.), selection()));
+		assert!(session.finish(selection()));
+		assert!(session.begin(ToolbarItemKind::Text, hit, selection(), style));
+		assert!(session.append_text("Label"));
+		assert!(session.commit_text_edit(style.text));
+
+		let before = session.snapshot().elements;
+
+		assert!(session.begin(ToolbarItemKind::Mosaic, hit, selection(), style));
+		assert!(session.update(moved_hit, selection()));
+		assert!(session.finish(selection()));
+
+		let moved = session.snapshot().elements;
+
+		assert_eq!(session.history_depth(), 4);
+		assert_eq!(session.committed_count(), 3);
+		assert_eq!(moved[0], before[0]);
+		assert_eq!(moved[2], before[2]);
+		assert_ne!(moved[1], before[1]);
+		assert!(session.begin(ToolbarItemKind::Mosaic, moved_hit, selection(), style));
+		assert!(!session.update(FrozenOverlayEditPoint::new(78., 85.), selection()));
+		assert_eq!(session.snapshot().elements, moved);
+		assert!(session.snapshot().preview_mosaic.is_none());
+		assert!(!session.finish(selection()));
+		assert_eq!(session.history_depth(), 4);
+		assert_eq!(session.snapshot().elements, moved);
+		assert!(session.undo());
+		assert_eq!(session.snapshot().elements, before);
+		assert!(session.redo());
+		assert_eq!(session.snapshot().elements, moved);
+		assert!(!session.can_redo());
+	}
+
+	#[test]
+	fn mosaic_drag_clamps_and_preserves_style_and_history() {
+		let mut session = FrozenOverlayEditSession::default();
+		let style = FrozenOverlayEditStyle::default();
+
+		draw_mosaic(&mut session, MosaicStyle::Blur);
+
+		let original = session.snapshot().elements;
+
+		assert!(session.begin(
+			ToolbarItemKind::Mosaic,
+			FrozenOverlayEditPoint::new(35., 40.),
+			selection(),
+			style,
+		));
+		assert!(session.update(FrozenOverlayEditPoint::new(800., -30.), selection()));
+
+		let moved = session.snapshot().preview_mosaic.unwrap();
+
+		assert_eq!(moved.rect, FrozenOverlayEditRect::new(350., 20., 60., 70.));
+		assert_eq!(moved.style, MosaicStyle::Blur);
+		assert!(session.finish(selection()));
+		assert_eq!(session.committed_count(), 1);
+		assert_eq!(session.history_depth(), 2);
+		assert_eq!(session.snapshot().elements, [FrozenOverlayEditElement::Mosaic(moved)]);
+		assert!(session.undo());
+		assert_eq!(session.snapshot().elements, original);
+		assert!(session.undo());
+		assert!(!session.can_undo());
+		assert!(session.redo());
+		assert_eq!(session.snapshot().elements, original);
+		assert!(session.redo());
+		assert_eq!(session.snapshot().elements, [FrozenOverlayEditElement::Mosaic(moved)]);
+		assert!(!session.can_redo());
+	}
+
+	#[test]
+	fn pointer_click_cancel_and_drag_back_preserve_mosaic_and_redo() {
+		let mut session = FrozenOverlayEditSession::default();
+		let style = FrozenOverlayEditStyle::default();
+		let hit = FrozenOverlayEditPoint::new(30., 40.);
+		let away = FrozenOverlayEditPoint::new(60., 85.);
+
+		draw_mosaic(&mut session, MosaicStyle::Solid);
+
+		assert!(session.begin(ToolbarItemKind::Mosaic, hit, selection(), style));
+		assert!(session.update(away, selection()));
+		assert!(session.finish(selection()));
+
+		let moved = session.snapshot().elements;
+
+		assert!(session.undo());
+
+		let before = session.snapshot();
+
+		assert!(session.begin(ToolbarItemKind::Pointer, hit, selection(), style));
+		assert!(!session.update(FrozenOverlayEditPoint::new(33., 40.), selection()));
+		assert_eq!(session.snapshot().elements, before.elements);
+		assert!(session.snapshot().preview_mosaic.is_none());
+		assert!(!session.finish(selection()));
+		assert!(session.begin(ToolbarItemKind::Mosaic, hit, selection(), style));
+		assert!(session.cancel_interaction());
+		assert!(!session.finish(selection()));
+		assert!(session.begin(ToolbarItemKind::Mosaic, hit, selection(), style));
+		assert!(session.update(away, selection()));
+		assert!(session.update(hit, selection()));
+		assert!(!session.finish(selection()));
+		assert!(session.begin(ToolbarItemKind::Mosaic, hit, selection(), style));
+		assert!(session.update(away, selection()));
+		assert!(session.cancel_interaction());
+		assert!(!session.finish(selection()));
+		assert_eq!(session.history_depth(), 1);
+		assert_eq!(session.snapshot(), before);
+		assert!(session.redo());
+		assert_eq!(session.snapshot().elements, moved);
+		assert!(session.undo());
+		assert!(session.begin(ToolbarItemKind::Mosaic, hit, selection(), style));
+		assert!(!session.finish(selection()));
+		assert!(session.can_redo());
+		assert_eq!(session.snapshot(), before);
+		assert!(session.redo());
+		assert_eq!(session.snapshot().elements, moved);
 	}
 
 	#[test]

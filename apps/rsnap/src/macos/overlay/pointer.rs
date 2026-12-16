@@ -42,8 +42,11 @@ impl Overlay {
 		cx: &mut Context<Self>,
 	) -> impl Fn(Point<Pixels>, Phase) + Clone + use<> {
 		let pending = self.pending_pointer.clone();
-		let quick = self.quick_backdrop.is_some();
-		let live_hover = !self.quick && self.material.is_some();
+		#[cfg(feature = "hud-bench")]
+		let separate_backdrop = self.bench_backdrop.is_some();
+		#[cfg(not(feature = "hud-bench"))]
+		let separate_backdrop = false;
+		let live_hover = self.shows_sampler() && self.material.is_some();
 		let clock = self.display_clock.clone();
 		let this = cx.weak_entity();
 		let app = window.to_async(cx);
@@ -62,7 +65,7 @@ impl Overlay {
 			let only_event = pending.push(point, phase);
 
 			if phase.is_motion() {
-				let immediate = quick || live_hover && phase == Phase::Move;
+				let immediate = separate_backdrop || live_hover && phase == Phase::Move;
 
 				if !immediate && let Some(clock) = &clock {
 					clock.request(Change::Pointer);
@@ -89,7 +92,7 @@ impl Overlay {
 		if !self.drain_native_pointer(w, cx) || self.core.scene_model().mode != CaptureMode::Live {
 			return;
 		}
-		if self.material.is_none() || self.quick && self.quick_backdrop.is_none() {
+		if self.material.is_none() {
 			self.request_live_frame(Change::Pointer, w, cx);
 
 			return;

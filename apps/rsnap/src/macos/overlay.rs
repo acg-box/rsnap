@@ -1,11 +1,11 @@
 pub(super) mod chrome;
-pub(super) mod direct_sampling;
 pub(super) mod display_clock;
 
-mod direct_proof;
 mod options;
 mod pointer;
 mod recovery;
+mod review;
+#[cfg(feature = "hud-bench")]
 mod snapshot_window;
 mod text_input;
 mod toast;
@@ -19,13 +19,15 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(feature = "hud-bench")]
 use async_channel::Receiver;
 use color_eyre::eyre::{self, Result};
-use gpui::AsyncWindowContext;
 use gpui::EntityInputHandler;
 use gpui::FutureExt as _;
+use gpui::Task;
+#[cfg(feature = "hud-bench")]
+use gpui::{AsyncWindowContext, WeakEntity};
 use gpui::{Context, FocusHandle, KeyDownEvent, Keystroke, Pixels, Point, Window};
-use gpui::{Task, WeakEntity};
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
@@ -37,23 +39,23 @@ use objc2_core_graphics::{CGDisplayBounds, CGImage};
 use objc2_foundation::{NSActivityOptions, NSProcessInfo};
 
 use crate::macos::center;
-use crate::macos::editor::RenderJob;
+use crate::macos::editor::{self, RenderJob};
 use crate::macos::export::ScreenshotFormat;
-use crate::macos::export::{Delivery, Export};
+use crate::macos::export::{Delivery, Export, PngOptions};
 use crate::macos::frame_effect::FrameEffect;
 use crate::macos::hdr;
 use crate::macos::material::Frame;
 use crate::macos::ocr;
 use crate::macos::scroll::Hint;
 use crate::macos::scroll::{self, ScrollFrames, ScrollImages};
-use crate::macos::settings::{self, QuickEscape};
+use crate::macos::settings::{self, SelectionKeys};
 use crate::macos::stream::LiveFeed;
 use crate::macos::{
-	capture::{self, DesktopFrame, StreamPurpose, WindowShape, window_image},
+	capture::{self, DesktopFrame, SnapshotSampler, StreamPurpose, WindowShape, window_image},
 	platform::{self, hover},
 };
-use direct_sampling::DirectSampling;
 use pointer::PendingPointer;
+use review::Review;
 use rsnap_capture_core::CaptureFrameSourceKind;
 use rsnap_capture_core::FrozenOverlayEditStyle;
 use rsnap_capture_core::RectPoints;
@@ -73,29 +75,34 @@ pub(super) struct Overlay {
 	displayed: Rc<Cell<Option<CaptureMode>>>,
 	ime: text_input::Composition,
 	previous: Option<Retained<objc2_app_kit::NSRunningApplication>>,
+	#[cfg(feature = "hud-bench")]
 	live_task: Option<Task<()>>,
 	live: Option<LiveFeed>,
-	direct_sample: Option<DirectSampling>,
+	sampler: Option<SnapshotSampler>,
 	core: CaptureSessionCore,
 	frame: DesktopFrame,
 	window_shape: Option<WindowShape>,
 	focus: FocusHandle,
 	editor: Option<super::editor::Editor>,
+	review: Review,
+	queued_export: Option<HostEffectKind>,
 	style: FrozenOverlayEditStyle,
 	size_drag: Option<(Pixels, f64)>,
 	edit_task: Option<Task<()>>,
-	undo_frames: Vec<GlobalRect>,
+	undo_frames: Vec<(GlobalRect, Option<super::editor::Editor>)>,
 	redo_frames: Vec<(GlobalRect, Option<super::editor::Editor>)>,
-	editable: bool,
+	source: CaptureFrameSourceKind,
 	scroll: Option<super::scroll::ScrollCapture>,
 	scroll_task: Option<Task<()>>,
 	transform: Option<FrozenSelectionTransformInput>,
 	input: Option<platform::DragInput>,
 	pending_pointer: Rc<PendingPointer>,
 	material: Option<super::material::Material>,
-	quick: bool,
-	quick_escape: Option<QuickEscape>,
-	quick_backdrop: Option<snapshot_window::SnapshotWindow>,
+	#[cfg(feature = "hud-bench")]
+	halo_only: bool,
+	selection_input: Option<(SelectionKeys, Recovery)>,
+	#[cfg(feature = "hud-bench")]
+	bench_backdrop: Option<snapshot_window::SnapshotWindow>,
 	toolbar_above: bool,
 	hud_hint: bool,
 	hud_size: OnceCell<(f32, f32)>,
@@ -103,12 +110,10 @@ pub(super) struct Overlay {
 	inward_handles: bool,
 	busy: bool,
 	pointer: Point<Pixels>,
-	_recovery: Option<Recovery>,
 }
 impl Overlay {
 	pub fn new(
 		frame: DesktopFrame,
-		quick: bool,
 		previous: Option<Retained<objc2_app_kit::NSRunningApplication>>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
@@ -144,9 +149,10 @@ impl Overlay {
 			window_id,
 			displayed: Default::default(),
 			previous,
+			#[cfg(feature = "hud-bench")]
 			live_task: None,
 			live: None,
-			direct_sample: None,
+			sampler: None,
 			core,
 			frame,
 			window_shape: None,
@@ -154,20 +160,23 @@ impl Overlay {
 			pending_pointer: Default::default(),
 			material: None,
 			editor: None,
+			review: Default::default(),
+			queued_export: None,
 			style: Default::default(),
 			size_drag: None,
 			edit_task: None,
 			undo_frames: Vec::new(),
 			redo_frames: Vec::new(),
-			editable: false,
+			source: CaptureFrameSourceKind::Unknown,
 			scroll: None,
 			scroll_task: None,
 			transform: None,
 			focus,
-			quick_escape: None,
-			_recovery: None,
-			quick_backdrop: None,
-			quick,
+			selection_input: None,
+			#[cfg(feature = "hud-bench")]
+			bench_backdrop: None,
+			#[cfg(feature = "hud-bench")]
+			halo_only: false,
 			toolbar_above,
 			display_top: CGDisplayBounds(CGMainDisplayID()).size.height,
 			hud_hint,
@@ -180,16 +189,28 @@ impl Overlay {
 	pub(super) fn prepare_selection(
 		&mut self,
 		frame: DesktopFrame,
-		quick_session: Option<(QuickEscape, Recovery)>,
+		input: Option<(SelectionKeys, Recovery)>,
 	) {
 		self.hud_size.take();
 
+		self.sampler = SnapshotSampler::new(&frame);
 		self.frame = frame;
-		(self.quick_escape, self._recovery) = quick_session.unzip();
+		self.selection_input = input;
+	}
+	// The performance harness can measure the pointer halo without the sampler.
+	fn shows_sampler(&self) -> bool {
+		#[cfg(feature = "hud-bench")]
+		{
+			!self.halo_only
+		}
+		#[cfg(not(feature = "hud-bench"))]
+		{
+			true
+		}
 	}
 	#[cfg(feature = "hud-bench")]
-	pub(super) fn set_benchmark_source(&mut self, quick: bool, feed: Option<LiveFeed>) {
-		self.quick = quick;
+	pub(super) fn set_benchmark_source(&mut self, halo_only: bool, feed: Option<LiveFeed>) {
+		self.halo_only = halo_only;
 		self.live = feed;
 	}
 	#[cfg(feature = "hud-bench")]
@@ -204,11 +225,10 @@ impl Overlay {
 
 		if self.live.is_none() {
 			self.frame.pixels = Some(pixels);
+			self.sampler = SnapshotSampler::new(&self.frame);
 		}
-		if self.quick {
-			if self.quick_backdrop.is_none() {
-				self.show_snapshot();
-			}
+		if self.halo_only {
+			self.show_snapshot();
 
 			assert!(view.isHidden());
 		} else {
@@ -277,11 +297,12 @@ impl Overlay {
 		self.input = platform::DragInput::install(
 			window,
 			self.frame.monitor,
-			(self.quick || self.material.is_some()).then_some(self.pointer),
+			self.material.is_some().then_some(self.pointer),
 			submit,
 		);
 	}
 
+	#[cfg(feature = "hud-bench")]
 	pub(super) fn start_live_samples(
 		&mut self,
 		purpose: StreamPurpose,
@@ -290,11 +311,6 @@ impl Overlay {
 	) {
 		let id = self.frame.monitor.id;
 		let window_id = self.window_id;
-
-		if matches!(purpose, StreamPurpose::DirectPointer) {
-			self.direct_sample = DirectSampling::new(self.frame.monitor);
-		}
-
 		let open = cx.background_executor().spawn(capture::opened_feed(id, purpose, window_id));
 
 		self.live_task = Some(cx.spawn_in(window, async move |this, cx| {
@@ -338,7 +354,7 @@ impl Overlay {
 	}
 	#[cfg(feature = "hud-bench")]
 	fn trace_path(&self) -> Option<std::ffi::OsString> {
-		std::env::var_os(if self.quick { "RSNAP_QUICK_TRACE" } else { "RSNAP_LIVE_TRACE" })
+		std::env::var_os(if self.halo_only { "RSNAP_QUICK_TRACE" } else { "RSNAP_LIVE_TRACE" })
 	}
 	#[cfg(feature = "hud-bench")]
 	pub(super) fn benchmark_live_watcher(
@@ -350,6 +366,7 @@ impl Overlay {
 
 		Some(cx.spawn_in(w, async move |this, cx| Self::watch_live_samples(wake, this, cx).await))
 	}
+	#[cfg(feature = "hud-bench")]
 	async fn watch_live_samples(
 		wake: Receiver<()>,
 		this: WeakEntity<Self>,
@@ -374,15 +391,12 @@ impl Overlay {
 		}
 	}
 	pub fn present(&mut self, window: &Window, cx: &mut Context<Self>) {
-		let sampling_scale = (!self.quick).then(|| f64::from(self.frame.monitor.scale_factor()));
+		let sampling_scale =
+			self.shows_sampler().then(|| f64::from(self.frame.monitor.scale_factor()));
 
 		self.material = super::material::Material::new(window, sampling_scale);
 
 		if let Some(mat) = &mut self.material {
-			if self.direct_sample.is_some() {
-				mat.enable_direct_sampling();
-			}
-
 			mat.begin_live(window);
 		}
 
@@ -390,15 +404,15 @@ impl Overlay {
 			.and_then(|v| v.window()?.screen())
 			.map(|screen| Rc::new(display_clock::DisplayClock::new(&screen, window, cx)));
 
-		if self.quick
+		#[cfg(feature = "hud-bench")]
+		if self.halo_only
 			&& self.material.is_some()
 			&& let Some(image) = &self.frame.native_image
 		{
-			self.quick_backdrop = snapshot_window::SnapshotWindow::new(window, image);
+			self.bench_backdrop = snapshot_window::SnapshotWindow::new(window, image);
 		}
-		if self.quick_backdrop.is_none() {
-			self.show_snapshot();
-		}
+
+		self.show_snapshot();
 
 		self.presented = true;
 		// GPUI caches the last input position. A hidden capture window can move and
@@ -422,7 +436,7 @@ impl Overlay {
 	) {
 		let dragging = self.core.scene_model().live_selection_preview.is_some();
 
-		// The feed keeps its newest pixels for the next visible HUD update.
+		// Only the regional sampling benchmark can submit sample-only updates.
 		if !change.needs_frame(self.busy, dragging) {
 			return;
 		}
@@ -431,7 +445,9 @@ impl Overlay {
 			clock.request(change);
 		} else {
 			match change {
+				display_clock::Change::Pointer if self.material.is_none() => cx.notify(),
 				display_clock::Change::Pointer => self.update_live(window),
+				#[cfg(feature = "hud-bench")]
 				display_clock::Change::Sample => self.refresh_sample(cx),
 			}
 		}
@@ -483,16 +499,15 @@ impl Overlay {
 		self.pointer = pos;
 
 		let event = self.live_pointer_event(pos, phase);
+		let native_motion = phase.is_motion() && self.material.is_some();
 
-		if phase.is_motion() && self.material.is_some() {
+		if native_motion {
 			self.core.handle_host_event(event);
-
-			true
 		} else {
 			self.dispatch(event, window, cx);
-
-			false
 		}
+
+		native_motion
 	}
 
 	fn live_pointer_event(&self, pos: Point<Pixels>, phase: Phase) -> HostEvent {
@@ -529,7 +544,7 @@ impl Overlay {
 	) {
 		let toggle_loupe = matches!(event, HostEvent::ToggleLoupe);
 
-		if self.quick && toggle_loupe {
+		if !self.shows_sampler() && toggle_loupe {
 			return;
 		}
 
@@ -541,7 +556,6 @@ impl Overlay {
 					self.freeze(selection, selection_editable, window_id, window, cx)
 				},
 				HostRequest::StopLiveCapture => {
-					self.stop_live_samples();
 					window.remove_window();
 				},
 				HostRequest::StartScrollCapture => self.start_scroll(window, cx),
@@ -574,43 +588,39 @@ impl Overlay {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
+		self.source = if editable {
+			CaptureFrameSourceKind::DragRegion
+		} else if window_id.is_none()
+			&& selection.width == self.frame.monitor.width
+			&& selection.height == self.frame.monitor.height
+		{
+			CaptureFrameSourceKind::FullScreen
+		} else {
+			CaptureFrameSourceKind::Window
+		};
+		// A window click requests one still for its native contour. Region and
+		// display selections have no window ID and reuse the initial pixels alone.
 		self.window_shape = window_id
 			.map(|id| WindowShape::request(id, selection, self.frame.monitor, self.frame.format));
 
-		if self.quick {
-			self.commit(selection, editable);
-			self.focus_editor(window, cx);
+		self.activity.take();
+		self.input.take();
+		self.sampler.take();
 
-			return;
+		if let Some((keys, _)) = &mut self.selection_input {
+			keys.release_loupe();
+		}
+		if let Some(mat) = &mut self.material {
+			mat.end_live();
 		}
 
-		self.busy = true;
+		#[cfg(feature = "hud-bench")]
+		if self.bench_backdrop.take().is_some() {
+			self.show_snapshot();
+		}
 
-		let display = self.frame.monitor.id;
-		let overlay = self.window_id;
-		let format = self.frame.format;
-
-		cx.spawn_in(window, async move |this, cx| {
-			let result = capture::freeze(display, overlay, format).await;
-			let _ = this.update_in(cx, |this, w, cx| {
-				this.busy = false;
-
-				match result {
-					Ok(frame) => {
-						this.frame = frame;
-
-						this.commit(selection, editable);
-						this.focus_editor(w, cx);
-					},
-					_ => this.core.handle_host_report(HostReport::StatusMessage {
-						message: t!("Could not freeze the display. Try again.").into(),
-					}),
-				}
-
-				cx.notify();
-			});
-		})
-		.detach();
+		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
+		self.focus_editor(window, cx);
 	}
 	fn focus_editor(&self, window: &Window, cx: &Context<Self>) {
 		let Some(view) = platform::native_view(window) else { return };
@@ -627,156 +637,149 @@ impl Overlay {
 				return;
 			}
 			if platform::focus_overlay(&native, &view) {
-				let _ = this.update(cx, |overlay, _| overlay.quick_escape.take());
+				let _ = this.update(cx, |overlay, _| overlay.selection_input.take());
 			}
 		})
 		.detach();
 	}
-	pub(super) fn dismiss_quick(&self, window: &mut Window) {
-		if self.quick {
-			window.remove_window();
+	pub(super) fn selection_key(
+		&mut self,
+		event: HostEvent,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		if self.selection_input.is_none() {
+			return;
 		}
-	}
-	pub(super) fn cancel_quick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-		if self.quick_escape.is_some() {
-			self.dispatch(HostEvent::CancelRequested, window, cx);
+		if matches!(event, HostEvent::CancelRequested) && self.review.cutting {
+			self.tool(ToolbarItemKind::Pointer, window, cx);
+
+			return;
 		}
+		if matches!(event, HostEvent::ToggleLoupe) {
+			// A queued mouse release can commit the selection before Tab arrives.
+			self.drain_native_pointer(window, cx);
+
+			if self.core.scene_model().mode != CaptureMode::Live {
+				return;
+			}
+		}
+
+		self.dispatch(event, window, cx);
 	}
 	fn show_snapshot(&self) {
+		#[cfg(feature = "hud-bench")]
+		if self.bench_backdrop.is_some() {
+			return;
+		}
+
 		if let (Some(material), Some(image)) = (&self.material, self.frame.native_image.as_deref())
 		{
 			material.freeze(image);
 		}
 	}
-	fn commit(&mut self, selection: GlobalRect, editable: bool) {
-		self.activity.take();
-		self.input.take();
-		self.stop_live_samples();
+	fn editable(&self) -> bool {
+		self.source == CaptureFrameSourceKind::DragRegion
+	}
 
-		self.editable = editable;
-
-		if let Some(mat) = &mut self.material {
-			mat.end_live();
+	fn capture_source(&self) -> CaptureFrameSourceKind {
+		if self.scroll.is_some() || self.editor.as_ref().is_some_and(|e| e.stitched) {
+			CaptureFrameSourceKind::ScrollCapture
+		} else {
+			self.source
 		}
+	}
+	fn png_options(&self, w: &Window) -> PngOptions {
+		PngOptions {
+			scale: self.frame.monitor.scale_factor_x1000,
+			compression: settings::png_compression(),
+			framing: FrameEffect::for_export(self.capture_source(), w),
+		}
+	}
 
-		self.show_snapshot();
-		self.quick_backdrop.take();
-		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection });
-	}
-	fn stop_live_samples(&mut self) {
-		self.live_task.take();
-		self.live.take();
-		self.direct_sample.take();
-	}
 	fn export(&mut self, effect: HostEffectKind, window: &mut Window, cx: &mut Context<Self>) {
 		if self.busy {
 			return;
 		}
 
 		let Some(rect) = self.core.scene_model().frozen_selection else { return };
+
+		if self.editor.as_ref().is_some_and(|e| e.dragging()) {
+			return;
+		}
+		if self.review.pending() {
+			self.message(t!("Finish or cancel the edit first."), cx);
+
+			return;
+		}
+
+		if let Some(editor) = &self.editor {
+			if editor.rendering {
+				self.queued_export = Some(effect);
+				self.busy = true;
+
+				return;
+			}
+			if editor.preview_failed {
+				self.message(t!("Preview failed. Undo the last edit and try again."), cx);
+
+				return;
+			}
+		}
+
 		let recognizing = effect == HostEffectKind::RecognizeText;
+		let options = (!recognizing).then(|| self.png_options(window));
 
 		self.busy = true;
 
-		let notice = if recognizing {
+		// Keep the editor open if recognition fails or returns no text.
+		let notice = if recognizing
+			&& self.scroll.is_none()
+			&& self.editor.as_ref().is_none_or(editor::Editor::is_empty)
+			&& self.undo_frames.is_empty()
+			&& self.redo_frames.is_empty()
+		{
 			platform::native_view(window)
 				.and_then(|view| view.window())
 				.and_then(|parent| toast::Location::hide_capture(&parent))
 		} else {
 			None
 		};
-		let progress = notice.as_ref().map(|notice| notice.present(t!("Recognizing text…")));
-
-		if recognizing && progress.is_none() {
-			self.core.handle_host_report(HostReport::StatusMessage {
-				message: t!("Recognizing text…").into(),
-			});
-			cx.notify();
-		}
-
-		let scale = self.frame.monitor.scale_factor_x1000;
 		let frame = self.frame.clone();
 		let shape = self.window_shape.clone();
 		let scroll = self.scroll.as_ref().map(|s| s.stitcher.clone());
 		let edited = self.editor.as_ref().map(|e| e.job(rect, self.style.text));
-		let source = if scroll.is_some() {
-			CaptureFrameSourceKind::ScrollCapture
-		} else if self.editable {
-			CaptureFrameSourceKind::DragRegion
-		} else if shape.is_none()
-			&& rect.width == self.frame.monitor.width
-			&& rect.height == self.frame.monitor.height
-		{
-			CaptureFrameSourceKind::FullScreen
-		} else {
-			CaptureFrameSourceKind::Window
-		};
-		let framing = (!recognizing).then(|| FrameEffect::for_export(source, window)).flatten();
-		let compression = settings::png_compression();
 		let task = cx.background_executor().spawn(async move {
 			let mask = if let Some(shape) = &shape { shape.mask().await } else { None };
 
-			if frame.format == ScreenshotFormat::Hdr && effect != HostEffectKind::RecognizeText {
+			// Never read the desktop crop or the original HDR strips for a flattened edit.
+			if let Some(options) = &options
+				&& frame.format == ScreenshotFormat::Hdr
+				&& !edited.as_ref().is_some_and(RenderJob::flattened)
+			{
 				let image = compose_hdr_export(
 					&frame,
 					rect,
 					scroll.as_deref(),
 					edited.as_ref(),
-					framing.as_ref(),
+					options.framing.as_ref(),
 					mask,
 				)?;
 
-				return Export::from_hdr(&image, effect, compression, scale);
+				return Export::from_hdr(&image, effect, options.compression, options.scale);
 			}
 
-			let has_mosaic = edited.as_ref().is_some_and(RenderJob::has_mosaic);
-			let image = if let Some(scroll) = scroll {
-				scroll
-					.lock()
-					.map_err(|_| eyre::eyre!("Scroll capture stopped."))?
-					.sdr
-					.export_snapshot()
-			} else if let Some(job) = edited {
-				job.render()?
-			} else {
-				Arc::new(
-					frame
-						.crop(rect)
-						.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?,
-				)
-			};
-			let shaped = mask.and_then(|mask| {
-				window_image::apply_rgba_shape(image.as_image(), mask, has_mosaic)
-			});
-			let window_shape = shaped.is_some();
-			let image = shaped.map_or(image, |rgba| Arc::new(RgbaExportImage::from_image(rgba)));
+			let (image, window_shape) =
+				compose_sdr_export(&frame, rect, scroll.as_deref(), edited, mask)?;
 
-			match effect {
-				HostEffectKind::RecognizeText => {
-					ocr::recognize(image.as_image()).await.map(Export::Text)
-				},
-				HostEffectKind::CopyCapture | HostEffectKind::SaveCapture => {
-					let image = if let Some(framing) = framing {
-						framing.render(image, scale, window_shape)?
-					} else {
-						image
-					};
-					let bytes = compression.encode_with_screen_scale(image.as_image(), scale)?;
-
-					if effect == HostEffectKind::CopyCapture {
-						Ok(Export::Png(bytes))
-					} else {
-						platform::save_image(ScreenshotFormat::Sdr, &bytes).map(|_| Export::Saved)
-					}
-				},
+			match options {
+				Some(options) => Export::from_png(options.encode(image, window_shape)?, effect),
+				None => Export::from_text(&image).await,
 			}
 		});
 
 		cx.spawn_in(window, async move |this, cx| {
 			let output = task.await;
-
-			drop(progress);
-
 			let _ = this.update_in(cx, |this, window, cx| {
 				this.finish_export(effect, output, notice.as_ref(), window, cx);
 			});
@@ -804,9 +807,10 @@ impl Overlay {
 			Ok(Delivery::NoText) => {
 				if let Some(notice) = notice {
 					notice.show(t!("No text found in this selection."), cx);
+					window.remove_window();
+				} else {
+					self.message(t!("No text found in this selection."), cx);
 				}
-
-				window.remove_window();
 			},
 			Err(error) => {
 				tracing::error!(%error, ?effect, "Export failed");
@@ -815,9 +819,10 @@ impl Overlay {
 					HostEffectKind::RecognizeText => {
 						if let Some(notice) = notice {
 							notice.show(ocr::failure_message(&error), cx);
+							window.remove_window();
+						} else {
+							self.message(ocr::failure_message(&error), cx);
 						}
-
-						window.remove_window();
 					},
 					HostEffectKind::CopyCapture | HostEffectKind::SaveCapture => {
 						let message = if matches!(effect, HostEffectKind::CopyCapture) {
@@ -840,7 +845,8 @@ impl Overlay {
 		let Some(r) = self.core.scene_model().frozen_selection else { return };
 		let Some(editor) = &mut self.editor else { return };
 
-		editor.revision = editor.revision.wrapping_add(1);
+		editor.scroll(r, 0.);
+		editor.invalidate_preview();
 
 		if editor.rendering {
 			return;
@@ -860,13 +866,36 @@ impl Overlay {
 				if let Some(editor) = &mut this.editor {
 					editor.rendering = false;
 
-					match result {
-						Ok(image) => editor.preview = image,
-						Err(error) => tracing::warn!(%error,"Annotation preview failed"),
-					}
-
 					if editor.revision != revision {
 						this.refresh_edit(w, cx);
+
+						return;
+					}
+
+					let queued = this.queued_export.take();
+
+					if queued.is_some() {
+						this.busy = false;
+					}
+
+					editor.preview_failed = result.is_err();
+
+					match result {
+						Ok(image) => {
+							editor.preview = image;
+
+							if let Some(effect) = queued {
+								this.export(effect, w, cx);
+							}
+						},
+						Err(error) => {
+							tracing::warn!(%error, "Annotation preview failed");
+
+							this.message(
+								t!("Preview failed. Undo the last edit and try again."),
+								cx,
+							);
+						},
 					}
 
 					cx.notify();
@@ -902,11 +931,16 @@ impl Overlay {
 			r.height.into(),
 		);
 		let edit_x = x - f64::from(r.x);
-		let edit_y = f64::from(r.y) + f64::from(r.height) - y;
+		let top = y - f64::from(r.y);
 
+		if self.review.cutting {
+			self.cut_rows(r, edit_x, top, phase, w, cx);
+
+			return;
+		}
 		if matches!(phase, Phase::Down)
 			&& tool == ToolbarItemKind::Pointer
-			&& self.editable
+			&& self.editable()
 			&& self.editor.as_ref().is_none_or(|e| e.is_empty())
 		{
 			self.transform = rsnap_capture_core::frozen_selection_transform_hit_test(
@@ -930,44 +964,11 @@ impl Overlay {
 
 			return;
 		}
-
-		if let Some(mut input) = self.transform
-			&& matches!(phase, Phase::Drag | Phase::Up)
-		{
-			input.point_x = x;
-			input.point_y = -y;
-
-			if let Some(next) = rsnap_capture_core::frozen_selection_transform_rect(input) {
-				let rect = |r: DisplayPointRect| {
-					GlobalRect::new(
-						r.x as i32,
-						(-r.y - r.height) as i32,
-						r.width as u32,
-						r.height as u32,
-					)
-				};
-				let next = rect(next);
-				let original = rect(input.initial_selection);
-
-				if next != r {
-					self.core.handle_host_report(HostReport::FreezeSnapshotCommitted {
-						selection: next,
-					});
-					cx.notify();
-				}
-				if matches!(phase, Phase::Up) && original != next {
-					self.remember_frame(original);
-					cx.notify();
-				}
-			}
-
-			if matches!(phase, Phase::Up) {
-				self.transform = None;
-			}
+		if self.transform.is_some() && matches!(phase, Phase::Drag | Phase::Up) {
+			self.transform_selection(r, x, y, phase, cx);
 
 			return;
 		}
-
 		if matches!(phase, Phase::Down)
 			&& self.editor.is_none()
 			&& let Some(image) = self.frame.crop(r)
@@ -977,23 +978,84 @@ impl Overlay {
 
 		let Some(editor) = &mut self.editor else { return };
 
+		if phase == Phase::Down
+			&& (top < 0.
+				|| top >= f64::from(r.height)
+				|| (top + f64::from(editor.offset)) * f64::from(editor.scale(r))
+					>= f64::from(editor.dimensions().1))
+		{
+			return;
+		}
 		if matches!(phase, Phase::Down) && tool == ToolbarItemKind::Text {
 			self.ime = text_input::Composition { anchor: pos, ..Default::default() };
 		}
 
+		let edit_y = f64::from(editor.bounds(r).height) - editor.source_y(r, top);
+		let r = editor.bounds(r);
 		let changed = match phase {
-			Phase::Down => editor.begin(tool, edit_x, edit_y, r, self.style),
+			Phase::Down => {
+				// A press alone does not change the image for these tools.
+				editor.begin(tool, edit_x, edit_y, r, self.style)
+					&& !matches!(tool, ToolbarItemKind::Mosaic | ToolbarItemKind::Pointer)
+			},
 			Phase::Drag => editor.drag(edit_x, edit_y, r),
-			Phase::Up => editor.end(r),
+			Phase::Up => {
+				// The release can arrive before the last drag event.
+				let sampled = matches!(tool, ToolbarItemKind::Mosaic | ToolbarItemKind::Pointer)
+					&& editor.drag(edit_x, edit_y, r);
+
+				// Clear a transient rectangle even if it shrank below the minimum size.
+				editor.end(r) || sampled
+			},
 			Phase::Move => false,
 		};
 
 		if changed {
-			if editor.can_undo() {
+			if phase == Phase::Up && editor.can_undo() && !editor.can_redo() {
 				self.redo_frames.clear();
 			}
 
 			self.refresh_edit(w, cx);
+		}
+	}
+	fn transform_selection(
+		&mut self,
+		r: GlobalRect,
+		x: f64,
+		y: f64,
+		phase: Phase,
+		cx: &mut Context<Self>,
+	) {
+		let mut input = self.transform.expect("active selection transform");
+
+		input.point_x = x;
+		input.point_y = -y;
+
+		if let Some(next) = rsnap_capture_core::frozen_selection_transform_rect(input) {
+			let rect = |r: DisplayPointRect| {
+				GlobalRect::new(
+					r.x as i32,
+					(-r.y - r.height) as i32,
+					r.width as u32,
+					r.height as u32,
+				)
+			};
+			let next = rect(next);
+			let original = rect(input.initial_selection);
+
+			if next != r {
+				self.core
+					.handle_host_report(HostReport::FreezeSnapshotCommitted { selection: next });
+				cx.notify();
+			}
+			if matches!(phase, Phase::Up) && original != next {
+				self.remember_frame(original);
+				cx.notify();
+			}
+		}
+
+		if matches!(phase, Phase::Up) {
+			self.transform = None;
 		}
 	}
 	fn start_scroll(&mut self, w: &Window, cx: &mut Context<Self>) {
@@ -1155,7 +1217,7 @@ impl Overlay {
 		cx.notify();
 	}
 	fn center(&mut self, cx: &mut Context<Self>) {
-		if !self.editable
+		if !self.editable()
 			|| self.transform.is_some()
 			|| self.busy
 			|| self.scroll.is_some()
@@ -1196,42 +1258,66 @@ impl Overlay {
 		})
 		.detach();
 	}
-	fn remember_frame(&mut self, original: GlobalRect) {
+	// Keep the edit history with the selection, without retaining an obsolete preview.
+	fn take_frame_editor(&mut self, keep_redo: bool) -> Option<editor::Editor> {
 		self.edit_task = None;
-		self.editor = None;
 
-		self.undo_frames.push(original);
+		let mut editor = self.editor.take()?;
+
+		if !keep_redo {
+			editor.clear_redo();
+		}
+		if !editor.can_undo() && !editor.can_redo() {
+			return None;
+		}
+
+		editor.rendering = false;
+		editor.preview = editor::Preview::Native;
+
+		Some(editor)
+	}
+	fn remember_frame(&mut self, original: GlobalRect) {
+		let editor = self.take_frame_editor(false);
+
+		self.undo_frames.push((original, editor));
 		self.redo_frames.clear();
 	}
 	fn step_frame(&mut self, redo: bool) {
-		let Some(current) = self.core.scene_model().frozen_selection else { return };
-		let next = if redo {
-			let Some((rect, editor)) = self.redo_frames.pop() else { return };
-
-			self.undo_frames.push(current);
-
-			self.editor = editor;
-
-			rect
-		} else {
-			let Some(rect) = self.undo_frames.pop() else { return };
-			let mut editor = self.editor.take().filter(|e| e.can_redo());
-
-			if let Some(e) = &mut editor {
-				e.rendering = false;
-				e.preview = None;
-			}
-
-			self.redo_frames.push((current, editor));
-
-			rect
+		let Some(current) = self.core.scene_model().frozen_selection else {
+			return;
 		};
+		let next = if redo { self.redo_frames.pop() } else { self.undo_frames.pop() };
+		let Some((rect, editor)) = next else {
+			return;
+		};
+		let previous = (current, self.take_frame_editor(true));
 
-		self.edit_task = None;
+		if redo {
+			self.undo_frames.push(previous);
+		} else {
+			self.redo_frames.push(previous);
+		}
 
-		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection: next });
+		self.editor = editor;
+
+		self.review.reset();
+		self.core.handle_host_report(HostReport::FreezeSnapshotCommitted { selection: rect });
 	}
 	fn tool(&mut self, item: ToolbarItemKind, w: &mut Window, cx: &mut Context<Self>) {
+		if self.busy || self.editor.as_ref().is_some_and(|e| e.dragging()) {
+			return;
+		}
+		if item == ToolbarItemKind::Scroll && self.scroll.is_some() {
+			self.finish_scroll(w, cx);
+
+			return;
+		}
+		if item.is_mode_tool()
+			|| item == ToolbarItemKind::Scroll
+			|| item == ToolbarItemKind::AutoCenter
+		{
+			self.review.reset();
+		}
 		if item == ToolbarItemKind::AutoCenter {
 			self.center(cx);
 
@@ -1240,7 +1326,7 @@ impl Overlay {
 
 		let history = matches!(item, ToolbarItemKind::Undo | ToolbarItemKind::Redo);
 
-		if history && (self.busy || self.scroll.is_some() || self.transform.is_some()) {
+		if history && (self.review.pending() || self.scroll.is_some() || self.transform.is_some()) {
 			return;
 		}
 
@@ -1271,6 +1357,11 @@ impl Overlay {
 
 		let stroke = &event.keystroke;
 
+		if self.review_key(event, window, cx) {
+			cx.stop_propagation();
+
+			return;
+		}
 		if stroke.modifiers.platform && stroke.key == "z" {
 			self.tool(
 				if stroke.modifiers.shift { ToolbarItemKind::Redo } else { ToolbarItemKind::Undo },
@@ -1321,7 +1412,7 @@ impl Overlay {
 
 		let event = match stroke.key.as_str() {
 			"escape" => HostEvent::CancelRequested,
-			"space" => HostEvent::CopyRequested,
+			"space" if !stroke.modifiers.modified() => HostEvent::CopyRequested,
 			"s" if stroke.modifiers.platform => HostEvent::SaveRequested,
 			"tab" => HostEvent::ToggleLoupe,
 			_ => return,
@@ -1380,6 +1471,38 @@ pub(super) enum Phase {
 	Move,
 }
 
+fn compose_sdr_export(
+	frame: &DesktopFrame,
+	rect: GlobalRect,
+	scroll: Option<&Mutex<ScrollImages>>,
+	edited: Option<RenderJob>,
+	mask: Option<&CGImage>,
+) -> Result<(Arc<RgbaExportImage>, bool)> {
+	if let Some(scroll) = scroll {
+		let image = scroll
+			.lock()
+			.map_err(|_| eyre::eyre!("Scroll capture stopped."))?
+			.sdr
+			.export_snapshot();
+
+		return Ok((image, false));
+	}
+	if let Some(job) = edited {
+		return Ok((job.render_for_export(mask)?, mask.is_some()));
+	}
+
+	let image =
+		frame.crop(rect).ok_or_else(|| eyre::eyre!("The selection is outside the display."))?;
+
+	if let Some(shaped) =
+		mask.and_then(|window| window_image::apply_rgba_shape(image.as_image(), window, false))
+	{
+		Ok((Arc::new(RgbaExportImage::from_image(shaped)), true))
+	} else {
+		Ok((Arc::new(image), false))
+	}
+}
+
 fn compose_hdr_export(
 	frame: &DesktopFrame,
 	rect: GlobalRect,
@@ -1404,16 +1527,7 @@ fn compose_hdr_export(
 			.ok_or_else(|| eyre::eyre!("The selection is outside the display."))?
 	};
 
-	if let Some(mask) = mask {
-		let has_mosaic = edited.is_some_and(RenderJob::has_mosaic);
-		let edited = hdr::compose(source, edited, None, false, scale)?;
-		let shaped = window_image::apply_shape(&edited, mask, has_mosaic);
-		let window_shape = shaped.is_some();
-
-		hdr::compose(shaped.unwrap_or(edited), None, framing, window_shape, scale)
-	} else {
-		hdr::compose(source, edited, framing, false, scale)
-	}
+	hdr::compose(source, edited, framing, mask, scale)
 }
 
 fn plain_frozen_tool(stroke: &Keystroke) -> Option<ToolbarItemKind> {

@@ -74,7 +74,7 @@ pub(super) fn candidates() -> Result<Vec<Candidate>, String> {
 
 pub(super) async fn resolve(
 	candidates: Vec<Candidate>,
-	content: Option<&SCShareableContent>,
+	content: &SCShareableContent,
 ) -> Vec<WindowRect> {
 	let mut windows = Vec::with_capacity(candidates.len());
 
@@ -83,7 +83,6 @@ pub(super) async fn resolve(
 			Candidate::Window(id, rect) => (Some(id), rect),
 			Candidate::MenuBar(rect) => (None, rect),
 			Candidate::Dock(id) => {
-				let Some(content) = content else { continue };
 				let Some(dock) = (unsafe { content.windows().iter().find(|w| w.windowID() == id) })
 				else {
 					continue;

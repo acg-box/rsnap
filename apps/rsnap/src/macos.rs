@@ -47,12 +47,11 @@ use objc2_core_graphics::CGPreflightScreenCaptureAccess;
 use objc2_foundation::NSString;
 use objc2_foundation::NSURL;
 
-use capture::StreamPurpose;
 use ocr::{ARGUMENT, paddle};
 use overlay::Overlay;
 use overlay::Recovery;
 use settings::Settings;
-use settings::{Pane, QuickEscape, Shortcuts};
+use settings::{Pane, SelectionKeys, Shortcuts};
 use status::StatusMenu;
 use updater::Updater;
 
@@ -60,7 +59,6 @@ use updater::Updater;
 enum Command {
 	Hotkey(u32),
 	Capture,
-	Quick,
 	Settings(Option<Pane>),
 	GettingStarted,
 	OpenFolder,
@@ -164,13 +162,14 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 
 		while let Ok(mut command) = rx.recv().await {
 			if let Command::Hotkey(id) = command {
-				if QuickEscape::matches(id) {
+				if let Some(event) = SelectionKeys::event(id) {
 					if let Some(w) = overlay {
-						let _ = w.update(cx, |overlay, w, cx| overlay.cancel_quick(w, cx));
+						let _ = w.update(cx, |overlay, w, cx| overlay.selection_key(event, w, cx));
 					}
 
 					continue;
 				}
+
 				if preferences.is_some_and(|w| {
 					w.update(cx, |settings, _, cx| settings.record_registered(id, cx))
 						.unwrap_or(false)
@@ -185,15 +184,8 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 				command = action;
 			}
 
-			if matches!(command, Command::Capture | Command::Quick) {
-				if overlay.is_some_and(|w| {
-					w.update(cx, |overlay, window, _| {
-						if matches!(command, Command::Quick) {
-							overlay.dismiss_quick(window);
-						}
-					})
-					.is_ok()
-				}) {
+			if matches!(command, Command::Capture) {
+				if overlay.is_some_and(|w| w.read_with(cx, |_, _| ()).is_ok()) {
 					continue;
 				}
 				if !CGPreflightScreenCaptureAccess() {
@@ -240,22 +232,17 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 						)
 					});
 				},
-				Command::Capture | Command::Quick => {
-					let quick = matches!(command, Command::Quick);
-					let result = acquire_overlay(quick, &shortcuts, cx).await;
+				Command::Capture => match acquire_overlay(&shortcuts, cx).await {
+					Ok(w) => {
+						tray.show_capture_error(None);
 
-					match result {
-						Ok(w) => {
-							tray.show_capture_error(None);
+						overlay = Some(w);
+					},
+					Err(e) => {
+						tracing::warn!(error=%e,"Cannot open the capture overlay");
 
-							overlay = Some(w);
-						},
-						Err(e) => {
-							tracing::warn!(error=%e,"Cannot open the capture overlay");
-
-							tray.show_capture_error(Some(&e));
-						},
-					}
+						tray.show_capture_error(Some(&e));
+					},
 				},
 			}
 		}
@@ -278,7 +265,6 @@ fn listen_for_hotkeys(tx: Sender<Command>) {
 }
 
 async fn acquire_overlay(
-	quick: bool,
 	shortcuts: &Rc<RefCell<Shortcuts>>,
 	cx: &mut AsyncApp,
 ) -> std::result::Result<WindowHandle<Overlay>, String> {
@@ -294,7 +280,6 @@ async fn acquire_overlay(
 		t!("Could not read the screen. Try taking another screenshot.").to_owned()
 	};
 	let (frame, prepare) = capture::begin_selection(
-		quick,
 		MainThreadMarker::new().expect("capture starts on the main thread"),
 	)
 	.map_err(capture_error)?;
@@ -322,51 +307,42 @@ async fn acquire_overlay(
 			..Default::default()
 		};
 
-		cx.open_window(options, |w, cx| cx.new(|cx| Overlay::new(frame, quick, previous, w, cx)))
+		cx.open_window(options, |w, cx| cx.new(|cx| Overlay::new(frame, previous, w, cx)))
 			.map_err(window_error)
 	})?;
 	let (native, surface) = handle
-		.update(cx, |overlay, w, cx| {
-			if !quick {
-				overlay.start_live_samples(StreamPurpose::DirectPointer, w, cx);
-			}
-
+		.update(cx, |_, w, _| {
 			let view = platform::native_view(w)?;
 
 			Some((view.window()?, Message::retain(view)))
 		})
 		.map_err(window_error)?
 		.ok_or_else(|| t!("The capture window was closed."))?;
-	// Keep the window unordered and the global Escape key free until pixels and
-	// targets are ready. This also leaves transient menus in the snapshot.
+	// Leave the source app's keyboard and transient menus alone until the still is ready.
 	let prepared = prepare.await.map_err(capture_error).and_then(|frame| {
 		if native.screen().and_then(|s| capture::display_id(&s)) != Some(frame.monitor.id) {
 			return Err(t!("The selected display disconnected.").to_owned());
 		}
 
-		let escape = quick.then(|| QuickEscape::register(shortcuts)).transpose().map_err(|e| {
-			tracing::warn!(%e, "Quick selection Escape shortcut unavailable");
+		let keys = SelectionKeys::register(shortcuts)?;
+		let recovery = Recovery::arm().map_err(|e| {
+			tracing::warn!(%e, "Screenshot recovery unavailable");
 
-			t!("Quick Screenshot could not use Esc. Try New Screenshot.").to_owned()
-		})?;
-		let recovery = quick.then(Recovery::arm).transpose().map_err(|e| {
-			tracing::warn!(%e, "Quick Screenshot recovery unavailable");
-
-			t!("Could not start Quick Screenshot. Try again.").to_owned()
+			t!("Could not open the screenshot window. Try again.").to_owned()
 		})?;
 
-		Ok((frame, escape.zip(recovery)))
+		Ok((frame, keys, recovery))
 	});
-	let (frame, quick_session) = prepared.inspect_err(|_| {
+	let (frame, keys, recovery) = prepared.inspect_err(|_| {
 		let _ = handle.update(cx, |_, window, _| window.remove_window());
 	})?;
 
 	handle
-		.update(cx, |overlay, _, _| overlay.prepare_selection(frame, quick_session))
+		.update(cx, |overlay, _, _| overlay.prepare_selection(frame, Some((keys, recovery))))
 		.map_err(window_error)?;
 
 	// AppKit reports a resize and move synchronously. GPUI must be able to receive both.
-	platform::configure_overlay(&native, &surface, quick);
+	platform::configure_overlay(&native, &surface);
 
 	handle
 		.update(cx, |overlay, window, cx| {

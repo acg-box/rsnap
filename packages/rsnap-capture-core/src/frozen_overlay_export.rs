@@ -129,6 +129,15 @@ pub fn render_frozen_overlay_export_rgba(
 ) -> Result<RgbaImage> {
 	let image = rgba_image_from_bytes(width, height, rgba)?;
 
+	render_frozen_overlay_image(image, selection, elements)
+}
+
+/// Apply annotations to an owned RGBA image without copying its pixels.
+pub fn render_frozen_overlay_image(
+	image: RgbaImage,
+	selection: DisplayPointRect,
+	elements: &[FrozenOverlayExportElement],
+) -> Result<RgbaImage> {
 	render_annotations(image, selection, elements, None)
 }
 

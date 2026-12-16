@@ -235,16 +235,18 @@ impl CaptureSessionCore {
 				self.toolbar_item(ToolbarItemKind::Pen, true),
 				self.toolbar_item(ToolbarItemKind::Arrow, true),
 				self.toolbar_item(ToolbarItemKind::Text, self.config.allow_text_input),
-				self.toolbar_item(ToolbarItemKind::Mosaic, true),
 				self.toolbar_item(ToolbarItemKind::Spotlight, true),
-				self.toolbar_item(ToolbarItemKind::Undo, false),
-				self.toolbar_item(ToolbarItemKind::Redo, false),
+				self.toolbar_item(ToolbarItemKind::Mosaic, true),
 				self.toolbar_item(ToolbarItemKind::AutoCenter, true),
 			];
 
 			if self.frozen_selection_editable {
 				items.push(self.toolbar_item(ToolbarItemKind::Scroll, true));
 			}
+
+			items.push(self.toolbar_item(ToolbarItemKind::Undo, false));
+			items.push(self.toolbar_item(ToolbarItemKind::Redo, false));
+
 			if self.config.allow_text_input {
 				items.push(self.toolbar_item(ToolbarItemKind::Ocr, true));
 			}

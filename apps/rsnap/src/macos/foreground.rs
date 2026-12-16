@@ -26,7 +26,7 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSAttributedString, NSDictionary, NSPoint, NSRect, NSString};
 use objc2_quartz_core::{CALayer, CATransaction};
 
-use crate::macos::overlay::chrome::TOOLBAR_HEIGHT;
+use crate::macos::overlay::chrome::{BUTTON_PITCH, TOOLBAR_HEIGHT};
 use crate::macos::selection;
 use rsnap_capture_core::Rgb;
 
@@ -183,7 +183,7 @@ impl Chrome {
 		let cg = g.CGContext();
 		let row = f64::from(TOOLBAR_HEIGHT);
 		let scale = row / 34.;
-		let pitch = 28. * scale;
+		let pitch = f64::from(BUTTON_PITCH);
 		let start = w * 0.5 - (items.len() - 1) as f64 * pitch * 0.5;
 		let center_y = if above { row * 0.5 } else { h - row * 0.5 };
 
@@ -332,6 +332,7 @@ impl Foreground {
 		}
 	}
 
+	#[cfg(feature = "hud-bench")]
 	pub fn sample(&self, rgb: Option<Rgb>) {
 		let mut chrome = self.ivars().chrome.borrow_mut();
 

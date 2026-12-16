@@ -3,7 +3,6 @@
 import argparse
 from lib.desktop_session import protect_desktop
 from contextlib import contextmanager
-import json
 import os
 from pathlib import Path
 import plistlib
@@ -24,7 +23,7 @@ SMOKE_DOMAIN = "box.acg.rsnap.smoke"
 @contextmanager
 def smoke_host(app, overrides):
     """Give a supplied app its own defaults domain before passing test settings."""
-    settings = {"quickScreenshotHotkey": "Control-Option-Shift-Q", **overrides}
+    settings = {"captureHotkey": "Control-Option-Shift-X", **overrides}
     args = [part for key, value in settings.items() for part in ("-" + key, str(value))]
     with (app / "Contents/Info.plist").open("rb") as source:
         info = plistlib.load(source)
@@ -73,6 +72,12 @@ def await_match(events, pattern):
                if row.get("kCGWindowOwnerPID") == host.pid and row["kCGWindowLayer"] > 100]
     raise RuntimeError(f"Timed out waiting for {pattern}. Last event: {last}. "
                        f"Host exit={host.poll()}, overlay bounds={windows}")
+
+
+def start_capture(events):
+    # Let the source app keep focus and any open menu until selection ends.
+    system_events("key code 7 using {control down, option down, shift down}")
+    return await_match(events, r"captureID=(\d+) event=capture_timing\.start_capture ")[1]
 
 
 def cases(width, height, scale):
@@ -192,8 +197,7 @@ def smoke(app, tmp, processes, settings, probe):
     started = monotonic()
     for sequence, (name, direction, start, end) in enumerate(cases(width, height, scale), 1):
         t0 = monotonic()
-        system_events("key code 7 using {control down, option down, shift down}")
-        capture = await_match(events, r"captureID=(\d+) event=capture_timing\.start_capture ")[1]
+        capture = start_capture(events)
         live = monotonic()
         drag(probe, start, end)
         frozen = await_match(events, rf"captureID={capture} event=capture_timing\.frozen_first_display_handoff .*")[0]
@@ -222,7 +226,7 @@ def main():
     subprocess.run(["python3", LIB / "session-unlocked.py"], check=True)
     processes = []
     with tempfile.TemporaryDirectory(prefix="rsnap-edges-") as tmp:
-        overrides = dict(outputDirectory=tmp, captureHotkey="Control-Option-Shift-X",
+        overrides = dict(outputDirectory=tmp,
                          outputFilenamePrefix="edge", outputNaming="sequence", captureFrameEffectEnabled="NO")
         with smoke_host(args.app.resolve(), overrides) as (app, settings):
             try:

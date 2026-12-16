@@ -16,7 +16,7 @@ use objc2_core_image::{CIContext, CIImage};
 use objc2_foundation::NSDictionary;
 use objc2_foundation::NSNumber;
 
-use crate::macos::{editor::RenderJob, frame_effect::FrameEffect};
+use crate::macos::{capture::window_image, editor::RenderJob, frame_effect::FrameEffect};
 use rsnap_capture_core::RectPoints;
 
 pub(super) static CI_CONTEXT: std::sync::LazyLock<Retained<CIContext>> =
@@ -73,60 +73,22 @@ pub(super) fn compose(
 	source: CFRetained<CGImage>,
 	edits: Option<&RenderJob>,
 	frame: Option<&FrameEffect>,
-	window_shape: bool,
+	window: Option<&CGImage>,
 	scale: u32,
 ) -> Result<CFRetained<CGImage>> {
-	let layer = edits.map(RenderJob::layer).transpose()?.flatten();
-
-	if frame.is_none() && layer.is_none() {
-		return Ok(source);
-	}
-
-	let width = CGImage::width(Some(&source));
-	let height = CGImage::height(Some(&source));
-	let (context, rect) = if let Some(frame) = frame {
-		let (plan, background) =
-			frame.background_for_hdr(width as u32, height as u32, scale, window_shape)?;
-		let context = canvas(background.width() as usize, background.height() as usize)?;
-		let background = sdr_layer(background.as_image())?;
-
-		CGContext::draw_image(
-			Some(&context),
-			bounds(CGImage::width(Some(&background)), CGImage::height(Some(&background))),
-			Some(&background),
-		);
-
-		let rect = CGRect::new(
-			CGPoint::new(
-				plan.image_rect.x.round(),
-				plan.canvas_height - plan.image_rect.y.round() - height as f64,
-			),
-			CGSize::new(width as f64, height as f64),
-		);
-
-		if !window_shape {
-			let path = unsafe {
-				CGPath::with_rounded_rect(rect, plan.corner_radius, plan.corner_radius, ptr::null())
-			};
-
-			CGContext::add_path(Some(&context), Some(&path));
-			CGContext::clip(Some(&context));
-		}
-
-		(context, rect)
-	} else {
-		(canvas(width, height)?, bounds(width, height))
+	let Some(window) = window else {
+		return paint(source, edits, frame, false, scale);
 	};
+	// Apply the native alpha before solid masks so they stay opaque.
+	let (base, overlay) = if edits.is_some_and(RenderJob::has_redactions) {
+		(source, edits)
+	} else {
+		(paint(source, edits, None, false, scale)?, None)
+	};
+	let shaped = window_image::apply_shape(&base, window, edits.is_some_and(RenderJob::has_mosaic));
+	let window_shape = shaped.is_some();
 
-	CGContext::draw_image(Some(&context), rect, Some(&source));
-
-	if let Some(layer) = layer {
-		let layer = sdr_layer(&layer)?;
-
-		CGContext::draw_image(Some(&context), rect, Some(&layer));
-	}
-
-	image(&context)
+	paint(shaped.unwrap_or(base), overlay, frame, window_shape, scale)
 }
 
 pub(super) fn encode(source: &CGImage) -> Result<Vec<u8>> {
@@ -252,6 +214,66 @@ pub(super) fn sdr_layer(bitmap: &RgbaImage) -> Result<CFRetained<CGImage>> {
 	.ok_or_eyre("Invalid annotation image.")
 }
 
+fn paint(
+	source: CFRetained<CGImage>,
+	edits: Option<&RenderJob>,
+	frame: Option<&FrameEffect>,
+	window_shape: bool,
+	scale: u32,
+) -> Result<CFRetained<CGImage>> {
+	let layer = edits.map(RenderJob::layer).transpose()?.flatten();
+
+	if frame.is_none() && layer.is_none() {
+		return Ok(source);
+	}
+
+	let width = CGImage::width(Some(&source));
+	let height = CGImage::height(Some(&source));
+	let (context, rect) = if let Some(frame) = frame {
+		let (plan, background) =
+			frame.background_for_hdr(width as u32, height as u32, scale, window_shape)?;
+		let context = canvas(background.width() as usize, background.height() as usize)?;
+		let background = sdr_layer(background.as_image())?;
+
+		CGContext::draw_image(
+			Some(&context),
+			bounds(CGImage::width(Some(&background)), CGImage::height(Some(&background))),
+			Some(&background),
+		);
+
+		let rect = CGRect::new(
+			CGPoint::new(
+				plan.image_rect.x.round(),
+				plan.canvas_height - plan.image_rect.y.round() - height as f64,
+			),
+			CGSize::new(width as f64, height as f64),
+		);
+
+		if !window_shape {
+			let path = unsafe {
+				CGPath::with_rounded_rect(rect, plan.corner_radius, plan.corner_radius, ptr::null())
+			};
+
+			CGContext::add_path(Some(&context), Some(&path));
+			CGContext::clip(Some(&context));
+		}
+
+		(context, rect)
+	} else {
+		(canvas(width, height)?, bounds(width, height))
+	};
+
+	CGContext::draw_image(Some(&context), rect, Some(&source));
+
+	if let Some(layer) = layer {
+		let layer = sdr_layer(&layer)?;
+
+		CGContext::draw_image(Some(&context), rect, Some(&layer));
+	}
+
+	image(&context)
+}
+
 fn bounds(width: usize, height: usize) -> CGRect {
 	CGRect::new(CGPoint::ZERO, CGSize::new(width as f64, height as f64))
 }
@@ -374,7 +396,7 @@ mod tests {
 		editor.end(selection);
 
 		let edit = editor.job(selection, Default::default());
-		let edited = hdr::compose(source.clone(), Some(&edit), None, false, 1_000).unwrap();
+		let edited = hdr::compose(source.clone(), Some(&edit), None, None, 1_000).unwrap();
 		let strip = hdr::bottom_strip(&edited, 32).unwrap();
 		let result = hdr::stitch(&[source, strip]).unwrap();
 		let cropped = CGImage::with_image_in_rect(

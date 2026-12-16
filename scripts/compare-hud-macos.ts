@@ -23,7 +23,7 @@ execFileSync('python3', [join(root, 'scripts/smoke/lib/session-unlocked.py')], {
 });
 execFileSync(
 	'cargo',
-	['build', '--profile', 'final-release', '--locked', '-p', 'rsnap', '--features', 'hud-bench'],
+	['build', '--release', '--locked', '-p', 'rsnap', '--features', 'hud-bench'],
 	{ cwd: root, stdio: 'inherit' },
 );
 const metadata: unknown = JSON.parse(
@@ -35,7 +35,7 @@ const metadata: unknown = JSON.parse(
 if (!isRecord(metadata) || typeof metadata.target_directory !== 'string')
 	throw new Error('Missing Cargo target directory');
 const target = metadata.target_directory;
-const binary = join(target, 'final-release/rsnap');
+const binary = join(target, 'release/rsnap');
 if (flags.includes('--check')) {
 	if (flags.some((flag) => !['--check', '--rust-only'].includes(flag)))
 		throw new Error('--check runs the full Rust suite and takes no scenario flags');
