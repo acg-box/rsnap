@@ -3,7 +3,7 @@ const navigation = document.querySelector('.demo-chapters');
 const chapterList = navigation.querySelector('ol');
 const chapterTrack = video.querySelector('track[kind="chapters"]');
 
-// The silent walkthrough uses captions for instructions, including shortcuts.
+// Keep the shortcut instructions visible with the sound off.
 video.querySelector('track[kind="captions"]').track.mode = 'showing';
 
 function openLinkedDisclosure(hash) {

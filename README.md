@@ -29,7 +29,7 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 
 ## What’s new in v0.5.0
 
-Use **New Screenshot** (default **⌥X**) for all captures, including open menus. The v0.4.9 demo shows the older toolbar and a separate menu shortcut.
+Use **New Screenshot** (default **⌥X**) for all captures, including open menus. The narrated walkthrough shows the v0.4.9 toolbar with updated shortcuts.
 
 Rsnap freezes the screen and keeps the current app in focus while you select. The eyedropper and magnifier read the same frozen image. After you select, the editor takes keyboard focus. Choose **Scroll** to capture live content as you scroll.
 

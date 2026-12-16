@@ -1,24 +1,12 @@
 const preview = document.querySelector('.scroll-preview video');
-const toggle = document.querySelector('.scroll-preview button');
 const videos = document.querySelectorAll('video');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function playPreview() {
-	// Autoplay can be blocked. The poster and play button still work.
-	void preview.play().catch(() => {});
+function play(video) {
+	// If autoplay is blocked, the poster and play button still work.
+	void video.play().catch(() => {});
 }
 
-toggle.hidden = false;
-toggle.addEventListener('click', () => {
-	if (preview.paused) playPreview();
-	else preview.pause();
-});
-preview.addEventListener('play', () => {
-	toggle.textContent = 'Pause preview';
-});
-preview.addEventListener('pause', () => {
-	toggle.textContent = preview.ended ? 'Replay preview' : 'Play preview';
-});
 for (const video of videos) {
 	video.addEventListener('play', () => {
 		for (const other of videos) {
@@ -26,6 +14,26 @@ for (const video of videos) {
 		}
 	});
 }
-reducedMotion.addEventListener('change', () => preview.pause());
 
-if (!reducedMotion.matches && !location.hash) playPreview();
+// Keep controls below the silent clips so they never cover the instructions.
+for (const figure of document.querySelectorAll('.scroll-preview, .edit-preview')) {
+	const video = figure.querySelector('video');
+	const button = figure.querySelector('button');
+	const label = video === preview ? 'preview' : 'edit';
+	const toggle = () => (video.paused ? play(video) : video.pause());
+	const update = () => {
+		const action = video.ended ? 'Replay' : video.paused ? 'Play' : 'Pause';
+		button.textContent = action + ' ' + label;
+	};
+
+	video.controls = false;
+	button.hidden = false;
+	button.addEventListener('click', toggle);
+	video.addEventListener('click', toggle);
+	video.addEventListener('play', update);
+	video.addEventListener('pause', update);
+	video.addEventListener('ended', update);
+}
+
+reducedMotion.addEventListener('change', () => preview.pause());
+if (!reducedMotion.matches && !location.hash) play(preview);

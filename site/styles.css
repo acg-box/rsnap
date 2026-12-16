@@ -172,9 +172,9 @@ dd {
 
 .hero-content {
 	display: grid;
-	grid-template-columns: 0.92fr 1.08fr;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	align-items: center;
-	gap: 2rem;
+	gap: clamp(2rem, 5vw, 4.6rem);
 	padding-block: clamp(2.75rem, 5vw, 5rem);
 }
 
@@ -194,11 +194,14 @@ dd {
 	line-height: 1.48;
 }
 
-.scroll-preview {
+.scroll-preview,
+.edit-preview {
 	margin: 0;
 }
 
-.scroll-preview video {
+.scroll-preview video,
+.edit-preview video {
+	cursor: pointer;
 	display: block;
 	width: 100%;
 	height: auto;
@@ -223,7 +226,7 @@ dd {
 	box-shadow: none;
 }
 
-.scroll-preview button {
+:is(.scroll-preview, .edit-preview) button {
 	border: 0;
 	min-height: var(--touch-target);
 	min-width: 7.5rem;
@@ -235,7 +238,7 @@ dd {
 	cursor: pointer;
 }
 
-.scroll-preview button:hover {
+:is(.scroll-preview, .edit-preview) button:hover {
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
@@ -334,11 +337,15 @@ dd {
 	font-weight: 650;
 }
 
-.edit video {
-	display: block;
-	width: 100%;
-	height: auto;
-	border-radius: var(--control-radius);
+.edit-preview {
+	text-align: center;
+}
+
+.edit-preview button {
+	color: var(--blue);
+}
+
+.edit-preview video {
 	background: var(--ice);
 }
 

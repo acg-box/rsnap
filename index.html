@@ -116,20 +116,23 @@
 						<a href="#demo">55s walkthrough</a>
 					</p>
 				</div>
-				<video
-					controls muted playsinline preload="none" width="1200" height="700"
-					poster="./site/media/rsnap-collapse.webp"
-					src="./site/media/rsnap-collapse.mp4"
-					aria-labelledby="edit-title"
-					aria-describedby="edit-instructions"
-				>
-					<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt" />
-				</video>
+				<figure class="edit-preview">
+					<video
+						controls muted playsinline preload="none" width="1200" height="700"
+						poster="./site/media/rsnap-collapse.webp"
+						src="./site/media/rsnap-collapse.mp4"
+						aria-labelledby="edit-title"
+						aria-describedby="edit-instructions"
+					>
+						<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt" />
+					</video>
+					<figcaption><button type="button" hidden>Play edit</button></figcaption>
+				</figure>
 			</section>
 
 			<section class="demo" id="demo" aria-labelledby="demo-title">
 				<div class="rail">
-					<h2 id="demo-title">Rsnap in action · v0.4.9</h2>
+					<h2 id="demo-title">Rsnap in action</h2>
 				</div>
 				<video
 					controls
@@ -165,9 +168,8 @@
 					</nav>
 					<div class="demo-actions">
 						<p class="media-note" id="demo-note">
-							The demo shows the older toolbar and menu shortcut. In v0.5.0, press
-							<kbd aria-label="Option X">⌥X</kbd> for open menus too.
-							Silent video with English captions and an AI-generated Kyoto scene.
+							Recorded with the v0.4.9 toolbar. The shortcuts and captions reflect v0.5.0.
+							The English narration and Kyoto scene were generated with AI.
 						</p>
 						<a
 							class="button button-primary"

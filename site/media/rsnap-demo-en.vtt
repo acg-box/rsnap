@@ -1,52 +1,56 @@
 WEBVTT
 
-00:00.000 --> 00:03.900
-Press ⌥X, then Tab to inspect a color.
+00:00.000 --> 00:02.900
+Point at the photo to read its color code.
 
-00:04.000 --> 00:06.950
+00:02.900 --> 00:05.100
+Press Tab for a closer look.
+
+00:05.100 --> 00:06.950
 Drag to select an area.
 
 00:07.000 --> 00:11.500
-Draw an arrow to point out a detail.
+Draw an arrow to call out a detail.
 
-00:11.600 --> 00:14.300
-Use the pen to underline text.
+00:12.100 --> 00:14.400
+Use the pen to underline something.
 
-00:14.400 --> 00:17.400
-Add a note with the Text tool.
+00:14.800 --> 00:17.500
+Add a text note right on the image.
 
-00:17.500 --> 00:20.900
-Mosaic can pixelate part of the image.
+00:18.150 --> 00:20.350
+Hide text with Mosaic.
 
-00:21.000 --> 00:22.500
-Press ⌘Z to undo.
+00:20.400 --> 00:22.140
+Undo with ⌘Z.
 
-00:22.600 --> 00:24.950
-Spotlight dims the rest.
+00:22.150 --> 00:24.950
+Spotlight dims everything around your selection.
 
-00:25.000 --> 00:27.500
-Leave space around the subject.
+00:25.000 --> 00:27.200
+Leave room around the subject.
 
-00:27.600 --> 00:29.950
-Press C to center it.
+00:27.250 --> 00:29.950
+Press C to center it inside the selection.
 
-00:30.000 --> 00:33.000
-With a menu open, press ⌥⇧X.
+00:30.000 --> 00:33.250
+With the menu open, press ⌥X.
 
-00:33.100 --> 00:35.950
-Drag to select the menu.
+00:33.300 --> 00:35.950
+The menu stays visible while you select it.
 
 00:36.000 --> 00:39.400
 Select the area, then click Scroll.
 
-00:39.500 --> 00:44.500
-Scroll down. Watch the preview grow.
+00:39.800 --> 00:44.650
+Scroll down the page.
+The preview on the right grows as you go.
 
-00:44.600 --> 00:48.950
+00:45.400 --> 00:48.950
 Press ⌘S to save the long screenshot.
 
-00:49.000 --> 00:51.200 line:5%
+00:49.000 --> 00:51.600 line:5%
 Press R to copy the text.
 
-00:51.300 --> 00:54.950 line:5%
-Paste the text from PaddleOCR.
+00:51.750 --> 00:54.950 line:5%
+Paste the text PaddleOCR copied.
