@@ -8,7 +8,7 @@ Capture a long page on your Mac. Keep the lines that matter and mark where you s
 
 **[Download for macOS](https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip)** ·
 [See the 12s edit](https://acg-box.github.io/rsnap/#edit) ·
-[Watch the 55s walkthrough](https://acg-box.github.io/rsnap/#demo) ·
+[Watch the 31s walkthrough](https://acg-box.github.io/rsnap/#demo) ·
 [Get started](#take-your-first-screenshot)
 
 Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
@@ -29,7 +29,7 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 
 ## What’s new in v0.5.0
 
-Use **New Screenshot** (default **⌥X**) for all captures, including open menus. The narrated walkthrough shows the v0.4.9 toolbar with updated shortcuts.
+Use **New Screenshot** (default **⌥X**) for all captures, including open menus.
 
 Rsnap freezes the screen and keeps the current app in focus while you select. The eyedropper and magnifier read the same frozen image. After you select, the editor takes keyboard focus. Choose **Scroll** to capture live content as you scroll.
 

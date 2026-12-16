@@ -1,16 +1,19 @@
 WEBVTT
 
-00:00.000 --> 00:02.200
-Three rows become one divider.
+00:00.000 --> 00:03.200 line:3%
+Scroll through the log.
 
-00:02.200 --> 00:04.400
-Click the scissors.
+00:03.200 --> 00:05.800 line:3%
+The preview grows on the right.
 
-00:04.400 --> 00:07.300
-Drag across the rows to skip.
+00:05.900 --> 00:07.900 line:3%
+Click Finish & Edit.
 
-00:07.300 --> 00:09.600
-Release to collapse them.
+00:08.000 --> 00:09.600 line:3%
+Choose the scissors.
 
-00:09.600 --> 00:12.000
-The divider stays in the saved image.
+00:09.650 --> 00:10.840 line:3%
+Drag across the rows.
+
+00:10.850 --> 00:12.000 line:3%
+A divider marks the gap.
