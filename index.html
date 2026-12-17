@@ -31,7 +31,7 @@
 			rel="apple-touch-icon"
 			href="./apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
 		/>
-		<link rel="stylesheet" href="./site/styles.css" />
+		<link rel="stylesheet" href="./site/styles.css?v=051-audio" />
 	</head>
 	<body>
 		<a class="skip-link" href="#main">Skip to content</a>
@@ -102,6 +102,17 @@
 				</div>
 			</section>
 
+			<template id="clip-controls">
+				<button type="button" class="sound">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M3 9h4l5-4v14l-5-4H3Z" />
+						<path class="volume" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+						<path class="silent" d="m16 9 6 6m0-6-6 6" />
+					</svg>
+				</button>
+				<button type="button" class="captions" aria-label="English captions" title="English captions"><span>CC</span></button>
+			</template>
+
 			<section class="clips rail split section-space" aria-label="Quick demos">
 				<div id="scroll">
 					<h2 class="section-heading">Scroll to capture.</h2>
@@ -111,11 +122,13 @@
 					</p>
 					<figure class="scroll-preview">
 						<video
-							controls muted playsinline preload="none" width="1280" height="720"
+							controls playsinline preload="none" width="1280" height="720"
 							poster="./site/media/scroll.webp?v=051"
 							aria-label="A long screenshot grows beside the selection as the page scrolls."
-							src="./site/media/scroll.mp4?v=051"
-						></video>
+							src="./site/media/scroll.mp4?v=051-audio"
+						>
+							<track kind="captions" label="English" srclang="en" src="./site/media/scroll-en.vtt?v=051-audio" />
+						</video>
 						<figcaption><button type="button" hidden>Play preview</button></figcaption>
 					</figure>
 				</div>
@@ -127,13 +140,13 @@
 					</p>
 					<figure class="edit-preview">
 						<video
-							controls muted playsinline preload="none" width="1440" height="810"
+							controls playsinline preload="none" width="1440" height="810"
 							poster="./site/media/rsnap-collapse.webp?v=051"
-							src="./site/media/rsnap-collapse.mp4?v=051"
+							src="./site/media/rsnap-collapse.mp4?v=051-audio"
 							aria-labelledby="edit-title"
 							aria-describedby="edit-instructions"
 						>
-							<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt?v=051" />
+							<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt?v=051-audio" />
 						</video>
 						<figcaption><button type="button" hidden>Play edit</button></figcaption>
 					</figure>
@@ -154,12 +167,12 @@
 					aria-labelledby="demo-title"
 					aria-describedby="demo-note"
 				>
-					<source src="./site/media/rsnap-demo.mp4?v=051" type="video/mp4" />
+					<source src="./site/media/rsnap-demo.mp4?v=051-audio" type="video/mp4" />
 					<track
 						kind="captions"
 						label="English"
 						srclang="en"
-						src="./site/media/rsnap-demo-en.vtt?v=051"
+						src="./site/media/rsnap-demo-en.vtt?v=051-audio"
 						default
 					/>
 					<track
@@ -167,9 +180,9 @@
 						label="Chapters"
 						data-fragments="select scroll collapse markup mosaic save"
 						srclang="en"
-						src="./site/media/rsnap-demo-chapters-en.vtt?v=051"
+						src="./site/media/rsnap-demo-chapters-en.vtt?v=051-audio"
 					/>
-					<a href="./site/media/rsnap-demo.mp4?v=051">Open the video</a>
+					<a href="./site/media/rsnap-demo.mp4?v=051-audio">Open the video</a>
 				</video>
 				<div class="rail">
 					<nav class="demo-chapters" aria-labelledby="demo-chapters-title" hidden>
@@ -179,7 +192,7 @@
 					<div class="demo-actions">
 						<p class="media-note" id="demo-note">
 							Recorded in v0.5.0. In v0.5.1, you can edit while scrolling. Cut markers are optional.
-							The English narration is AI-generated.
+							All three videos use AI-generated English narration.
 						</p>
 						<a
 							class="button button-primary"
@@ -378,7 +391,7 @@
 			</nav>
 		</footer>
 		<script type="module" src="./site/demo.js"></script>
-		<script type="module" src="./site/main.js"></script>
+		<script type="module" src="./site/main.js?v=051-audio"></script>
 		<script type="module" src="./site/capture.js"></script>
 	</body>
 </html>
