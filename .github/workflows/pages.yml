@@ -52,6 +52,16 @@ jobs:
           touch _site/.nojekyll
 
           test -f _site/index.html
+          test -s _site/site/capture.js
+          test -s _site/site/boat.js
+          test -s _site/site/sea.js
+          test -s _site/site/media/water.webp
+          test -s _site/site/media/capture.webp
+          test -s _site/site/media/scroll.webp
+          test -s _site/site/media/scroll.mp4
+          test -s _site/site/media/rsnap-collapse.webp
+          test -s _site/site/media/rsnap-collapse.mp4
+          test -s _site/site/media/rsnap-collapse-en.vtt
           test -f _site/site/demo.js
           test -f _site/site/main.js
           test -f _site/site/styles.css
