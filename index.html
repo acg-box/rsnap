@@ -8,7 +8,8 @@
 			name="description"
 			content="Capture windows and scrolling pages, add annotations, and copy text with on-device OCR in Rsnap, a free and open-source macOS app."
 		/>
-		<meta name="theme-color" content="#161e29" />
+		<meta name="color-scheme" content="dark" />
+		<meta name="theme-color" content="#04070d" />
 		<meta property="og:title" content="Rsnap — Screenshots for macOS" />
 		<meta
 			property="og:description"
@@ -20,10 +21,10 @@
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta
 			property="og:image"
-			content="https://acg-box.github.io/rsnap/site/media/scroll.webp?v=050"
+			content="https://acg-box.github.io/rsnap/site/media/scroll.webp?v=051"
 		/>
-		<meta property="og:image:width" content="1280" />
-		<meta property="og:image:height" content="720" />
+		<meta property="og:image:width" content="1728" />
+		<meta property="og:image:height" content="972" />
 		<meta property="og:image:alt" content="Rsnap shows a scrolling page beside the growing screenshot." />
 		<link rel="icon" href="./apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png" />
 		<link
@@ -49,7 +50,11 @@
 				<nav class="site-nav" aria-label="Main">
 					<a href="#features">Features</a>
 					<a href="#getting-started">Setup</a>
-					<a href="https://github.com/acg-box/rsnap">GitHub</a>
+					<a href="https://github.com/acg-box/rsnap">GitHub
+						<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+							<path d="M3 13 13 3M4 3h9v9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+						</svg>
+					</a>
 				</nav>
 			</div>
 		</header>
@@ -60,7 +65,7 @@
 					<div class="hero-copy">
 						<h1 id="hero-title">
 							One screenshot.<br />
-							The whole page.
+							<span>The whole page.</span>
 						</h1>
 						<p class="hero-summary">
 							Rsnap stitches a page as you scroll. Cut out rows,
@@ -71,9 +76,17 @@
 								class="button button-primary"
 								href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip"
 							>
+								<svg width="19" height="22" viewBox="0 0 19 22" fill="currentColor" aria-hidden="true">
+									<path d="M14.2.5a5 5 0 0 0-3.5 1.8 4.7 4.7 0 0 0-1.1 3.4c1.2.1 2.6-.7 3.4-1.7A5.2 5.2 0 0 0 14.2.5ZM17.9 7.7c-1.1-1.5-2.6-2.2-4.2-2.2-1.7 0-3 1-4.2 1-1.1 0-2.3-1-3.8-1C2.7 5.6.4 8.3.4 12c0 3.6 3.1 9.6 5.7 9.6 1.3 0 2.1-.9 3.8-.9 1.6 0 2.4.9 3.8.9 1.8 0 3.8-3 4.7-5.6-3.9-1.7-4.3-6.1-.5-8.3Z" />
+								</svg>
 								Download for macOS
 							</a>
-							<a class="button button-secondary" href="#edit">Watch the 12s edit</a>
+							<a class="button button-secondary" href="#demo">
+								<svg width="17" height="18" viewBox="0 0 17 18" fill="currentColor" aria-hidden="true">
+									<path d="M2 2.4a1.4 1.4 0 0 1 2.1-1.2l11 6.6a1.4 1.4 0 0 1 0 2.4l-11 6.6A1.4 1.4 0 0 1 2 15.6Z" />
+								</svg>
+								Watch demo
+							</a>
 						</div>
 						<p class="compatibility">
 							<span>Free &amp; open source</span>
@@ -83,73 +96,70 @@
 							<span>macOS 14+</span>
 						</p>
 					</div>
+					<div class="hero-art" aria-hidden="true">
+						<canvas id="capture-field" width="1200" height="900"></canvas>
+					</div>
+				</div>
+			</section>
+
+			<section class="clips rail split section-space" aria-label="Quick demos">
+				<div id="scroll">
+					<h2 class="section-heading">Scroll to capture.</h2>
+					<p class="section-summary">
+						Select an area and press <kbd>S</kbd>. Scroll down to add more of the page.
+						The preview on the right grows as you scroll.
+					</p>
 					<figure class="scroll-preview">
 						<video
-							muted
-							playsinline
-							preload="none"
-							width="1280"
-							height="720"
-							poster="./site/media/scroll.webp?v=050"
+							controls muted playsinline preload="none" width="1280" height="720"
+							poster="./site/media/scroll.webp?v=051"
 							aria-label="A long screenshot grows beside the selection as the page scrolls."
-							src="./site/media/scroll.mp4?v=050"
+							src="./site/media/scroll.mp4?v=051"
 						></video>
-						<figcaption>
-							<span>Select an area, click Scroll, then scroll down.</span>
-							<button type="button" hidden>Play preview</button>
-						</figcaption>
+						<figcaption><button type="button" hidden>Play preview</button></figcaption>
+					</figure>
+				</div>
+				<div id="edit">
+					<h2 class="section-heading" id="edit-title">Keep the lines that matter.</h2>
+					<p class="section-summary" id="edit-instructions">
+						In v0.5.1, press <kbd>X</kbd> while scrolling. Drag across the rows
+						you want to remove. Release to shorten the image.
+					</p>
+					<figure class="edit-preview">
+						<video
+							controls muted playsinline preload="none" width="1440" height="810"
+							poster="./site/media/rsnap-collapse.webp?v=051"
+							src="./site/media/rsnap-collapse.mp4?v=051"
+							aria-labelledby="edit-title"
+							aria-describedby="edit-instructions"
+						>
+							<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt?v=051" />
+						</video>
+						<figcaption><button type="button" hidden>Play edit</button></figcaption>
 					</figure>
 				</div>
 			</section>
 
-			<section class="edit rail split section-space" id="edit" aria-labelledby="edit-title">
-				<div>
-					<p class="edit-label">New in v0.5.1</p>
-					<h2 class="section-heading" id="edit-title">Keep the lines that matter.</h2>
-					<p class="section-summary" id="edit-instructions">
-						While scrolling, press <kbd>X</kbd> or click the scissors. Drag across the rows
-						you want to remove. Release to shorten the image.
-					</p>
-					<p class="help">
-						<a href="https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip">Download for Mac</a>
-						<span aria-hidden="true"> · </span>
-						<a href="#demo">31s walkthrough</a>
-					</p>
-				</div>
-				<figure class="edit-preview">
-					<video
-						controls muted playsinline preload="none" width="1440" height="810"
-						poster="./site/media/rsnap-collapse.webp?v=050"
-						src="./site/media/rsnap-collapse.mp4?v=050"
-						aria-labelledby="edit-title"
-						aria-describedby="edit-instructions"
-					>
-						<track kind="captions" label="English" srclang="en" src="./site/media/rsnap-collapse-en.vtt?v=050" />
-					</video>
-					<figcaption class="help">Recorded in v0.5.0. In v0.5.1, the divider is optional. <button type="button" hidden>Play edit</button></figcaption>
-				</figure>
-			</section>
-
 			<section class="demo" id="demo" aria-labelledby="demo-title">
 				<div class="rail">
-					<h2 id="demo-title">Rsnap v0.5.0 in action</h2>
+					<h2 id="demo-title">Rsnap in action</h2>
 				</div>
 				<video
 					controls
 					playsinline
 					preload="none"
-					width="1920"
-					height="1080"
-					poster="./site/media/rsnap-demo-poster.webp?v=050"
+					width="1792"
+					height="1008"
+					poster="./site/media/rsnap-demo-poster.webp?v=051"
 					aria-labelledby="demo-title"
 					aria-describedby="demo-note"
 				>
-					<source src="./site/media/rsnap-demo.mp4?v=050" type="video/mp4" />
+					<source src="./site/media/rsnap-demo.mp4?v=051" type="video/mp4" />
 					<track
 						kind="captions"
 						label="English"
 						srclang="en"
-						src="./site/media/rsnap-demo-en.vtt?v=050"
+						src="./site/media/rsnap-demo-en.vtt?v=051"
 						default
 					/>
 					<track
@@ -157,9 +167,9 @@
 						label="Chapters"
 						data-fragments="select scroll collapse markup mosaic save"
 						srclang="en"
-						src="./site/media/rsnap-demo-chapters-en.vtt?v=050"
+						src="./site/media/rsnap-demo-chapters-en.vtt?v=051"
 					/>
-					<a href="./site/media/rsnap-demo.mp4?v=050">Open the video</a>
+					<a href="./site/media/rsnap-demo.mp4?v=051">Open the video</a>
 				</video>
 				<div class="rail">
 					<nav class="demo-chapters" aria-labelledby="demo-chapters-title" hidden>
@@ -168,7 +178,7 @@
 					</nav>
 					<div class="demo-actions">
 						<p class="media-note" id="demo-note">
-							We recorded one take with Rsnap v0.5.0 and a sample log.
+							Recorded in v0.5.0. In v0.5.1, you can edit while scrolling. Cut markers are optional.
 							The English narration is AI-generated.
 						</p>
 						<a
@@ -369,5 +379,6 @@
 		</footer>
 		<script type="module" src="./site/demo.js"></script>
 		<script type="module" src="./site/main.js"></script>
+		<script type="module" src="./site/capture.js"></script>
 	</body>
 </html>
