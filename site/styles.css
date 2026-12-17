@@ -243,10 +243,16 @@ dd {
 	box-shadow: 0 0 0 1px var(--rule);
 }
 
+.clips figcaption {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-top: 0.4rem;
+}
+
 .clips button {
 	border: 0;
 	min-height: var(--touch-target);
-	margin-top: 0.4rem;
 	padding-inline: 1rem;
 	font: inherit;
 	font-weight: 550;
@@ -255,7 +261,38 @@ dd {
 	cursor: pointer;
 }
 
-.clips button:hover {
+.clips :is(.sound, .captions) {
+	display: grid;
+	place-items: center;
+	width: var(--touch-target);
+	padding: 0;
+	border-radius: 0.5rem;
+}
+
+.clips :is(.sound, .captions):hover {
+	background: var(--hover);
+}
+
+.sound.muted .volume,
+.sound:not(.muted) .silent {
+	display: none;
+}
+
+.captions span {
+	border: 1.5px solid currentColor;
+	border-radius: 0.2rem;
+	padding: 0 0.1rem;
+	font-size: 0.75rem;
+	font-weight: 700;
+}
+
+.captions[aria-pressed="true"] span {
+	color: var(--night);
+	background: var(--blue);
+	border-color: var(--blue);
+}
+
+.clips button:first-child:hover {
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
