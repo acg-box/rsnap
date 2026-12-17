@@ -59,6 +59,7 @@ jobs:
           test -s _site/site/media/capture.webp
           test -s _site/site/media/scroll.webp
           test -s _site/site/media/scroll.mp4
+          test -s _site/site/media/scroll-en.vtt
           test -s _site/site/media/rsnap-collapse.webp
           test -s _site/site/media/rsnap-collapse.mp4
           test -s _site/site/media/rsnap-collapse-en.vtt
