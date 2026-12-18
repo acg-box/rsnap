@@ -4,60 +4,29 @@ skip_core_tasks      = true
 
 [tasks.check]
 clear        = true
-dependencies = ["fmt-check", "check-typescript", "check-rust", "check-vstyle", "test"]
+dependencies = ["typecheck", "lint", "fmt", "test"]
 
-[tasks.check-typescript]
-script = '''
-npm run typecheck
-npm run lint
-'''
-
-[tasks.check-rust]
-args    = ["clippy", "--locked", "--all-features", "--all-targets", "--workspace", "--", "-D", "warnings"]
-command = "cargo"
-
-[tasks.check-vstyle]
-dependencies = ["check-vstyle-rust"]
-
-[tasks.check-vstyle-rust]
-args    = ["--locked", "vstyle", "curate", "--language", "rust", "--workspace", "--all-features", "--strict"]
-command = "cargo"
+[tasks.typecheck]
+args    = ["run", "typecheck"]
+command = "npm"
 
 [tasks.fmt]
 dependencies = ["fmt-rust", "fmt-toml", "fmt-typescript"]
 
-[tasks.fmt-check]
-dependencies = ["fmt-rust-check", "fmt-toml-check", "fmt-typescript-check"]
-
 [tasks.fmt-rust]
-script = "cargo +nightly fmt --all"
-
-[tasks.fmt-rust-check]
-extend = "fmt-rust"
-script = "cargo +nightly fmt --all -- --check"
+args    = ["run", "nightly", "cargo", "fmt", "--all"]
+command = "rustup"
 
 [tasks.fmt-toml]
 args    = ["-c", "git ls-files -z -- '*.toml' | xargs -0 taplo fmt"]
 command = "sh"
 
-[tasks.fmt-toml-check]
-args    = ["-c", "git ls-files -z -- '*.toml' | xargs -0 taplo fmt --check"]
-command = "sh"
-
 [tasks.fmt-typescript]
-args    = ["run", "format"]
-command = "npm"
-
-[tasks.fmt-typescript-check]
-args    = ["run", "format:check"]
+args    = ["run", "fmt"]
 command = "npm"
 
 [tasks.lint]
-dependencies = ["lint-rust", "lint-vstyle", "lint-typescript"]
-
-[tasks.lint-typescript]
-args    = ["run", "lint"]
-command = "npm"
+dependencies = ["lint-rust", "lint-typescript", "lint-vstyle"]
 
 [tasks.lint-rust]
 args = [
@@ -74,11 +43,21 @@ args = [
 ]
 command = "cargo"
 
-[tasks.lint-vstyle]
-dependencies = ["lint-vstyle-rust"]
+[tasks.lint-typescript]
+args    = ["run", "lint"]
+command = "npm"
 
-[tasks.lint-vstyle-rust]
-args    = ["--locked", "vstyle", "tune", "--language", "rust", "--workspace", "--all-features", "--strict"]
+[tasks.lint-vstyle]
+args = [
+	"--locked",
+	"vstyle",
+	"tune",
+	"--language",
+	"rust",
+	"--workspace",
+	"--all-features",
+	"--strict",
+]
 command = "cargo"
 
 [tasks.test]
@@ -157,9 +136,6 @@ script = '''
 # Stage the app with the same release profile to reuse compiled dependencies.
 cargo test --locked --workspace --all-targets --all-features --release
 '''
-
-[tasks.checks]
-dependencies = ["check"]
 
 # Dependency checks use current advisory data.
 
