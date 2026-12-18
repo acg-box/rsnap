@@ -1,11 +1,21 @@
 ---
 title: "Documentation Policy"
+tags: [documentation, policy, maintenance]
 description: "Repository documentation authority, placement, and maintenance policy for Documentation Policy."
 type: "Policy"
 status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-28
+verified:
+  - by: openwiki/0.10.0
+    at: 2026-12-18T09:51:49.382Z
+sources:
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+  - id: openwiki-source-5b54a58d1b51cd490b0e7162
+    resource: repo://package.json
+generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
 ---
 # Documentation Policy
 
@@ -138,7 +148,7 @@ When a task needs OpenWiki context under [AGENTS.md](../AGENTS.md):
    - "Which sequence should I execute?" -> `openwiki/runbook/`
    - "How is it currently organized or implemented?" -> `openwiki/reference/`
    - "Why was this tradeoff accepted?" -> `openwiki/decisions/`
-3. Read `Makefile.toml` when the task depends on generic repo gates such as `fmt`, `lint`, `test`, or `checks`.
+3. Read `Makefile.toml` for `cargo make lint`, `cargo make fmt`, `cargo make test` and `cargo make check`. The first two tasks and the combined check can change files.
 4. Read `scripts/smoke/`, `scripts/perf/`, and the relevant runbook when the task depends on smoke or performance validation entrypoints.
 
 ## Update workflow

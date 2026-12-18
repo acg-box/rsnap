@@ -4,18 +4,26 @@ title: Rsnap OpenWiki Quickstart
 description: Canonical entry point for Rsnap repository knowledge, routing readers by authority class to specifications, runbooks, references, decisions, research provenance, and drift evidence.
 tags: [rsnap, routing, openwiki]
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-08T16:23:49.731Z
+  - by: openwiki/0.10.0
+    at: 2026-12-18T09:51:49.382Z
 sources:
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
-  - id: openwiki-source-6720d39e4143cffb40ffc6c3
-    resource: repo://apps/rsnap/src/macos.rs
   - id: openwiki-source-651d1fb6c9e49916a916ab51
     resource: repo://Cargo.toml
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+  - id: openwiki-source-5b54a58d1b51cd490b0e7162
+    resource: repo://package.json
+  - id: openwiki-source-f2f56538e93cd6cc2cb6c1f2
+    resource: repo://packages/rsnap-capture-core/Cargo.toml
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+  - id: openwiki-source-cab15c5ddc9fa1b90859d34e
+    resource: repo://scripts/build-macos.ts
   - id: openwiki-source-31d9daf46116d19a8dfcb1b8
     resource: repo://tools/rsnap-perf/Cargo.toml
-generated: { by: "codex", at: "2026-12-08T16:23:49.731Z" }
+generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
 ---
 # Rsnap OpenWiki Quickstart
 
@@ -55,12 +63,18 @@ Use [Documentation Policy](policy.md) for placement, ownership, and maintenance 
 
 ## First development checks
 
-Read `README.md`, `Cargo.toml`, and `Makefile.toml` before changing build or workspace behavior. The common repository gates are:
+Use the tool versions in `rust-toolchain.toml`, `.node-version` and `package.json`. Put OpenSSL 3 first on `PATH` for the release tests. From the repository root, run the following commands.
 
 ```sh
-npm run check
-cargo make check-rust
-cargo make test-rust
+npm ci --ignore-scripts
+cargo make check
+```
+
+The combined task runs `typecheck`, `lint`, `fmt` and `test`. Run `cargo make lint` for automatic fixes and `cargo make fmt` for formatting. Review the diff before you commit. Use `cargo make check-deps` for the separate dependency checks.
+
+To verify the signed macOS app and its resources, use the development signing identity and run the following commands.
+
+```sh
 cargo make test-macos-native-host-stage
 ./scripts/build_and_run.sh --verify
 ```

@@ -1,21 +1,38 @@
 ---
 title: "Performance Validation Runbook"
+tags: [performance, validation, macos]
 description: "Executable procedure and verification guidance for Performance Validation Runbook."
 type: "Runbook"
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-09T02:03:07.426Z
+  - by: openwiki/0.10.0
+    at: 2026-12-18T09:51:49.382Z
 sources:
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+  - id: openwiki-source-5b54a58d1b51cd490b0e7162
+    resource: repo://package.json
+  - id: openwiki-source-fbe750afe6367c830c89ca8d
+    resource: repo://scripts/compare-hud-macos.ts
+  - id: openwiki-source-ba416cac9fd46949f49578cb
+    resource: repo://scripts/perf/local.sh
+  - id: openwiki-source-e6a1034df7c25156804cf5f4
+    resource: repo://scripts/perf/macos.sh
+  - id: openwiki-source-38b7df7a9da1c16d4ef9ed25
+    resource: repo://scripts/perf/self-check-macos.sh
   - id: openwiki-source-ce7947d1a24326073b0fedb3
     resource: repo://scripts/smoke/lib/desktop-probe.sh
   - id: openwiki-source-dd039dba38983849d9e5ab10
     resource: repo://scripts/smoke/macos.sh
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
+  - id: openwiki-source-9a8d3525a1e8069afd4e6cb0
+    resource: repo://scripts/smoke/self-check-macos.sh
+  - id: openwiki-source-4877f5bfe14c9ae6fbc0744a
+    resource: repo://tools/rsnap-perf/src/main.rs
+generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
 ---
 # Performance Validation Runbook
 
@@ -34,7 +51,7 @@ Inputs: `scripts/smoke/`; `scripts/perf/`; [`openwiki/spec/performance.md`](../s
 Depends on: [`openwiki/spec/performance.md`](../spec/performance.md)
 
 Outputs: A clear command choice for the regression class you are testing, plus a repeatable local
-baseline workflow for the committed Criterion benchmark targets.
+baseline workflow for the local performance suite.
 
 The native host exposes Scroll Capture for editable dragged-region freezes. Use deterministic
 tests for stitching, the focused desktop smoke for input routing and export, and a target-app
@@ -46,53 +63,28 @@ Use the smallest command that matches the regression surface:
 
 - Scroll-capture correctness or stitching-behavior regressions before final live validation:
   `cargo test -p rsnap-capture-core scroll --lib`
-- Scroll-capture or image-processing hot-path regressions:
-  `cargo bench -p rsnap-capture-core --bench scroll_capture -- --sample-size 10 --warm-up-time 0.1 --measurement-time 0.1`
-- Native-host live chrome regressions:
-  `scripts/smoke/native-hud-follow-macos.sh`
-- Native-host click/drag selection, border leakage, mask stability, visual/material, or
-  live-to-frozen handoff regressions:
-  `scripts/smoke/native-visual-contract-macos.sh`
+- Use `scripts/perf/local.sh` to measure export and scroll stitching with fixed inputs.
+- Use `scripts/perf/macos.sh` to measure HUD presentation in a background window.
+- Use `scripts/smoke/macos.sh` to test the glass window, selection edges, annotations and scrolling on an unlocked desktop.
+
 - Scroll Capture entry, pointer routing, and stitched export on a deterministic scroll source.
   Build with `./scripts/build_and_run.sh smoke`, then run
   `python3 scripts/smoke/native-edit-scroll-macos.py target/rsnap-smoke-host/Rsnap.app --scroll-only`.
   This command checks manual scrolling. Add `--scroll-anywhere` to test wheel forwarding
   on a desktop with event-posting access.
   Use the bundle path printed by the build if Cargo uses a custom target directory.
-- General local deterministic performance sweep before or after a change:
-  `scripts/perf/local.sh`
-- Dedicated macOS environment validation without driving the real smoke scenario:
-  `scripts/perf/self-check-macos.sh`
-- Full macOS performance sweep on a logged-in desktop session:
-  `scripts/perf/macos.sh`
-
-The legacy recorded-replay scripts have been removed with the Rust overlay runtime. Use targeted
-scroll-capture unit tests for non-live stitching semantics, `rsnap-perf` or the Criterion
-scroll-capture benchmark for repeatable hot-path timing, and native macOS smoke for live sampling,
-wheel input, and end-to-end scroll-capture behavior.
+- Run `scripts/perf/self-check-macos.sh` to check the local performance suite and desktop prerequisites.
 
 ## What each high-level task does
 
-- `scripts/perf/local.sh`
-  - Runs the committed scroll-capture Criterion benchmark target with the repo's smoke-sized
-    sample settings.
-  - Use this for routine local comparisons and for regressions that do not require a real desktop
-    session.
-- `scripts/perf/self-check-macos.sh`
-  - Runs `scripts/perf/local.sh`, then runs the native HUD-follow self-check through
-    `scripts/smoke/self-check-macos.sh`.
-  - Use this to validate that the dedicated macOS environment, permissions, and smoke harness are
-    ready without treating it as an end-to-end performance assertion.
-- `scripts/perf/macos.sh`
-  - Runs `scripts/perf/local.sh`, the dedicated native-host HUD-follow perf smoke, the core native
-    visual contract smoke.
-  - Use this only on a dedicated logged-in macOS desktop session with the expected Screen
-    Recording and automation permissions.
-- `scripts/smoke/macos.sh` runs the Liquid Glass, drag-edge, annotation, and Scroll Capture smoke tests.
+- `scripts/perf/local.sh` runs `rsnap-perf` in release mode with fixed inputs and local performance limits.
+- `scripts/perf/self-check-macos.sh` runs the local suite and checks the session and display.
+- `scripts/perf/macos.sh` runs the local suite and records Rust HUD measurements in `target/telemetry/hud-performance`.
+- `scripts/smoke/macos.sh` stages the smoke app if you do not supply one. It drives desktop input. Reserve an unlocked session for this step.
 
 For the current downward scroll-capture path, the expected verification sequence is:
 
-1. `cargo make checks`
+1. Run `cargo make check`. This runs type checks, applies lint fixes, formats files and runs tests. Review any edits.
 2. `cargo test -p rsnap-capture-core scroll --lib`
 3. `scripts/perf/local.sh` when the change can affect scroll-capture or image-processing hot paths
 4. The focused desktop smoke from the [Scroll-Capture Recovery Plan](./scroll-capture-recovery-plan.md).
@@ -103,17 +95,7 @@ session tests, read [`openwiki/reference/smoke-perf-validation-surface.md`](../r
 
 ## Baseline workflow for local benchmarks
 
-`scripts/perf/local.sh` intentionally uses short, repeatable Criterion settings for routine
-checks. When you need a named before/after comparison, use the direct benchmark commands so
-Criterion can save or load a baseline:
-
-```bash
-cargo bench -p rsnap-capture-core --bench scroll_capture -- --save-baseline local-scroll-capture
-cargo bench -p rsnap-capture-core --bench scroll_capture -- --baseline local-scroll-capture
-```
-
-Keep baseline comparisons on the same machine class and checkout whenever possible. Criterion keeps
-baseline data under `target/criterion`.
+Run `scripts/perf/local.sh` on the base revision and again on the candidate. Keep the machine and workload the same. Record both commits and compare the output for each case. Run `scripts/perf/macos.sh` separately for presentation timing. Save the first report before you repeat the run.
 
 ## Environment expectations
 
@@ -129,59 +111,20 @@ Dedicated macOS smoke:
 - Requires the expected Screen Recording and automation permissions for the smoke scripts.
 - Fails before driving the app when the macOS session is locked or ScreenCaptureKit returns no
   shareable display. Treat that as environment readiness, not scroll-capture correctness evidence.
-- Covers the native-host HUD-follow desktop path. The hard follow gate uses active pointer-movement
-  cadence (`live_chrome.active_layer_chrome_render_gap`) and frame-tick cadence
-  (`live_chrome.frame_tick_gap`) rather than startup, Tab-expand, or close transition gaps.
-- Requires the smoke harness to deliver enough mouse-movement input. For the default smooth event
-  path, `native-hud-follow-macos.sh` expects at least half of the requested
-  `(PATH_DURATION_MS / 1000) * PATH_RATE_HZ` event count; override with `MIN_MOUSE_EVENTS` only
-  when validating a different input driver or intentionally degraded environment.
-- Interpret cadence metrics by class:
-  - display-bound visual presentation metrics are gated against
-    `min(active display maximum refresh rate, 120 Hz)`, so a `60 Hz` monitor has a `16.67 ms`
-    visible-frame budget.
-  - sampling metrics such as `live_chrome.sample_refresh_gap` are gated against fixed `120 Hz`
-    / `8.33 ms` while the live HUD/loupe is active, even on a `60 Hz` monitor.
-  - live-to-frozen handoff timing is a one-shot latency path: use `snapshotSource`,
-    `snapshotWaitMs`, `presentMs`, and `frozen_first_display_handoff` together, and do not treat a
-    delayed post-latch ScreenCaptureKit frame as permission to delay the toolbar.
-- Scroll-capture live correctness is exercised by native scroll smoke; stitching semantics are
-  exercised by deterministic Rust tests.
-- Is meant for dedicated-host or manual validation, not a flaky shared-runner PR gate.
+- Validate stitching with deterministic Rust tests. Check live input and export with the desktop smoke suite. Use a fresh touchpad run in the target app for release evidence.
 
 ## Interpreting failures
 
-- direct benchmark regressions from the scroll-capture target:
-  compare scenario-level numbers against your saved baseline and inspect the relevant benchmark
-  group before escalating to GUI smoke.
-- `cargo test -p rsnap-capture-core scroll_capture --lib` failures:
-  treat them as deterministic regressions in retained stitching, overlap proof, or fail-closed
-  scroll-session semantics before attempting more desktop-session repro.
-- `scripts/perf/self-check-macos.sh` failures:
-  treat these first as environment or permission readiness failures unless local benches also
-  regressed.
-- `scripts/perf/macos.sh` failures with healthy local benches:
-  suspect native live chrome cadence, desktop-session conditions, or smoke-harness environment
-  drift.
-- `scripts/smoke/native-visual-contract-macos.sh` failures:
-  treat them as native-host visual or behavior contract regressions. The smoke runs Liquid Glass and
-  Classic Glass cases, screenshots Rsnap's own frozen overlay, and verifies frozen handoff timing,
-  toolbar visibility, Liquid toolbar content draw, material selection, and that live-to-frozen did
-  not display a pending half-frame before the complete frozen UI. It also samples outside the
-  selection during release so a disappearing/reappearing scrim fails even if the final screenshot
-  looks correct. The Liquid path keeps the stricter handoff threshold; the Classic path allows a
-  wider first-frame budget because blur/material work can be heavier while still catching material
-  disappearance and gross handoff regressions. The Classic blur may settle immediately after the
-  first visible frozen toolbar frame so toolbar availability stays responsive.
-  If toolbar visibility is correct but release feels delayed, compare `snapshotWaitMs` and
-  `presentMs`: `snapshotWaitMs` indicates frame-source waiting, while `presentMs` indicates
-  synchronous frozen-frame/material installation before the first visible frozen frame.
+- If `cargo test -p rsnap-capture-core scroll --lib` fails, inspect the stitching and session tests before a live run.
+- If `scripts/perf/local.sh` fails, compare the failing fixture and its limit with the base revision.
+- If only the macOS self-check fails, check the session, display and permissions.
+- If only the HUD measurement fails, inspect the background-window report and the display conditions.
+- If the desktop smoke fails, identify which glass, drag, annotation or scroll step failed. A performance result cannot verify those interactions.
 
 ## Related docs
 
 - [`openwiki/reference/smoke-perf-validation-surface.md`](../reference/smoke-perf-validation-surface.md) for the smoke/perf ownership map and cleanup
   boundaries.
-- [`openwiki/runbook/scroll-capture-benchmarks.md`](./scroll-capture-benchmarks.md) for the scroll-capture fixture contract and
-  per-target baseline commands.
+- [`openwiki/runbook/scroll-capture-benchmarks.md`](./scroll-capture-benchmarks.md) for background on the original fixtures. Use the commands above for the current workspace.
 - [`openwiki/reference/live-sampling.md`](../reference/live-sampling.md) for the stream-first live cursor and loupe path that
   the dedicated macOS smoke validates.

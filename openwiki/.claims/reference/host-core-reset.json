@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:f0bb2e809ee90d1ce91918fedbf62708b006a80bfa3f50bb2ecabf8550697aa5",
+  "claims": [
+    {
+      "id": "claim_29114e18f4344957b52f8a2a1f97c2f7",
+      "statement": "Workspace tests run under test-rust. The separate test-macos-native-host-stage task stages the macOS app and verifies its signature and resources.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile.toml#L115-L131",
+          "version": "repo-lines-v1:sha256:da45916ed4b8704254686eb8d4535a5b50637b993344d7756b675778f0241a4e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4NTg4N2IzZDE5ZDY2M2YwYzQzODliOWJhMGRhMTBjYWM4NjI5YjFhYjNiZTc3MzI3YWVjMjkwMWZiM2U2ODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0NTQyNTBmZWRhMmYwZWE5NTkzMjMyNmVmZmUzMTdjOTQ1N2ZmM2Q4ZTBjMDM0NDdkYzUwYWIzYWNiZjNjMzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVjNWIwNjc0YTkxZDhjYjczNmFmNDUzYWEyZGNmZGI1NmZmYzA1NjFmNWViZTE2ODViMzlhNjg3OTg2NzdlNDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwOTAxYTRhMzI4NmQzNWQxNDBiOWU4MWM1ODU4NzA1OTUyYWJlYWU3MDM3ZWE1MDA2MzRlNTQ4NTRjYWJhZGEifQ"
+        },
+        {
+          "resource": "repo://Makefile.toml#L85-L109",
+          "version": "repo-lines-v1:sha256:9ab985265e757c83fcf5c16e1c34b359b6a6f1b00f275c25b4ba07ab6d2d6e5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkMWRmNWFmYjM4MmRkY2MwNzI3N2VlNDE0ZjM4NDMxZjFkYjcxN2ZiYmQyZGE2ZGMyNjJjMDY2NzYwNTI1MjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZTk1NTE2MjAxMjVjNDNiYTgyNDFhYmRmNmI2NTE0MDBhNTY0YzViZWIwMTc3MDY2MmM3YTk5NTUzY2IwN2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFlYzQ5YjQxYTg0NTcyOTVjOWM4MGQzNDBlZDMyNmYyNzY1NzhkOTRkMThmZGE0ZjY1NmJhYTFjYWMzYTI4YjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJiM2M1NjkyNTBiY2MzZjI5MGQzOTNlMWExNTU4ODcyMmZlZWZiOWE2MDBjOTY3NGZkOTBjYzY5ODc2YTIzMzMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.10.0",
+    "at": "2026-12-18T09:51:49.382Z"
+  }
+}

@@ -1,11 +1,21 @@
 ---
 title: "Release Rsnap"
+tags: [release, macos, validation]
 description: "Create, publish, and verify an Rsnap tag release."
 type: "Runbook"
 status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-11-28
+verified:
+  - by: openwiki/0.10.0
+    at: 2026-12-18T09:51:49.382Z
+sources:
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
 ---
 # Release Rsnap
 
@@ -28,13 +38,13 @@ passes a minimal launch, update, capture, copy, and save check.
 
 1. Confirm that `Cargo.toml` and local workspace packages in `Cargo.lock` use the intended `X.Y.Z`
    version.
-2. Run the repository gates:
+2. Put OpenSSL 3 first on `PATH` for the release tests. Run the following commands.
+   `cargo make check` includes TypeScript checks, lint fixes, formatting and tests.
+   If it changes files, review and commit the intended edits before you tag the release.
 
    ```sh
    npm ci --ignore-scripts
-   npm run check
-   cargo make checks
-   cargo make test-host-reset
+   cargo make check
    cargo make test-macos-native-host-stage
    scripts/smoke/macos.sh
    scripts/perf/macos.sh

@@ -1,11 +1,19 @@
 ---
 title: "Host/Core Reset Reference"
+tags: [architecture, host, core, validation]
 description: "Current-state implementation and ownership reference for Host/Core Reset Reference."
 type: "Reference"
 status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.10.0
+    at: 2026-12-18T09:51:49.382Z
+sources:
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
 ---
 # Host/Core Reset Reference
 
@@ -264,7 +272,7 @@ Current reset posture for the boundary slice:
 - final-byte and performance-sensitive image algorithms should move behind Rust ABI entry points as
   reusable cross-platform core work, while Swift stays limited to OS acquisition, presentation, and
   host-side effects
-- targeted reset-slice validation now lives at `cargo make test-host-reset`
+- run `cargo make test-rust` for the workspace tests. Run `cargo make test-macos-native-host-stage` separately to verify the signed macOS app and its resources.
 - `apps/rsnap/` should remain a launcher/bootstrap layer instead of inventing parallel durable
   protocol types outside the core/FFI/native-host boundary
 
