@@ -277,9 +277,9 @@ fn clamp(value: f64, min: f64, max: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-	use crate::DisplayPointRect;
-	use crate::selection_transform::{
-		self, FrozenSelectionTransformInput, FrozenSelectionTransformKind,
+	use crate::{
+		DisplayPointRect,
+		selection_transform::{self, FrozenSelectionTransformInput, FrozenSelectionTransformKind},
 	};
 
 	#[test]

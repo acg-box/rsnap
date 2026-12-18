@@ -1,7 +1,9 @@
 use gpui::{Context, Div, IntoElement as _, ParentElement as _, Stateful, Styled as _};
 
-use crate::macos::Command;
-use crate::macos::settings::dashboard::{self, Settings};
+use crate::macos::{
+	Command,
+	settings::dashboard::{self, Settings},
+};
 
 impl Settings {
 	pub(super) fn dismiss_guide(&self, title: &'static str, cx: &Context<Self>) -> Stateful<Div> {
@@ -15,6 +17,7 @@ impl Settings {
 			cx,
 		)
 	}
+
 	pub(super) fn getting_started(&self, cx: &Context<Self>) -> Div {
 		let primary = gpui::rgba(dashboard::accent(if self.dark { 58 } else { 35 }));
 		let shortcut = self.shortcuts.borrow().active_chord().map_or_else(

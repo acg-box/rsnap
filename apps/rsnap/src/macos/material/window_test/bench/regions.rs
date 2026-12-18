@@ -6,13 +6,14 @@ use gpui::{AsyncApp, FutureExt as _};
 use image::RgbaImage;
 use objc2_app_kit::{NSColor, NSWindow};
 use objc2_core_foundation::CGPoint;
-use objc2_quartz_core::CACurrentMediaTime;
-use objc2_quartz_core::{CALayer, CATransaction};
+use objc2_quartz_core::{CACurrentMediaTime, CALayer, CATransaction};
 
-use crate::macos::material::window_test::bench::source::Source;
-use crate::macos::overlay::chrome::Loupe;
-use crate::macos::selection;
-use crate::macos::stream::{LiveFeed, ScreenPixels};
+use crate::macos::{
+	material::window_test::bench::source::Source,
+	overlay::chrome::Loupe,
+	selection,
+	stream::{LiveFeed, ScreenPixels},
+};
 use rsnap_capture_core::{MonitorRect, Rgb};
 
 pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> Result<()> {

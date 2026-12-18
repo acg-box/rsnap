@@ -42,7 +42,9 @@ class WorkflowContractTests(unittest.TestCase):
 		self.assertNotIn("workflow_dispatch", workflow)
 		self.assertNotIn("Release Preparation", workflow)
 		self.assertNotIn("Release Dry Run", workflow)
-		self.assertIn("source:", workflow)
+		source = workflow.split("  source:", 1)[1].split("  build-macos:", 1)[0]
+		self.assertIn("cargo make check-deps", source)
+		self.assertIn("needs: source", workflow)
 		self.assertIn("needs: [source, build-macos]", workflow)
 		self.assertIn("environment:\n      name: release", workflow)
 		for secret in (

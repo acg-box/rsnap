@@ -80,6 +80,7 @@ impl ClassicGlass {
 
 		Self { hud: make(), loupe: make(), toolbar: make() }
 	}
+
 	pub(super) fn place(
 		&self,
 		live_hud: Option<NSRect>,

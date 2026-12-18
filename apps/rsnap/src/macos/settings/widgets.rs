@@ -5,22 +5,22 @@ use std::{
 };
 
 use async_channel::Sender;
-use gpui::ParentElement as _;
-use gpui::{Div, Styled as _};
+use gpui::{Div, ParentElement as _, Styled as _};
 use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, Message as _, rc::Retained};
 use objc2_app_kit::{
 	NSControl, NSControlSize, NSFont, NSMenuItem, NSPopUpButton, NSSegmentedControl, NSSlider,
 	NSSwitch, NSView,
 };
-use objc2_foundation::NSSize;
-use objc2_foundation::{NSObject, NSRect, NSString};
+use objc2_foundation::{NSObject, NSRect, NSSize, NSString};
 
-use crate::macos::settings::{
-	dashboard::BODY,
-	motion::{Motion, Track},
-	segments::Segments,
+use crate::macos::{
+	localization, platform, selection,
+	settings::{
+		dashboard::BODY,
+		motion::{Motion, Track},
+		segments::Segments,
+	},
 };
-use crate::macos::{localization, platform, selection};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -66,9 +66,8 @@ pub(super) enum Value {
 impl Value {
 	fn control(self, mtm: MainThreadMarker) -> Retained<NSControl> {
 		match self {
-			Self::Choice(options, index) => {
-				Segments::new(options, index, mtm).into_super().into_super()
-			},
+			Self::Choice(options, index) =>
+				Segments::new(options, index, mtm).into_super().into_super(),
 			Self::Language(_) => {
 				let popup = NSPopUpButton::initWithFrame_pullsDown(
 					NSPopUpButton::alloc(mtm),
@@ -88,9 +87,8 @@ impl Value {
 
 				popup.into_super().into_super()
 			},
-			Self::Switch(_) => {
-				NSSwitch::initWithFrame(NSSwitch::alloc(mtm), NSRect::ZERO).into_super()
-			},
+			Self::Switch(_) =>
+				NSSwitch::initWithFrame(NSSwitch::alloc(mtm), NSRect::ZERO).into_super(),
 			Self::Number(_) => {
 				let c = NSSlider::initWithFrame(NSSlider::alloc(mtm), NSRect::ZERO);
 
@@ -120,17 +118,21 @@ impl Widgets {
 	pub fn new(tx: Sender<Change>) -> Self {
 		Self { tx, entries: RefCell::new(HashMap::new()) }
 	}
+
 	pub fn finish(&self) {
 		self.entries.borrow_mut().retain(|_, w| w.used.replace(false));
 	}
+
 	pub fn clear(&self) {
 		self.entries.borrow_mut().clear();
 	}
+
 	pub fn click_switch(&self, key: &str) {
 		if let Some(widget) = self.entries.borrow().get(key) {
 			unsafe { widget.control.performClick(None) };
 		}
 	}
+
 	pub fn field(
 		&self,
 		key: &'static str,

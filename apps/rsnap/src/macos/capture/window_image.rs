@@ -2,15 +2,13 @@
 use std::ptr::NonNull;
 
 use image::RgbaImage;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::{rc::Retained, runtime::AnyObject};
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGAffineTransformMakeTranslation, CGImage};
 use objc2_core_image::{CIImage, kCIFormatA8, kCIFormatL8, kCIFormatRGBA8, kCIFormatRGBAh};
 use objc2_foundation::{NSData, NSDictionary};
 
-use crate::macos::capture;
-use crate::macos::hdr::CI_CONTEXT;
+use crate::macos::{capture, hdr::CI_CONTEXT};
 
 pub(super) fn align_shape(
 	image: &CGImage,
@@ -246,8 +244,7 @@ fn straight_channel(channel: u8, alpha: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
-	use std::mem;
-	use std::ptr;
+	use std::{mem, ptr};
 
 	use objc2_core_foundation::{CFData, CGRect, CGSize};
 	use objc2_core_graphics::{
@@ -258,9 +255,11 @@ mod tests {
 	use objc2_core_image::{CIImage, kCIFormatRGBAf};
 	use objc2_foundation::NSData;
 
-	use crate::macos::capture::window_image::{self, CFRetained};
-	use crate::macos::export::ScreenshotFormat;
-	use crate::macos::hdr;
+	use crate::macos::{
+		capture::window_image::{self, CFRetained},
+		export::ScreenshotFormat,
+		hdr,
+	};
 
 	fn fixture(pixels: &[u8], width: usize, height: usize, hdr: bool) -> CFRetained<CGImage> {
 		let data = CFData::from_bytes(pixels);

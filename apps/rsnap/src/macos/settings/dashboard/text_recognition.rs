@@ -1,8 +1,10 @@
 use gpui::{Context, Div, FontWeight, Global, IntoElement as _, ParentElement as _, Styled as _};
 
-use crate::macos::ocr::paddle::PREFERENCE;
-use crate::macos::settings::dashboard::{self, BODY, CAPTION, Settings};
-use crate::macos::{material, ocr::paddle};
+use crate::macos::{
+	material,
+	ocr::{paddle, paddle::PREFERENCE},
+	settings::dashboard::{self, BODY, CAPTION, Settings},
+};
 
 #[derive(Clone, Copy)]
 enum Action {

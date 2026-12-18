@@ -1,7 +1,6 @@
 //! A native status menu exposes the same items to the mouse, keyboard, and VoiceOver.
 use async_channel::Sender;
-use color_eyre::eyre;
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{self, Result};
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction};
 use objc2::{
 	AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained,
@@ -10,8 +9,10 @@ use objc2::{
 use objc2_app_kit::{NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem};
 use objc2_foundation::{NSData, NSSize, NSString};
 
-use crate::macos::Command;
-use crate::macos::settings::{Pane, Shortcuts};
+use crate::macos::{
+	Command,
+	settings::{Pane, Shortcuts},
+};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -134,6 +135,7 @@ impl StatusMenu {
 
 		Ok(status)
 	}
+
 	pub fn update_language(&self, cx: &App) {
 		for (entry, (title, _)) in self.entries.iter().zip(ITEMS) {
 			entry.setTitle(&NSString::from_str(title()));
@@ -144,6 +146,7 @@ impl StatusMenu {
 
 		set_app_menus(cx);
 	}
+
 	pub fn show_capture_error(&self, message: Option<&str>) {
 		let title = NSString::from_str(message.unwrap_or("Rsnap"));
 
@@ -151,6 +154,7 @@ impl StatusMenu {
 		self.capture_error.setHidden(message.is_none());
 		self.update_indicator();
 	}
+
 	fn update_indicator(&self) {
 		let warning =
 			[&self.capture_error, &self.shortcut_error].into_iter().find(|item| !item.isHidden());
@@ -164,6 +168,7 @@ impl StatusMenu {
 			button.setTitle(&NSString::from_str(if warning.is_some() { "!" } else { "" }));
 		}
 	}
+
 	pub fn refresh(&self, bindings: &Shortcuts) {
 		let chord = bindings.active_chord();
 

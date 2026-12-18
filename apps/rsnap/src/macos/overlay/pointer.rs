@@ -24,6 +24,7 @@ impl PendingPointer {
 
 		events.len() == 1
 	}
+
 	fn pop(&self) -> Option<(Point<Pixels>, Phase)> {
 		self.0.borrow_mut().pop_front()
 	}
@@ -85,6 +86,7 @@ impl Overlay {
 			let _ = wake.try_send(());
 		}
 	}
+
 	fn present_native_pointer(&mut self, w: &mut Window, cx: &mut Context<Self>) {
 		#[cfg(feature = "hud-bench")]
 		let began = objc2_quartz_core::CACurrentMediaTime();

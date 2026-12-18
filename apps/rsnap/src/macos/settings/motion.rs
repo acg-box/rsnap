@@ -22,15 +22,18 @@ impl Motion {
 
 		self.tracks.get_mut().retain(|&(_, k), _| k != Track::Pointer);
 	}
+
 	pub fn frame(&mut self) {
 		self.clock = Instant::now();
 		self.reduce = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
 	}
+
 	pub fn moving(&self) -> bool {
 		!self.reduce
 			&& (self.page.value(self.clock) != 1.
 				|| self.tracks.borrow().values().any(|t| t.value(self.clock) != t.to))
 	}
+
 	pub fn schedule(&self, window: &Window) {
 		if self.moving() {
 			window.request_animation_frame();
@@ -40,6 +43,7 @@ impl Motion {
 	pub fn page(&self) -> f32 {
 		if self.reduce { 1. } else { self.page.value(self.clock) }
 	}
+
 	pub fn value(&self, k: &'static str, track: Track, target: f32) -> f32 {
 		let mut tracks = self.tracks.borrow_mut();
 		let tween = tracks.entry((k, track)).or_insert(Tween {
@@ -78,6 +82,7 @@ impl Tween {
 
 		self.to + (self.from - self.to) * (1. - t).powi(3)
 	}
+
 	fn aim(&mut self, to: f32, now: Instant) {
 		if self.to != to {
 			self.from = self.value(now);

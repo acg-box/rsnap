@@ -1,23 +1,17 @@
-use gpui::Anchor;
-use gpui::Anchored;
-use gpui::AnyView;
-use gpui::App;
-use gpui::Bounds;
-use gpui::Hsla;
-use gpui::IntoElement;
-use gpui::Render;
-use gpui::Rgba;
-use gpui::Window;
 use gpui::{
-	AppContext as _, Context, Div, InteractiveElement as _, MouseButton, ParentElement as _,
-	SharedString, StatefulInteractiveElement as _, Styled as _, prelude::FluentBuilder as _,
+	Anchor, Anchored, AnyView, App, AppContext as _, Bounds, Context, Div, Hsla,
+	InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Render, Rgba,
+	SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+	prelude::FluentBuilder as _,
 };
 use image::RgbaImage;
 
-use crate::macos::foreground;
-use crate::macos::material::{self, Frame, Material};
-use crate::macos::overlay::Overlay;
-use crate::macos::platform;
+use crate::macos::{
+	foreground,
+	material::{self, Frame, Material},
+	overlay::Overlay,
+	platform,
+};
 use rsnap_capture_core::{GlobalRect, MonitorRect, ToolbarItemKind, ToolbarItemModel};
 
 pub(in crate::macos) const TOOLBAR_HEIGHT: f32 = 30.;
@@ -77,6 +71,7 @@ impl Loupe {
 			patch,
 		}
 	}
+
 	pub fn element(self, mat: Option<&Material>, dark: bool) -> Div {
 		let panel = surface(mat, self.frame, dark);
 		let Some(patch) = self.patch else { return panel };
@@ -157,6 +152,7 @@ impl Overlay {
 			})
 			.map(|i| i.kind)
 	}
+
 	pub(super) fn coordinates(&self) -> (i32, i32) {
 		let m = self.frame.monitor;
 		let display_top = self.display_top;
@@ -167,6 +163,7 @@ impl Overlay {
 				as i32,
 		)
 	}
+
 	pub(super) fn toolbar_layout(&self, r: GlobalRect, scrolling: bool) -> (Frame, bool) {
 		let m = self.frame.monitor;
 		let count = self.buttons().count() as f32;
@@ -183,6 +180,7 @@ impl Overlay {
 
 		((x.clamp(10., (m.width as f32 - width - 10.).max(10.)), y, width, height), grows_up)
 	}
+
 	pub(super) fn hud_bounds(&self) -> Frame {
 		if !self.shows_sampler() {
 			return (0., 0., 0., 0.);
@@ -211,6 +209,7 @@ impl Overlay {
 			height,
 		)
 	}
+
 	fn buttons(&self) -> impl Iterator<Item = Button> + '_ {
 		self.core.scene_model().toolbar_items.iter().flat_map(|item| {
 			let extra = (item.kind == ToolbarItemKind::Undo).then_some(Button::Cut);
@@ -261,9 +260,8 @@ impl Overlay {
 				ToolbarItemKind::Pen => (t!("Pen"), ""),
 				ToolbarItemKind::Arrow => (t!("Arrow"), ""),
 				ToolbarItemKind::Text => (t!("Text"), ""),
-				ToolbarItemKind::Mosaic if item.selected && self.scroll.is_none() => {
-					(t!("Drag a mask to move it."), "")
-				},
+				ToolbarItemKind::Mosaic if item.selected && self.scroll.is_none() =>
+					(t!("Drag a mask to move it."), ""),
 				ToolbarItemKind::Mosaic => (t!("Mosaic"), ""),
 				ToolbarItemKind::Spotlight => (t!("Spotlight"), ""),
 				ToolbarItemKind::Undo => (t!("Undo"), "⌘Z"),
@@ -294,21 +292,19 @@ impl Overlay {
 				)
 		} else {
 			match k {
-				ToolbarItemKind::Undo => {
+				ToolbarItemKind::Undo =>
 					!self.undo_frames.is_empty()
-						|| self.editor.as_ref().is_some_and(|e| e.can_undo())
-				},
-				ToolbarItemKind::Redo => {
+						|| self.editor.as_ref().is_some_and(|e| e.can_undo()),
+				ToolbarItemKind::Redo =>
 					!self.redo_frames.is_empty()
-						|| self.editor.as_ref().is_some_and(|e| e.can_redo())
-				},
-				ToolbarItemKind::AutoCenter | ToolbarItemKind::Scroll => {
-					default && self.editable() && self.editor.as_ref().is_none_or(|e| e.is_empty())
-				},
+						|| self.editor.as_ref().is_some_and(|e| e.can_redo()),
+				ToolbarItemKind::AutoCenter | ToolbarItemKind::Scroll =>
+					default && self.editable() && self.editor.as_ref().is_none_or(|e| e.is_empty()),
 				_ => default,
 			}
 		}
 	}
+
 	pub(super) fn toolbar(
 		&self,
 		surface: Div,
@@ -550,8 +546,10 @@ fn toolbar_position(
 
 #[cfg(test)]
 mod tests {
-	use crate::macos::foreground;
-	use crate::macos::overlay::chrome::{self, SCALE};
+	use crate::macos::{
+		foreground,
+		overlay::chrome::{self, SCALE},
+	};
 	use rsnap_capture_core::{GlobalPoint, MonitorRect};
 
 	#[test]

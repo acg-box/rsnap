@@ -76,9 +76,8 @@ impl Change {
 				Self::Pop
 			},
 			Self::Pop => Self::Push(edits.pop().expect("an added annotation")),
-			Self::Replace(index, edit) => {
-				Self::Replace(index, mem::replace(&mut edits[index], edit))
-			},
+			Self::Replace(index, edit) =>
+				Self::Replace(index, mem::replace(&mut edits[index], edit)),
 		}
 	}
 }
@@ -118,9 +117,8 @@ impl FrozenOverlayEditSession {
 		match tool {
 			ToolbarItemKind::Pen => self.begin_pen(point, style.stroke),
 			ToolbarItemKind::Arrow => self.begin_arrow(point, style.stroke),
-			ToolbarItemKind::Mosaic => {
-				self.begin_move(point, tool) || self.begin_mosaic(point, style.mosaic)
-			},
+			ToolbarItemKind::Mosaic =>
+				self.begin_move(point, tool) || self.begin_mosaic(point, style.mosaic),
 			ToolbarItemKind::Pointer => self.begin_move(point, tool),
 			ToolbarItemKind::Spotlight => self.begin_spotlight(point, style.spotlight),
 			ToolbarItemKind::Text => {
@@ -180,13 +178,12 @@ impl FrozenOverlayEditSession {
 				current: selection.clamp_point(point),
 				style,
 			},
-			ActiveFrozenOverlayEdit::Mosaic { anchor, style, .. } => {
+			ActiveFrozenOverlayEdit::Mosaic { anchor, style, .. } =>
 				ActiveFrozenOverlayEdit::Mosaic {
 					anchor,
 					current: selection.clamp_point(point),
 					style,
-				}
-			},
+				},
 			ActiveFrozenOverlayEdit::MosaicMove {
 				index,
 				mut current_annotation,
@@ -204,7 +201,7 @@ impl FrozenOverlayEditSession {
 					pending_drag: None,
 				}
 			},
-			ActiveFrozenOverlayEdit::TextMove { index, current_annotation, drag_offset } => {
+			ActiveFrozenOverlayEdit::TextMove { index, current_annotation, drag_offset } =>
 				ActiveFrozenOverlayEdit::TextMove {
 					index,
 					current_annotation: moved_text_annotation(
@@ -214,15 +211,13 @@ impl FrozenOverlayEditSession {
 						selection,
 					),
 					drag_offset,
-				}
-			},
-			ActiveFrozenOverlayEdit::Spotlight { anchor, style, .. } => {
+				},
+			ActiveFrozenOverlayEdit::Spotlight { anchor, style, .. } =>
 				ActiveFrozenOverlayEdit::Spotlight {
 					anchor,
 					current: selection.clamp_point(point),
 					style,
-				}
-			},
+				},
 		};
 
 		self.active_interaction = Some(next);
@@ -243,22 +238,17 @@ impl FrozenOverlayEditSession {
 
 		match active {
 			ActiveFrozenOverlayEdit::Pen { points, style } => self.finish_pen(points, style),
-			ActiveFrozenOverlayEdit::Arrow { start, current, style } => {
-				self.finish_arrow(start, current, style)
-			},
-			ActiveFrozenOverlayEdit::Mosaic { anchor, current, style } => {
-				self.finish_mosaic(selection, anchor, current, style)
-			},
+			ActiveFrozenOverlayEdit::Arrow { start, current, style } =>
+				self.finish_arrow(start, current, style),
+			ActiveFrozenOverlayEdit::Mosaic { anchor, current, style } =>
+				self.finish_mosaic(selection, anchor, current, style),
 			ActiveFrozenOverlayEdit::MosaicMove { pending_drag: Some(_), .. } => false,
-			ActiveFrozenOverlayEdit::MosaicMove { index, current_annotation, .. } => {
-				self.finish_move(index, FrozenOverlayEditElement::Mosaic(current_annotation))
-			},
-			ActiveFrozenOverlayEdit::TextMove { index, current_annotation, .. } => {
-				self.finish_move(index, FrozenOverlayEditElement::Text(current_annotation))
-			},
-			ActiveFrozenOverlayEdit::Spotlight { anchor, current, style } => {
-				self.finish_spotlight(selection, anchor, current, style)
-			},
+			ActiveFrozenOverlayEdit::MosaicMove { index, current_annotation, .. } =>
+				self.finish_move(index, FrozenOverlayEditElement::Mosaic(current_annotation)),
+			ActiveFrozenOverlayEdit::TextMove { index, current_annotation, .. } =>
+				self.finish_move(index, FrozenOverlayEditElement::Text(current_annotation)),
+			ActiveFrozenOverlayEdit::Spotlight { anchor, current, style } =>
+				self.finish_spotlight(selection, anchor, current, style),
 		}
 	}
 
@@ -432,7 +422,7 @@ impl FrozenOverlayEditSession {
 		};
 
 		self.active_interaction = Some(match target {
-			FrozenOverlayMoveTarget::Mosaic { index, annotation } => {
+			FrozenOverlayMoveTarget::Mosaic { index, annotation } =>
 				ActiveFrozenOverlayEdit::MosaicMove {
 					index,
 					current_annotation: annotation,
@@ -441,9 +431,8 @@ impl FrozenOverlayEditSession {
 						point.x - annotation.rect.x,
 						point.y - annotation.rect.y,
 					),
-				}
-			},
-			FrozenOverlayMoveTarget::Text { index, annotation } => {
+				},
+			FrozenOverlayMoveTarget::Text { index, annotation } =>
 				ActiveFrozenOverlayEdit::TextMove {
 					index,
 					drag_offset: FrozenOverlayEditPoint::new(
@@ -451,8 +440,7 @@ impl FrozenOverlayEditSession {
 						point.y - annotation.anchor.y,
 					),
 					current_annotation: annotation,
-				}
-			},
+				},
 		});
 
 		true
@@ -616,9 +604,8 @@ impl FrozenOverlayEditSession {
 
 	fn moving_mosaic_edit_index(&self) -> Option<usize> {
 		match self.active_interaction {
-			Some(ActiveFrozenOverlayEdit::MosaicMove { index, pending_drag: None, .. }) => {
-				Some(index)
-			},
+			Some(ActiveFrozenOverlayEdit::MosaicMove { index, pending_drag: None, .. }) =>
+				Some(index),
 			Some(
 				ActiveFrozenOverlayEdit::Pen { .. }
 				| ActiveFrozenOverlayEdit::Arrow { .. }
@@ -665,9 +652,8 @@ impl FrozenOverlayEditSession {
 
 	fn preview_pen(&self) -> Option<FrozenOverlayEditPen> {
 		match self.active_interaction.as_ref()? {
-			ActiveFrozenOverlayEdit::Pen { points, style } => {
-				Some(FrozenOverlayEditPen { points: points.clone(), style: *style })
-			},
+			ActiveFrozenOverlayEdit::Pen { points, style } =>
+				Some(FrozenOverlayEditPen { points: points.clone(), style: *style }),
 			ActiveFrozenOverlayEdit::Arrow { .. }
 			| ActiveFrozenOverlayEdit::Mosaic { .. }
 			| ActiveFrozenOverlayEdit::MosaicMove { .. }
@@ -678,9 +664,8 @@ impl FrozenOverlayEditSession {
 
 	fn preview_arrow(&self) -> Option<FrozenOverlayEditArrow> {
 		match self.active_interaction.as_ref()? {
-			ActiveFrozenOverlayEdit::Arrow { start, current, style } => {
-				Some(FrozenOverlayEditArrow { start: *start, end: *current, style: *style })
-			},
+			ActiveFrozenOverlayEdit::Arrow { start, current, style } =>
+				Some(FrozenOverlayEditArrow { start: *start, end: *current, style: *style }),
 			ActiveFrozenOverlayEdit::Pen { .. }
 			| ActiveFrozenOverlayEdit::Mosaic { .. }
 			| ActiveFrozenOverlayEdit::MosaicMove { .. }
@@ -691,9 +676,8 @@ impl FrozenOverlayEditSession {
 
 	fn preview_mosaic(&self) -> Option<FrozenOverlayEditMosaic> {
 		match self.active_interaction.as_ref()? {
-			ActiveFrozenOverlayEdit::Mosaic { anchor, current, style } => {
-				mosaic_annotation(normalized_rect(*anchor, *current), *style)
-			},
+			ActiveFrozenOverlayEdit::Mosaic { anchor, current, style } =>
+				mosaic_annotation(normalized_rect(*anchor, *current), *style),
 			ActiveFrozenOverlayEdit::MosaicMove {
 				current_annotation, pending_drag: None, ..
 			} => Some(*current_annotation),
@@ -707,12 +691,11 @@ impl FrozenOverlayEditSession {
 
 	fn preview_spotlight(&self) -> Option<FrozenOverlayEditSpotlight> {
 		match self.active_interaction.as_ref()? {
-			ActiveFrozenOverlayEdit::Spotlight { anchor, current, style } => {
+			ActiveFrozenOverlayEdit::Spotlight { anchor, current, style } =>
 				Some(FrozenOverlayEditSpotlight {
 					rect: normalized_rect(*anchor, *current),
 					style: *style,
-				})
-			},
+				}),
 			ActiveFrozenOverlayEdit::Pen { .. }
 			| ActiveFrozenOverlayEdit::Arrow { .. }
 			| ActiveFrozenOverlayEdit::Mosaic { .. }
@@ -723,9 +706,8 @@ impl FrozenOverlayEditSession {
 
 	fn preview_text(&self) -> Option<FrozenOverlayEditText> {
 		match self.active_interaction.as_ref()? {
-			ActiveFrozenOverlayEdit::TextMove { current_annotation, .. } => {
-				Some(current_annotation.clone())
-			},
+			ActiveFrozenOverlayEdit::TextMove { current_annotation, .. } =>
+				Some(current_annotation.clone()),
 			ActiveFrozenOverlayEdit::Pen { .. }
 			| ActiveFrozenOverlayEdit::Arrow { .. }
 			| ActiveFrozenOverlayEdit::Mosaic { .. }
@@ -813,13 +795,13 @@ fn text_bounds(annotation: &FrozenOverlayEditText) -> FrozenOverlayEditRect {
 
 #[cfg(test)]
 mod tests {
-	use crate::frozen_edit::{
-		FrozenOverlayEditColor, FrozenOverlayEditElement, FrozenOverlayEditPoint,
-		FrozenOverlayEditRect, FrozenOverlayEditSession, FrozenOverlayEditStyle,
-		FrozenOverlayEditTextStyle, FrozenOverlayTextEdit,
-	};
 	use crate::{
 		FrozenOverlayExportElement, FrozenOverlayExportMosaic, MosaicStyle, ToolbarItemKind,
+		frozen_edit::{
+			FrozenOverlayEditColor, FrozenOverlayEditElement, FrozenOverlayEditPoint,
+			FrozenOverlayEditRect, FrozenOverlayEditSession, FrozenOverlayEditStyle,
+			FrozenOverlayEditTextStyle, FrozenOverlayTextEdit,
+		},
 	};
 
 	fn selection() -> FrozenOverlayEditRect {

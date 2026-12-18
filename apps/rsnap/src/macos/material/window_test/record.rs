@@ -15,11 +15,12 @@ use objc2_screen_capture_kit::{
 	SCStreamOutputType,
 };
 
-use crate::macos::capture;
-use crate::macos::capture::DesktopFrame;
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::material::window_test::{HEIGHT, WIDTH};
-use crate::macos::stream::{self, ScreenPixels};
+use crate::macos::{
+	capture::{self, DesktopFrame},
+	export::ScreenshotFormat,
+	material::window_test::{HEIGHT, WIDTH},
+	stream::{self, ScreenPixels},
+};
 use rsnap_capture_core::MonitorRect;
 
 objc2::define_class!(
@@ -54,6 +55,7 @@ impl Recorder {
 
 		while self.frames.try_recv().is_ok() {}
 	}
+
 	pub async fn snapshot(&self, monitor: MonitorRect) -> Result<DesktopFrame, String> {
 		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
 
@@ -105,6 +107,7 @@ impl Recorder {
 			Self::with_filter(filter, &config).await
 		}
 	}
+
 	pub(super) async fn with_filter(
 		filter: Retained<SCContentFilter>,
 		config: &SCStreamConfiguration,

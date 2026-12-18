@@ -12,6 +12,9 @@ version.workspace    = true
 [lib]
 path = "src/lib.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 color-eyre        = { workspace = true }
 fast_image_resize = { workspace = true }
@@ -22,6 +25,5 @@ fontdb     = { workspace = true }
 fontdue    = { workspace = true }
 image      = { workspace = true }
 png        = { workspace = true }
+read-fonts = { workspace = true }
 serde      = { workspace = true }
-tracing    = { workspace = true }
-ttf-parser = { workspace = true }

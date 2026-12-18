@@ -16,8 +16,10 @@ use objc2_foundation::{NSArray, NSDictionary};
 use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest};
 use serde::{Deserialize, Serialize};
 
-use self::layout::{Line, Page};
-use self::paddle::PREFERENCE;
+use self::{
+	layout::{Line, Page},
+	paddle::PREFERENCE,
+};
 use crate::macos::{hdr, material};
 
 pub(super) const ARGUMENT: &str = "--recognize-text";

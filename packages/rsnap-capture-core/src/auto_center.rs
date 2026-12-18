@@ -67,6 +67,7 @@ impl MarginPattern {
 
 		None
 	}
+
 	fn matches(self, width: usize, pixels: &[u8], x: usize, y: usize) -> bool {
 		let height = pixels.len() / (4 * width);
 		let (first, last) = match self {
@@ -86,6 +87,7 @@ impl MarginPattern {
 
 		pixel == &pixels[4 * first..4 * first + 4] && pixel == &pixels[4 * last..4 * last + 4]
 	}
+
 	fn explains(
 		patterns: &[Option<Self>],
 		width: usize,
@@ -643,8 +645,10 @@ fn distance(a: [u32; 4], b: [u32; 4]) -> u32 {
 mod tests {
 	use image::{Rgba, RgbaImage};
 
-	use crate::auto_center::{self, AutoCenterImageError};
-	use crate::{GlobalRect, RectPoints};
+	use crate::{
+		GlobalRect, RectPoints,
+		auto_center::{self, AutoCenterImageError},
+	};
 
 	#[test]
 	fn detects_centered_content_bounds_from_rgba() {

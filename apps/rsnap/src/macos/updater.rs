@@ -32,6 +32,7 @@ impl Updater {
 
 		controller.map(Self).ok_or_else(|| "Sparkle could not start.".into()).map(Some)
 	}
+
 	pub fn mode(&self) -> &'static str {
 		unsafe {
 			let updater: Retained<NSObject> = objc2::msg_send![&*self.0, updater];
@@ -47,6 +48,7 @@ impl Updater {
 			}
 		}
 	}
+
 	pub fn set_mode(&self, mode: u8) {
 		unsafe {
 			let updater: Retained<NSObject> = objc2::msg_send![&*self.0, updater];
@@ -56,6 +58,7 @@ impl Updater {
 				objc2::msg_send![&*updater,setAutomaticallyDownloadsUpdates:mode==2 && allows];
 		}
 	}
+
 	pub fn check(&self) {
 		let _: () = unsafe { objc2::msg_send![&*self.0,checkForUpdates:Option::<&NSObject>::None] };
 	}

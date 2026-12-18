@@ -16,8 +16,7 @@ mod tests {
 }
 
 use std::cell::{Cell, RefCell};
-#[cfg(feature = "hud-bench")]
-use std::io::{BufWriter, Write as _};
+#[cfg(feature = "hud-bench")] use std::io::{BufWriter, Write as _};
 
 use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
 use objc2::{
@@ -27,8 +26,7 @@ use objc2_app_kit::NSScreen;
 use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes};
 use objc2_quartz_core::{CADisplayLink, CATransaction};
 
-use crate::macos::overlay::Overlay;
-use crate::macos::platform;
+use crate::macos::{overlay::Overlay, platform};
 use rsnap_capture_core::CaptureMode;
 
 objc2::define_class!(
@@ -130,6 +128,7 @@ impl DisplayClock {
 
 		Self { target, link }
 	}
+
 	pub fn request(&self, change: Change) {
 		let pending = &self.target.ivars().pending;
 

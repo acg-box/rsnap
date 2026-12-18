@@ -4,8 +4,10 @@ use std::{fmt::Write as _, fs, path::Path};
 use color_eyre::eyre::{self, Result};
 use image::RgbaImage;
 
-use crate::macos::material::window_test::{Frame, Scene, WIDTH};
-use crate::macos::overlay::chrome::Loupe;
+use crate::macos::{
+	material::window_test::{Frame, Scene, WIDTH},
+	overlay::chrome::Loupe,
+};
 
 pub(super) struct Report<'a> {
 	dir: &'a Path,
@@ -32,6 +34,7 @@ impl<'a> Report<'a> {
 			saved: Vec::new(),
 		}
 	}
+
 	pub fn sample(
 		&mut self,
 		native: usize,
@@ -89,10 +92,12 @@ impl<'a> Report<'a> {
 
 		Ok(())
 	}
+
 	pub fn step(&mut self, background: bool) {
 		self.steps += 1;
 		self.background += usize::from(background);
 	}
+
 	pub fn finish(self) -> Result<()> {
 		fs::write(self.dir.join("frames.csv"), self.csv)?;
 
@@ -149,6 +154,7 @@ impl Pattern {
 			broad: f64::from(broad[0]) / f64::from(broad[1]),
 		}
 	}
+
 	fn matches(&self, present: bool) -> bool {
 		// Glass blurs the fine stripes but follows the current broad warm and cool bands.
 		if present { self.fine < 0.5 && self.broad > 0.2 } else { self.fine > 0.65 }

@@ -1,27 +1,24 @@
-use gpui::Div;
-use gpui::ElementInputHandler;
-use gpui::ObjectFit;
-use gpui::ScrollEvent;
-use gpui::Stateful;
-use gpui::StyledImage as _;
 use gpui::{
-	Context, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-	MouseUpEvent, ParentElement as _, Render, Styled as _, Window, prelude::FluentBuilder as _,
+	Context, Div, ElementInputHandler, InteractiveElement as _, IntoElement, MouseButton,
+	MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _, Render,
+	ScrollEvent, Stateful, Styled as _, StyledImage as _, Window, prelude::FluentBuilder as _,
 };
 use image::RgbaImage;
 use objc2_quartz_core::CATransaction;
 
-use crate::macos::foreground::{Chrome, Content};
-use crate::macos::material::Frame;
-use crate::macos::material::{self, Backdrop};
-use crate::macos::overlay::chrome::{self, HALO, TOOLBAR_HEIGHT};
-use crate::macos::overlay::{Overlay, Phase};
-use crate::macos::platform;
-use crate::macos::selection::Selection;
-use rsnap_capture_core::RectPoints;
-use rsnap_capture_core::Rgb;
+use crate::macos::{
+	foreground::{Chrome, Content},
+	material::{self, Backdrop, Frame},
+	overlay::{
+		Overlay, Phase,
+		chrome::{self, HALO, TOOLBAR_HEIGHT},
+	},
+	platform,
+	selection::Selection,
+};
 use rsnap_capture_core::{
-	BgraFrameView, CaptureMode, DisplayPointRect, GlobalRect, HostEvent, ScrollMinimapInput,
+	BgraFrameView, CaptureMode, DisplayPointRect, GlobalRect, HostEvent, RectPoints, Rgb,
+	ScrollMinimapInput,
 };
 
 impl Overlay {
@@ -204,6 +201,7 @@ impl Overlay {
 			.and_then(|p| p.with_pixels(sample))
 			.unwrap_or(default)
 	}
+
 	fn place_native(
 		&self,
 		primary: Frame,
@@ -232,9 +230,8 @@ impl Overlay {
 			}
 
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
-				Some(image) if self.scroll.is_some() => {
-					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot()))
-				},
+				Some(image) if self.scroll.is_some() =>
+					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot())),
 				Some(_) => Backdrop::Frozen,
 				None => Backdrop::Live,
 			};
@@ -290,6 +287,7 @@ impl Overlay {
 			}));
 		}
 	}
+
 	fn sample_pointer(&self, loupe: bool) -> (Option<Rgb>, Option<RgbaImage>) {
 		let monitor = self.frame.monitor;
 		let (x, y) = (f32::from(self.pointer.x), f32::from(self.pointer.y));
@@ -338,6 +336,7 @@ impl Overlay {
 
 		self.update_live_at(self.hud_bounds(), dark);
 	}
+
 	fn update_live_at(&self, primary: Frame, dark: bool) -> Option<chrome::Loupe> {
 		let scene = self.core.scene_model();
 		let m = self.frame.monitor;
@@ -370,6 +369,7 @@ impl Overlay {
 			loupe
 		}
 	}
+
 	fn live_chrome(
 		&self,
 		mut root: Stateful<Div>,

@@ -3,45 +3,43 @@ pub(super) mod window_image;
 
 mod windows;
 
-use std::ptr::NonNull;
-use std::sync::Arc;
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::{
+	ptr::NonNull,
+	sync::{Arc, OnceLock},
+	time::Duration,
+};
 
 use async_channel::Receiver;
 use block2::{DynBlock, RcBlock};
 use gpui::RenderImage;
 use image::{Frame, RgbaImage};
-use objc2::rc::{self, Retained};
-use objc2::{AnyThread as _, MainThreadMarker};
+use objc2::{
+	AnyThread as _, MainThreadMarker,
+	rc::{self, Retained},
+};
 use objc2_app_kit::NSScreen;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::CGDisplayBounds;
-use objc2_core_graphics::CGRectContainsPoint;
 use objc2_core_graphics::{
-	CGBitmapContextCreate, CGColorSpace, CGContext, CGEvent, CGImage, CGImageAlphaInfo,
-	kCGColorSpaceSRGB,
+	CGBitmapContextCreate, CGColorSpace, CGContext, CGDisplayBounds, CGEvent, CGImage,
+	CGImageAlphaInfo, CGRectContainsPoint, kCGColorSpaceSRGB,
 };
-use objc2_core_media::CMSampleBuffer;
-use objc2_core_media::CMTime;
-use objc2_foundation::NSNumber;
-use objc2_foundation::{NSArray, NSError};
-use objc2_screen_capture_kit::SCStreamConfigurationPreset;
+use objc2_core_media::{CMSampleBuffer, CMTime};
+use objc2_foundation::{NSArray, NSError, NSNumber};
 use objc2_screen_capture_kit::{
 	SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
+	SCStreamConfigurationPreset,
 };
-use smol::Task;
-use smol::Timer;
-use smol::future;
-use smol::lock::OnceCell;
+use smol::{Task, Timer, future, lock::OnceCell};
 
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::hdr;
-use crate::macos::settings;
-use crate::macos::stream::{self, LiveFeed, ReadPixels, ScreenPixels};
-use rsnap_capture_core::RectPoints;
-use rsnap_capture_core::{BgraFrameView, DisplayPointRect, Rgb};
-use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RgbaExportImage, WindowRect};
+use crate::macos::{
+	export::ScreenshotFormat,
+	hdr, settings,
+	stream::{self, LiveFeed, ReadPixels, ScreenPixels},
+};
+use rsnap_capture_core::{
+	BgraFrameView, DisplayPointRect, GlobalPoint, GlobalRect, MonitorRect, RectPoints, Rgb,
+	RgbaExportImage, WindowRect,
+};
 
 type CaptureResult = Result<DesktopFrame, String>;
 
@@ -96,11 +94,13 @@ impl DesktopFrame {
 
 		Some(rect.scaled(m.scale_factor()))
 	}
+
 	pub fn native_crop(&self, selection: GlobalRect) -> Option<CFRetained<CGImage>> {
 		let rect = self.selection_pixels(selection)?;
 
 		CGImage::with_image_in_rect(self.native_image.as_deref(), hdr::pixel_rect(rect))
 	}
+
 	pub fn crop(&self, selection: GlobalRect) -> Option<RgbaExportImage> {
 		if let Some(pixels) = &self.pixels {
 			return pixels.crop(self.selection_pixels(selection)?);
@@ -140,6 +140,7 @@ impl SnapshotSampler {
 			},
 		}
 	}
+
 	pub fn sample(
 		&self,
 		monitor: MonitorRect,
@@ -186,6 +187,7 @@ impl WindowShape {
 
 		shape
 	}
+
 	pub async fn mask(&self) -> Option<&CGImage> {
 		self.0.wait().await.as_deref()
 	}
@@ -212,6 +214,7 @@ impl HdrRegion {
 
 		Self { filter, config }
 	}
+
 	pub fn capture(&self) -> Receiver<Result<CFRetained<CGImage>, String>> {
 		let (tx, rx) = async_channel::bounded(1);
 
@@ -580,7 +583,8 @@ fn request_capture_window(callback: &ContentCallback) {
 	}
 }
 
-// Start the request immediately so selection can read its Quartz map while ScreenCaptureKit responds.
+// Start the request immediately so selection can read its Quartz map while ScreenCaptureKit
+// responds.
 fn shareable_content(
 	request: fn(&ContentCallback),
 ) -> impl Future<Output = Result<Retained<SCShareableContent>, String>> {
@@ -623,8 +627,10 @@ mod tests {
 	use objc2_core_foundation::CFRetained;
 	use objc2_core_video::{CVPixelBufferCreateWithBytes, kCVPixelFormatType_32BGRA};
 
-	use crate::macos::capture::{DesktopFrame, ScreenPixels, ScreenshotFormat, SnapshotSampler};
-	use crate::macos::hdr;
+	use crate::macos::{
+		capture::{DesktopFrame, ScreenPixels, ScreenshotFormat, SnapshotSampler},
+		hdr,
+	};
 	use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, Rgb};
 
 	fn still() -> DesktopFrame {

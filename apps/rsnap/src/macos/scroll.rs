@@ -2,29 +2,28 @@
 //! when the selected content moves. Sample independently of registration and UI work.
 mod input;
 
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::{
+	sync::{Arc, Mutex},
+	time::{Duration, Instant},
+};
 
-use async_channel::Receiver;
-use async_channel::Sender;
-use gpui::Task;
-use gpui::Window;
+use async_channel::{Receiver, Sender};
+use gpui::{Task, Window};
 use image::RgbaImage;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
 use smol::{Timer, future};
 
-use crate::macos::capture;
-use crate::macos::capture::HdrRegion;
-use crate::macos::hdr;
-use crate::macos::material;
-use crate::macos::stream::{Latest, LiveFeed};
+use crate::macos::{
+	capture::{self, HdrRegion},
+	hdr, material,
+	stream::{Latest, LiveFeed},
+};
 use input::Source;
-use rsnap_capture_core::BgraFrameView;
-use rsnap_capture_core::RectPoints;
-use rsnap_capture_core::ScrollStitchObserveOutcome;
-use rsnap_capture_core::scroll_stitching;
-use rsnap_capture_core::{GlobalRect, MonitorRect, ScrollStitchSession};
+use rsnap_capture_core::{
+	BgraFrameView, GlobalRect, MonitorRect, RectPoints, ScrollStitchObserveOutcome,
+	ScrollStitchSession, scroll_stitching,
+};
 
 pub(super) struct ScrollImages {
 	pub sdr: ScrollStitchSession,
@@ -48,6 +47,7 @@ impl ScrollImages {
 
 		Ok(Self { sdr, hdr: first.native.map(|image| vec![image]) })
 	}
+
 	fn register(&mut self, sample: Sample) {
 		match self.sdr.observe(sample.image) {
 			Ok(ScrollStitchObserveOutcome::Committed { growth_rows }) => {

@@ -8,8 +8,7 @@ use objc2_quartz_core::{
 	kCAMediaTimingFunctionLinear,
 };
 
-use crate::macos::material::window_test::WIDTH;
-use crate::macos::selection;
+use crate::macos::{material::window_test::WIDTH, selection};
 use rsnap_capture_core::BgraFrameView;
 
 pub(super) fn install(window: &NSWindow) -> Result<Retained<CALayer>> {

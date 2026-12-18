@@ -1,10 +1,11 @@
 //! Render local pixelation, blur and opaque redaction in capture coordinates.
 
-use std::iter;
-use std::ops::Range;
+use std::{iter, ops::Range};
 
-use image::imageops::FilterType;
-use image::{RgbaImage, imageops};
+use image::{
+	RgbaImage,
+	imageops::{self, FilterType},
+};
 
 use crate::{MosaicStyle, RectPoints};
 
@@ -23,9 +24,8 @@ pub(crate) fn render(image: &mut RgbaImage, masks: &[(RectPoints, MosaicStyle)],
 		}
 		for &(rect, style) in masks {
 			match style {
-				MosaicStyle::Pixelate => {
-					pixelate(image, rect, (BLOCK_POINTS * scale).round().max(1.) as u32)
-				},
+				MosaicStyle::Pixelate =>
+					pixelate(image, rect, (BLOCK_POINTS * scale).round().max(1.) as u32),
 				MosaicStyle::Blur => blur(image, rect, BLUR_SIGMA_POINTS * scale),
 				MosaicStyle::Solid => {},
 			}

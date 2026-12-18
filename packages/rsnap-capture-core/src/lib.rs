@@ -31,10 +31,10 @@ pub use self::{
 		CaptureFrameSourceKind, capture_frame_aspect_fill_crop_rect, capture_frame_background_plan,
 		capture_frame_plan, render_capture_frame_effect,
 	},
-	export::{DisplayPointRect, frozen_display_crop_rect},
 	export::{
-		PngCompression, RgbaExportImage, crop_export_image, crop_rgba_image,
+		DisplayPointRect, PngCompression, RgbaExportImage, crop_export_image, crop_rgba_image,
 		encode_png_lossless_fast, encode_png_lossless_fast_with_screen_scale,
+		frozen_display_crop_rect,
 	},
 	frozen_edit::{
 		FrozenOverlayEditArrow, FrozenOverlayEditColor, FrozenOverlayEditElement,

@@ -1,18 +1,16 @@
 //! Capture the actual preferences window without registering shortcuts or taking focus.
-use std::time::Instant;
 use std::{
 	cell::RefCell,
 	env, fs,
 	path::{Path, PathBuf},
 	process::{self, Command},
 	rc::Rc,
-	time::Duration,
+	time::{Duration, Instant},
 };
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use global_hotkey::GlobalHotKeyManager;
-use gpui::AsyncApp;
-use gpui::{ScrollHandle, WindowHandle};
+use gpui::{AsyncApp, ScrollHandle, WindowHandle};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
 	NSAppearance, NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
@@ -20,11 +18,12 @@ use objc2_app_kit::{
 };
 use objc2_service_management::SMAppServiceStatus;
 
-use crate::macos::settings::dashboard::ScreenAccess;
-use crate::macos::updater::Updater;
 use crate::macos::{
 	platform,
-	settings::{self, CAPTURE_KEY, DEFAULT_HOTKEY, Pane, Settings, Shortcuts},
+	settings::{
+		self, CAPTURE_KEY, DEFAULT_HOTKEY, Pane, Settings, Shortcuts, dashboard::ScreenAccess,
+	},
+	updater::Updater,
 };
 
 pub(super) struct Layout {

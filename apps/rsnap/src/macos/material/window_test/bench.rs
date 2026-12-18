@@ -7,52 +7,41 @@ mod regions;
 mod source;
 mod startup;
 
-use std::fs;
-use std::path::Path;
-use std::sync::mpsc;
 use std::{
-	env, process, thread,
+	env, fs,
+	path::Path,
+	process,
+	sync::mpsc,
+	thread,
 	time::{Duration, Instant},
 };
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
-use gpui::Pixels;
-use gpui::Point;
-use gpui::WindowKind;
 use gpui::{
-	AppContext as _, AsyncApp, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
-	WindowOptions,
+	AppContext as _, AsyncApp, Bounds, Pixels, Point, WindowBackgroundAppearance, WindowBounds,
+	WindowHandle, WindowKind, WindowOptions,
 };
-use objc2::Message;
-use objc2::{MainThreadMarker, rc::Retained};
-use objc2_app_kit::NSColor;
-use objc2_app_kit::NSWindow;
+use objc2::{MainThreadMarker, Message, rc::Retained};
 use objc2_app_kit::{
-	NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSWindowStyleMask,
+	NSApplication, NSApplicationActivationPolicy, NSColor, NSRunningApplication, NSWindow,
+	NSWindowStyleMask,
 };
 use objc2_core_foundation::CGPoint;
 use objc2_foundation::NSPoint;
 use objc2_quartz_core::CALayer;
 
-use crate::macos::capture::StreamPurpose;
-use crate::macos::material::window_test::bench::source::Source;
-use crate::macos::material::window_test::{self, HEIGHT, MONITOR, WIDTH, record::Recorder};
-use crate::macos::selection;
-use crate::macos::stream::{Latest, ScreenPixels};
 use crate::macos::{
-	capture::DesktopFrame,
+	capture::{DesktopFrame, StreamPurpose},
+	material::window_test::{
+		self, HEIGHT, MONITOR, WIDTH, bench::source::Source, record::Recorder,
+	},
 	overlay::{Overlay, Phase},
-	platform,
-	stream::LiveFeed,
+	platform, selection,
+	stream::{Latest, LiveFeed, ScreenPixels},
 };
-use compare::FIRST;
-use compare::POSITIONS;
-use compare::TRACE_Y;
-use compare::composition;
+use compare::{FIRST, POSITIONS, TRACE_Y, composition};
 use input::Replay;
-use rsnap_capture_core::GlobalRect;
-use rsnap_capture_core::Rgb;
-use rsnap_capture_core::{HostEvent, RectPoints, WindowRect};
+use rsnap_capture_core::{GlobalRect, HostEvent, RectPoints, Rgb, WindowRect};
 
 const TICKS: usize = 96;
 const START_X: usize = 16;

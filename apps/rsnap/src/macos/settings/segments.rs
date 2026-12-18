@@ -11,10 +11,12 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
-use crate::macos::selection;
-use crate::macos::settings::{
-	dashboard::{BODY, CONTROL_HEIGHT},
-	widgets::Choices,
+use crate::macos::{
+	selection,
+	settings::{
+		dashboard::{BODY, CONTROL_HEIGHT},
+		widgets::Choices,
+	},
 };
 
 objc2::define_class!(
@@ -139,6 +141,7 @@ impl Segments {
 			};
 		}
 	}
+
 	pub fn new(choices: Choices, index: usize, mtm: MainThreadMarker) -> Retained<Self> {
 		let font = NSFont::systemFontOfSize(BODY.into());
 		let attrs =
@@ -182,6 +185,7 @@ impl Segments {
 
 		control
 	}
+
 	pub fn update(&self, position: f32, dark: bool, enabled: bool) -> (f32, f32) {
 		let state = self.ivars();
 		let previous = (

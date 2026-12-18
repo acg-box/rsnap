@@ -1,12 +1,16 @@
 use color_eyre::eyre::{self, Result, WrapErr};
-use fast_image_resize::images::{Image, ImageRef};
-use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
-
-use crate::capture_frame::{
-	self, CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameRenderImageRef,
-	CaptureFrameRenderKind, CaptureFrameShadow, CaptureFrameSourceKind, model,
+use fast_image_resize::{
+	FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
+	images::{Image, ImageRef},
 };
-use crate::{DisplayPointRect, RgbaExportImage};
+
+use crate::{
+	DisplayPointRect, RgbaExportImage,
+	capture_frame::{
+		self, CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameRenderImageRef,
+		CaptureFrameRenderKind, CaptureFrameShadow, CaptureFrameSourceKind, model,
+	},
+};
 
 /// Renders the complete capture-frame effect into a new RGBA export image.
 ///

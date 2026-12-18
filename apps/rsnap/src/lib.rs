@@ -5,20 +5,16 @@
 pub mod runtime {
 	//! Public runtime entry points for the desktop host crate.
 
-	#[cfg(target_os = "macos")]
-	pub use crate::macos::run;
+	#[cfg(target_os = "macos")] pub use crate::macos::run;
 	pub use crate::startup::{
 		RUST_TELEMETRY_SCHEMA, StartupBuildInfo, init_logging, startup_build_info, telemetry_run_id,
 	};
-	#[cfg(not(target_os = "macos"))]
-	pub use crate::unsupported_platform::run;
+	#[cfg(not(target_os = "macos"))] pub use crate::unsupported_platform::run;
 }
 
-#[cfg(target_os = "macos")]
-mod macos;
+#[cfg(target_os = "macos")] mod macos;
 mod startup;
-#[cfg(not(target_os = "macos"))]
-mod unsupported_platform;
+#[cfg(not(target_os = "macos"))] mod unsupported_platform;
 
 pub use self::runtime::{
 	RUST_TELEMETRY_SCHEMA, StartupBuildInfo, init_logging, run, startup_build_info,

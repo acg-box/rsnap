@@ -1,90 +1,35 @@
-# Rsnap workspace tasks.
+[config]
+default_to_workspace = false
+skip_core_tasks      = true
 
 [tasks.check]
-clear = true
-workspace = false
-dependencies = [
-	"fmt-check",
-	"check-typescript",
-	"check-rust",
-
-	"check-vstyle",
-	"test",
-]
+clear        = true
+dependencies = ["fmt-check", "check-typescript", "check-rust", "check-vstyle", "test"]
 
 [tasks.check-typescript]
-workspace = false
 script = '''
 npm run typecheck
 npm run lint
 '''
 
 [tasks.check-rust]
-workspace = false
+args    = ["clippy", "--locked", "--all-features", "--all-targets", "--workspace", "--", "-D", "warnings"]
 command = "cargo"
-args = [
-	"clippy",
-	"--all-features",
-	"--all-targets",
-	"--workspace",
-	"--",
-	"-D",
-	"clippy::all",
-	"-D",
-	"clippy::too_many_lines",
-	"-D",
-	"clippy::unwrap_used",
-	"-D",
-	"clippy::use_self",
-	"-D",
-	"clippy::wildcard_imports",
-	"-D",
-	"missing-docs",
-	"-D",
-	"unused-crate-dependencies",
-	"-D",
-	"warnings",
-]
 
 [tasks.check-vstyle]
-workspace = false
-dependencies = [
-	"check-vstyle-rust",
-
-]
+dependencies = ["check-vstyle-rust"]
 
 [tasks.check-vstyle-rust]
-workspace = false
+args    = ["--locked", "vstyle", "curate", "--language", "rust", "--workspace", "--all-features", "--strict"]
 command = "cargo"
-args = [
-	"vstyle",
-	"curate",
-	"--language",
-	"rust",
-	"--workspace",
-	"--all-features",
-]
 
 [tasks.fmt]
-workspace = false
-dependencies = [
-	"fmt-rust",
-
-	"fmt-toml",
-	"fmt-typescript",
-]
+dependencies = ["fmt-rust", "fmt-toml", "fmt-typescript"]
 
 [tasks.fmt-check]
-workspace = false
-dependencies = [
-	"fmt-rust-check",
-
-	"fmt-toml-check",
-	"fmt-typescript-check",
-]
+dependencies = ["fmt-rust-check", "fmt-toml-check", "fmt-typescript-check"]
 
 [tasks.fmt-rust]
-workspace = false
 script = "cargo +nightly fmt --all"
 
 [tasks.fmt-rust-check]
@@ -92,104 +37,55 @@ extend = "fmt-rust"
 script = "cargo +nightly fmt --all -- --check"
 
 [tasks.fmt-toml]
-workspace = false
-command = "taplo"
-args = [
-	"fmt",
-]
+args    = ["-c", "git ls-files -z -- '*.toml' | xargs -0 taplo fmt"]
+command = "sh"
 
 [tasks.fmt-toml-check]
-extend = "fmt-toml"
-args = [
-	"fmt",
-	"--check",
-]
+args    = ["-c", "git ls-files -z -- '*.toml' | xargs -0 taplo fmt --check"]
+command = "sh"
 
 [tasks.fmt-typescript]
-workspace = false
+args    = ["run", "format"]
 command = "npm"
-args = ["run", "format"]
 
 [tasks.fmt-typescript-check]
-workspace = false
+args    = ["run", "format:check"]
 command = "npm"
-args = ["run", "format:check"]
 
 [tasks.lint]
-workspace = false
-dependencies = [
-	"lint-rust",
-
-	"lint-vstyle",
-	"lint-typescript",
-]
+dependencies = ["lint-rust", "lint-vstyle", "lint-typescript"]
 
 [tasks.lint-typescript]
-workspace = false
+args    = ["run", "lint"]
 command = "npm"
-args = ["run", "lint"]
 
 [tasks.lint-rust]
-workspace = false
-command = "cargo"
 args = [
 	"clippy",
 	"--fix",
 	"--allow-dirty",
+	"--locked",
 	"--all-features",
 	"--all-targets",
 	"--workspace",
 	"--",
 	"-D",
-	"clippy::all",
-	"-D",
-	"clippy::too_many_lines",
-	"-D",
-	"clippy::unwrap_used",
-	"-D",
-	"clippy::use_self",
-	"-D",
-	"clippy::wildcard_imports",
-	"-D",
-	"missing-docs",
-	"-D",
-	"unused-crate-dependencies",
-	"-D",
 	"warnings",
 ]
+command = "cargo"
 
 [tasks.lint-vstyle]
-workspace = false
-dependencies = [
-	"lint-vstyle-rust",
-
-]
+dependencies = ["lint-vstyle-rust"]
 
 [tasks.lint-vstyle-rust]
-workspace = false
+args    = ["--locked", "vstyle", "tune", "--language", "rust", "--workspace", "--all-features", "--strict"]
 command = "cargo"
-args = [
-	"vstyle",
-	"tune",
-	"--language",
-	"rust",
-	"--workspace",
-	"--all-features",
-	"--strict",
-]
 
 [tasks.test]
-clear = true
-workspace = false
-dependencies = [
-	"test-release",
-	"test-rust",
-	"test-desktop-session",
-	"test-typescript",
-]
+clear        = true
+dependencies = ["test-release", "test-rust", "test-desktop-session", "test-typescript"]
 
 [tasks.test-release]
-workspace = false
 script = '''
 python3 -m unittest discover \
   -s scripts/release/tests \
@@ -200,28 +96,18 @@ done
 '''
 
 [tasks.test-desktop-session]
-workspace = false
+args    = ["-m", "unittest", "discover", "-s", "scripts/smoke/tests"]
 command = "python3"
-args = ["-m", "unittest", "discover", "-s", "scripts/smoke/tests"]
 
 [tasks.test-typescript]
-workspace = false
+args    = ["test"]
 command = "npm"
-args = ["test"]
 
 [tasks.test-rust]
-workspace = false
+args    = ["nextest", "run", "--locked", "--workspace", "--all-targets", "--all-features"]
 command = "cargo"
-args = [
-	"nextest",
-	"run",
-	"--workspace",
-	"--all-targets",
-	"--all-features",
-]
 
 [tasks.test-macos-native-host-stage]
-workspace = false
 script = '''
 ./scripts/build_and_run.sh stage
 COMMON_ROOT="$(pwd)"
@@ -266,17 +152,28 @@ fi
 '''
 
 [tasks.test-macos-release]
-workspace = false
-dependencies = [
-	"test-release",
-]
+dependencies = ["test-release"]
 script = '''
 # Stage the app with the same release profile to reuse compiled dependencies.
 cargo test --locked --workspace --all-targets --all-features --release
 '''
 
 [tasks.checks]
-workspace = false
-dependencies = [
-	"check",
-]
+dependencies = ["check"]
+
+# Dependency checks use current advisory data.
+
+[tasks.check-deps]
+dependencies = ["check-unused", "check-rust-deps", "check-node-deps"]
+
+[tasks.check-unused]
+args    = ["machete"]
+command = "cargo"
+
+[tasks.check-rust-deps]
+args    = ["deny", "--workspace", "--locked", "--all-features", "check"]
+command = "cargo"
+
+[tasks.check-node-deps]
+args    = ["audit", "--package-lock-only", "--ignore-scripts"]
+command = "npm"

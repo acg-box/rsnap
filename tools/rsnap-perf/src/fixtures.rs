@@ -1,27 +1,23 @@
 #![allow(missing_docs)]
 
-use std::env;
-use std::path::PathBuf;
-use std::process;
-use std::{fs, path::Path};
+use std::{
+	env, fs,
+	path::{Path, PathBuf},
+	process,
+};
 
 use color_eyre::eyre::{self, Result};
 use image::{Rgba, RgbaImage};
 
 use rsnap_capture_core::{
-	DisplayPointRect, FrozenSelectionTransformInput, FrozenSelectionTransformKind, RectPoints,
-	ScrollMinimapInput, ToolbarItemKind,
-};
-use rsnap_capture_core::{
-	FrozenOverlayEditColor, FrozenOverlayEditPoint, FrozenOverlayEditRect,
+	DisplayPointRect, FrozenOverlayEditColor, FrozenOverlayEditPoint, FrozenOverlayEditRect,
 	FrozenOverlayEditSession, FrozenOverlayEditSpotlightStyle, FrozenOverlayEditStrokeStyle,
-	FrozenOverlayEditStyle, FrozenOverlayEditTextStyle, MosaicStyle,
-};
-use rsnap_capture_core::{
-	FrozenOverlayExportArrow, FrozenOverlayExportElement, FrozenOverlayExportMosaic,
-	FrozenOverlayExportPen, FrozenOverlayExportPoint, FrozenOverlayExportSpotlight,
-	FrozenOverlayExportSpotlightStyle, FrozenOverlayExportStrokeStyle, FrozenOverlayExportText,
-	FrozenOverlayExportTextStyle,
+	FrozenOverlayEditStyle, FrozenOverlayEditTextStyle, FrozenOverlayExportArrow,
+	FrozenOverlayExportElement, FrozenOverlayExportMosaic, FrozenOverlayExportPen,
+	FrozenOverlayExportPoint, FrozenOverlayExportSpotlight, FrozenOverlayExportSpotlightStyle,
+	FrozenOverlayExportStrokeStyle, FrozenOverlayExportText, FrozenOverlayExportTextStyle,
+	FrozenSelectionTransformInput, FrozenSelectionTransformKind, MosaicStyle, RectPoints,
+	ScrollMinimapInput, ToolbarItemKind,
 };
 
 pub(crate) fn build_export_fixture(width: u32, height: u32) -> RgbaImage {

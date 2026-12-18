@@ -6,17 +6,15 @@ mod measurement;
 use std::{path::Path, time::Duration};
 
 use color_eyre::eyre::{self, Result};
-use image::RgbaImage;
-use image::imageops;
+use image::{RgbaImage, imageops};
 
 use crate::measurement::PerfCaseResult;
 use rsnap_capture_core::{
 	self, BgraFrameView, CaptureFrameBackgroundKind, CaptureFrameRenderImageRef,
 	CaptureFrameRenderKind, CaptureFrameSourceKind, DisplayPointRect, FrozenOverlayExportElement,
 	FrozenOverlayExportMosaic, FrozenSelectionTransformKind, MosaicStyle, RectPoints,
-	frozen_overlay_export,
+	ScrollStitchObserveOutcome, ScrollStitchSession, frozen_overlay_export,
 };
-use rsnap_capture_core::{ScrollStitchObserveOutcome, ScrollStitchSession};
 
 fn main() -> Result<()> {
 	color_eyre::install()?;

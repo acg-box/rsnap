@@ -8,8 +8,7 @@ use objc2_app_kit::NSWindow;
 use objc2_core_foundation::{
 	CFRetained, CFRunLoop, CFRunLoopActivity, CFRunLoopObserver, kCFRunLoopCommonModes,
 };
-use objc2_quartz_core::CACurrentMediaTime;
-use objc2_quartz_core::CATransaction;
+use objc2_quartz_core::{CACurrentMediaTime, CATransaction};
 
 use crate::macos::overlay::Phase;
 use rsnap_capture_core::MonitorRect;
@@ -30,6 +29,7 @@ impl Sampler {
 
 		Self::from_device(hz, monitor, initial, move || position(&window, monitor), submit)
 	}
+
 	pub(in crate::macos) fn from_device(
 		hz: isize,
 		monitor: MonitorRect,
@@ -151,12 +151,14 @@ impl Cursor {
 
 		(self.submitted.replace(Some(latest)) != Some(latest)).then_some(latest)
 	}
+
 	fn motion_since(&self, point: Point<Pixels>, previous: Point<Pixels>) -> Option<Point<Pixels>> {
 		(point != previous
 			&& (0. ..=self.monitor.width as f32).contains(&f32::from(point.x))
 			&& (0. ..=self.monitor.height as f32).contains(&f32::from(point.y)))
 		.then_some(point)
 	}
+
 	fn changed_position(&self, began: f64) -> Option<Point<Pixels>> {
 		let point = (self.position)();
 

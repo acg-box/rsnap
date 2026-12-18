@@ -2,8 +2,7 @@
 
 mod registration;
 
-use std::ops::Range;
-use std::{mem, sync::Arc};
+use std::{mem, ops::Range, sync::Arc};
 
 use color_eyre::eyre::{self, Result};
 use image::RgbaImage;

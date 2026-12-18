@@ -17,6 +17,9 @@ path = "src/main.rs"
 cargo-clippy = []
 hud-bench    = []
 
+[lints]
+workspace = true
+
 [dependencies]
 color-eyre         = { workspace = true }
 directories        = { workspace = true }

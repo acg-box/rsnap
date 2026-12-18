@@ -1,10 +1,11 @@
 //! Replay mouse events through this process's AppKit queue. Only tagged events enter the overlay.
-use std::env;
-use std::process;
-use std::ptr::{self, NonNull};
-use std::sync::{
-	Arc,
-	atomic::{AtomicI32, Ordering},
+use std::{
+	env, process,
+	ptr::{self, NonNull},
+	sync::{
+		Arc,
+		atomic::{AtomicI32, Ordering},
+	},
 };
 
 use block2::RcBlock;
@@ -16,8 +17,8 @@ use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
 use objc2_quartz_core::CACurrentMediaTime;
 
-use crate::macos::material::window_test::bench::compare::TRACE_Y;
 use crate::macos::{
+	material::window_test::bench::compare::TRACE_Y,
 	overlay::Overlay,
 	platform::{self, hover::Sampler},
 };
@@ -89,6 +90,7 @@ impl Replay {
 
 		Ok(Self { monitor, device_x, token, _mouse_delivery: platform::UncoalescedMouse::new() })
 	}
+
 	pub fn post(&self, x: f64, y: f64) -> Result<()> {
 		let cg = Self::event(self.monitor, x, y)?;
 
@@ -101,6 +103,7 @@ impl Replay {
 
 		Ok(())
 	}
+
 	/// Post from a worker without moving the system mouse or waking the main loop with its timer.
 	pub fn independent_sender(&self) -> impl Fn(i32) -> Result<f64> + Send + 'static {
 		let monitor = self.monitor;
@@ -115,6 +118,7 @@ impl Replay {
 			Ok(sent)
 		}
 	}
+
 	fn event(monitor: MonitorRect, x: f64, y: f64) -> Result<CFRetained<CGEvent>> {
 		let point = CGPoint::new(f64::from(monitor.origin.x) + x, f64::from(monitor.origin.y) + y);
 		let cg =

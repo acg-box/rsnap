@@ -1,32 +1,30 @@
 //! AppKit supplies SF Symbols and the system text field and color picker.
-use std::ptr;
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, ptr, rc::Rc, sync::Arc};
 
 use async_channel::Sender;
-use gpui::ObjectFit;
-use gpui::Window;
-use gpui::{Div, ParentElement as _, RenderImage, Styled as _, StyledImage as _};
-use image::Frame;
-use image::ImageFormat;
-use image::RgbaImage;
-use image::imageops;
-use objc2::DefinedClass as _;
+use gpui::{
+	Div, ObjectFit, ParentElement as _, RenderImage, Styled as _, StyledImage as _, Window,
+};
+use image::{Frame, ImageFormat, RgbaImage, imageops};
 use objc2::{
-	MainThreadMarker, MainThreadOnly,
+	DefinedClass as _, MainThreadMarker, MainThreadOnly,
 	rc::Retained,
 	runtime::{NSObject, ProtocolObject},
 };
-use objc2_app_kit::NSFont;
-use objc2_app_kit::NSImageNameFolder;
 use objc2_app_kit::{
 	NSColor, NSColorSpace, NSColorWell, NSColorWellStyle, NSControlTextEditingDelegate, NSEvent,
-	NSImage, NSImageSymbolConfiguration, NSTextField, NSTextFieldDelegate, NSView,
+	NSFont, NSImage, NSImageNameFolder, NSImageSymbolConfiguration, NSTextField,
+	NSTextFieldDelegate, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSRect, NSString, NSUserDefaults};
 
-use crate::macos::settings::dashboard::{BODY, CONTROL_HEIGHT};
-use crate::macos::settings::widgets::{self, Change};
-use crate::macos::{capture, platform, selection};
+use crate::macos::{
+	capture, platform, selection,
+	settings::{
+		dashboard::{BODY, CONTROL_HEIGHT},
+		widgets::{self, Change},
+	},
+};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -93,6 +91,7 @@ impl Controls {
 	pub fn new(tx: Sender<Change>) -> Self {
 		Self { tx, icons: Default::default(), native: None }
 	}
+
 	pub fn icon(&self, name: &'static str, tint: u32, side: f32) -> Div {
 		let mut view =
 			gpui::div().size(gpui::px(side)).flex_none().flex().items_center().justify_center();
@@ -129,9 +128,11 @@ impl Controls {
 
 		view
 	}
+
 	pub fn reset_native(&mut self) {
 		self.native = None;
 	}
+
 	pub fn attach(&mut self, window: &Window) {
 		if self.native.is_some() {
 			return;
@@ -184,17 +185,20 @@ impl Controls {
 
 		self.native = Some(Rc::new(Native { text, swatch, _actions: actions }));
 	}
+
 	pub fn show(&self, prefix: bool, well: bool) {
 		if let Some(n) = &self.native {
 			n.text.setHidden(!prefix);
 			n.swatch.setHidden(!well);
 		}
 	}
+
 	pub fn prefix_field(&self, alpha: f32) -> Div {
 		let Some(n) = &self.native else { return gpui::div() };
 
 		widgets::place(n.text.clone().into_super().into_super(), 184., CONTROL_HEIGHT, alpha)
 	}
+
 	pub fn tint_field(&self, color: Option<Retained<NSColor>>, enabled: bool, alpha: f32) -> Div {
 		let Some(n) = &self.native else { return gpui::div() };
 		let well = n.swatch.ivars();
@@ -208,6 +212,7 @@ impl Controls {
 
 		widgets::place(n.swatch.clone().into_super(), CONTROL_HEIGHT, CONTROL_HEIGHT, alpha)
 	}
+
 	pub fn reset_prefix(&self) {
 		if let Some(n) = &self.native {
 			n.text.setStringValue(&NSString::from_str("Rsnap"));

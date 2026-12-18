@@ -1,10 +1,9 @@
 //! Keep the fixed benchmark image out of the moving Liquid Glass window's backing store.
 use gpui::Window;
 use objc2::{AnyThread as _, MainThreadOnly as _, rc::Retained};
-use objc2_app_kit::NSImageDynamicRange;
 use objc2_app_kit::{
-	NSBackingStoreType, NSColor, NSImage, NSImageScaling, NSImageView, NSPanel,
-	NSWindowAnimationBehavior, NSWindowOrderingMode, NSWindowStyleMask,
+	NSBackingStoreType, NSColor, NSImage, NSImageDynamicRange, NSImageScaling, NSImageView,
+	NSPanel, NSWindowAnimationBehavior, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_core_graphics::CGImage;
 use objc2_foundation::NSRect;

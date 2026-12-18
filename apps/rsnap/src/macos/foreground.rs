@@ -6,19 +6,17 @@ use std::{
 	ptr::{self, NonNull},
 };
 
-use color_eyre::eyre;
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{self, Result};
 use objc2::{
 	AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained,
 	runtime::AnyObject,
 };
-use objc2_app_kit::NSViewLayerContentsRedrawPolicy;
 use objc2_app_kit::{
 	NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSFontWeightRegular,
 	NSForegroundColorAttributeName, NSGraphicsContext, NSStringDrawing as _, NSView,
+	NSViewLayerContentsRedrawPolicy,
 };
-use objc2_core_foundation::CFData;
-use objc2_core_foundation::{CFRetained, CFType};
+use objc2_core_foundation::{CFData, CFRetained, CFType};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGDataProvider,
 	CGFont, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
@@ -26,8 +24,10 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSAttributedString, NSDictionary, NSPoint, NSRect, NSString};
 use objc2_quartz_core::{CALayer, CATransaction};
 
-use crate::macos::overlay::chrome::{BUTTON_PITCH, TOOLBAR_HEIGHT};
-use crate::macos::selection;
+use crate::macos::{
+	overlay::chrome::{BUTTON_PITCH, TOOLBAR_HEIGHT},
+	selection,
+};
 use rsnap_capture_core::Rgb;
 
 #[link(name = "CoreText", kind = "framework")]
@@ -72,15 +72,16 @@ pub(super) struct Chrome {
 impl Chrome {
 	fn draw(&self, bounds: NSRect) {
 		match &self.content {
-			Content::Hud { position, rgb, hint } => {
-				self.draw_hud(bounds, &format!("x={},y={}", position.0, position.1), *rgb, *hint)
-			},
+			Content::Hud { position, rgb, hint } =>
+				self.draw_hud(bounds, &format!("x={},y={}", position.0, position.1), *rgb, *hint),
 			Content::Toolbar { items, above } => self.draw_toolbar(bounds, items, *above),
 		}
 	}
+
 	fn ink(&self, a: f64) -> Retained<NSColor> {
 		NSColor::colorWithCalibratedWhite_alpha(if self.dark { 1. } else { 0. }, a)
 	}
+
 	fn label(&self) -> Retained<NSColor> {
 		if self.dark {
 			NSColor::colorWithSRGBRed_green_blue_alpha(
@@ -98,6 +99,7 @@ impl Chrome {
 			)
 		}
 	}
+
 	fn text_style(&self) -> std::rc::Rc<HudTextStyle> {
 		thread_local! {
 			static STYLES: [std::cell::OnceCell<std::rc::Rc<HudTextStyle>>; 2] = Default::default();
@@ -117,6 +119,7 @@ impl Chrome {
 				.clone()
 		})
 	}
+
 	fn draw_hud(&self, bounds: NSRect, position: &str, rgb: Option<Rgb>, hint: bool) {
 		let h = bounds.size.height;
 		let style = self.text_style();
@@ -125,6 +128,7 @@ impl Chrome {
 
 		self.draw_sample(hud_swatch_x(bounds, hint), h, rgb, hint);
 	}
+
 	fn draw_sample(&self, x: f64, h: f64, rgb: Option<Rgb>, hint: bool) {
 		let style = self.text_style();
 		let write = |s: &str, x, attributes: &NSDictionary<NSString, AnyObject>| {
@@ -176,6 +180,7 @@ impl Chrome {
 			write("Tab", x + 6., &style.tab);
 		}
 	}
+
 	fn draw_toolbar(&self, bounds: NSRect, items: &[(&str, bool, bool)], above: bool) {
 		let w = bounds.size.width;
 		let h = bounds.size.height;
@@ -258,6 +263,7 @@ impl Foreground {
 
 		view
 	}
+
 	fn redraw(&self) {
 		let Some(layer) = self.layer() else { return };
 		let state = self.ivars().chrome.borrow();
@@ -292,6 +298,7 @@ impl Foreground {
 
 		CATransaction::commit();
 	}
+
 	pub fn hide(&self) {
 		if !self.isHidden() {
 			self.setHidden(true);
@@ -346,10 +353,12 @@ impl Foreground {
 			self.setNeedsDisplay(true);
 		}
 	}
+
 	#[cfg(feature = "hud-bench")]
 	pub fn rendered_sample(&self) -> Option<Rgb> {
 		self.ivars().hud.borrow().as_ref()?.rendered_sample()
 	}
+
 	#[cfg(feature = "hud-bench")]
 	pub fn displayed_sample(&self) -> Option<Rgb> {
 		match self.ivars().chrome.borrow().as_ref()?.content {

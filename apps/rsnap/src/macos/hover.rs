@@ -1,9 +1,7 @@
 //! Highlight the live capture target while the pointer is over it.
-#[path = "hover/sweep.rs"]
-mod sweep;
+#[path = "hover/sweep.rs"] mod sweep;
 
-use std::cell::Cell;
-use std::env;
+use std::{cell::Cell, env};
 
 use objc2_app_kit::{NSView, NSWorkspace};
 use objc2_foundation::NSRect;
@@ -34,6 +32,7 @@ impl Hover {
 
 		Some(Self { current: Cell::new(None), sweep: Sweep::new(&parent, rates)? })
 	}
+
 	pub fn update(&self, area: Option<NSRect>, dark: bool, scale: f64) {
 		let next = area.map(|rect| Appearance { rect, dark, scale });
 		let previous = self.current.replace(next);

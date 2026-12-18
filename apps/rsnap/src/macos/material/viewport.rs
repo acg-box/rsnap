@@ -50,6 +50,7 @@ impl Viewport {
 			contains_halo,
 		})
 	}
+
 	pub(super) fn follow(&self, screen: NSRect, pointer: NSRect, panels: [Option<NSRect>; 2]) {
 		let Some(required) =
 			viewport_footprint(screen, self.contains_halo.then_some(pointer), panels)
@@ -69,9 +70,8 @@ impl Viewport {
 			[None, None] => NSPoint::ZERO,
 			// Center the expanded panels independently of the space reserved for the pointer.
 			// Their viewport-local positions can then stay fixed as that space changes.
-			[Some(hud), Some(loupe)] => {
-				group_translation(bounds, required, CGRectUnion(hud, loupe))
-			},
+			[Some(hud), Some(loupe)] =>
+				group_translation(bounds, required, CGRectUnion(hud, loupe)),
 			_ => group_translation(bounds, required, required),
 		};
 
@@ -227,8 +227,10 @@ fn move_axis(
 mod tests {
 	use objc2_core_graphics::{CGRectContainsRect, CGRectOffset};
 
-	use crate::macos::material::viewport::{self, HEIGHT, WIDTH};
-	use crate::macos::selection;
+	use crate::macos::{
+		material::viewport::{self, HEIGHT, WIDTH},
+		selection,
+	};
 
 	#[test]
 	fn expanded_sampler_pins_vertical_span_only_after_vertical_motion_crosses_it() {

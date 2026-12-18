@@ -1,7 +1,6 @@
 //! Build the selection map once, in WindowServer front-to-back order.
 use block2::RcBlock;
-use objc2::AnyThread as _;
-use objc2::rc::Retained;
+use objc2::{AnyThread as _, rc::Retained};
 use objc2_core_foundation::{
 	CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
 };
@@ -16,9 +15,11 @@ use objc2_screen_capture_kit::{
 	SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow,
 };
 
-use crate::macos::capture::{self, window_image};
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::stream::ScreenPixels;
+use crate::macos::{
+	capture::{self, window_image},
+	export::ScreenshotFormat,
+	stream::ScreenPixels,
+};
 use rsnap_capture_core::{BgraFrameView, GlobalRect, MonitorRect, RectPoints, WindowRect};
 
 pub(super) enum Candidate {
@@ -158,9 +159,8 @@ fn window_rect(id: Option<u32>, rect: CGRect) -> WindowRect {
 
 fn window_bounds(id: u32) -> Option<GlobalRect> {
 	candidates().ok()?.into_iter().find_map(|candidate| match candidate {
-		Candidate::Window(window_id, rect) if id == window_id => {
-			window_rect(Some(id), rect).global_rect()
-		},
+		Candidate::Window(window_id, rect) if id == window_id =>
+			window_rect(Some(id), rect).global_rect(),
 		_ => None,
 	})
 }
@@ -268,8 +268,7 @@ async fn dock_bounds(dock: &SCWindow) -> Option<CGRect> {
 
 #[cfg(test)]
 mod tests {
-	use objc2_core_foundation::CGRect;
-	use objc2_core_foundation::{CGPoint, CGSize};
+	use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 	use crate::macos::capture::windows;
 	use rsnap_capture_core::{BgraFrameView, GlobalRect};

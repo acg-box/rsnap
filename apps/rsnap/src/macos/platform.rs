@@ -1,40 +1,33 @@
 pub(in crate::macos) mod hover;
 
-use std::env;
-use std::io::{self, ErrorKind};
-use std::path::Path;
-use std::ptr;
-use std::ptr::NonNull;
-use std::rc::Rc;
-use std::{fs, io::Write as _, path::PathBuf};
+use std::{
+	env, fs,
+	io::{self, ErrorKind, Write as _},
+	path::{Path, PathBuf},
+	ptr::{self, NonNull},
+	rc::Rc,
+};
 
 use block2::RcBlock;
 use color_eyre::eyre::{self, Result};
 use directories::UserDirs;
-use gpui::Pixels;
-use gpui::Point;
-use gpui::Window;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::runtime::NSObject;
-use objc2::{AnyThread as _, MainThreadOnly as _, Message as _};
-use objc2_app_kit::NSApplication;
-use objc2_app_kit::NSScreen;
-use objc2_app_kit::NSWindow;
-use objc2_app_kit::{NSCursor, NSTrackingArea, NSTrackingAreaOptions};
-use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
-use objc2_app_kit::{NSView, NSWindowCollectionBehavior, NSWindowStyleMask};
-use objc2_core_graphics::CGEvent;
-use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
-use objc2_foundation::NSDate;
-use objc2_foundation::NSISO8601DateFormatter;
-use objc2_foundation::{NSString, NSUserDefaults};
+use gpui::{Pixels, Point, Window};
+use objc2::{
+	AnyThread as _, MainThreadOnly as _, Message as _,
+	rc::Retained,
+	runtime::{AnyObject, NSObject},
+};
+use objc2_app_kit::{
+	NSApplication, NSCursor, NSEvent, NSEventMask, NSEventType, NSScreen, NSTrackingArea,
+	NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+};
+use objc2_core_graphics::{CGEvent, CGWindowLevelForKey, CGWindowLevelKey};
+use objc2_foundation::{NSDate, NSISO8601DateFormatter, NSString, NSUserDefaults};
 use objc2_quartz_core::CAFrameRateRange;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tempfile::NamedTempFile;
 
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::overlay::Phase;
+use crate::macos::{export::ScreenshotFormat, overlay::Phase};
 use hover::Sampler;
 use rsnap_capture_core::MonitorRect;
 

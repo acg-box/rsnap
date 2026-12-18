@@ -1,13 +1,12 @@
 //! Drive the normal capture command from its first frame in a background window.
-use std::io::Write as _;
-use std::mem;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::thread;
 use std::{
 	env,
 	fs::{self, File},
-	path::PathBuf,
+	io::Write as _,
+	mem,
+	path::{Path, PathBuf},
+	sync::{Arc, Mutex},
+	thread,
 	time::Duration,
 };
 
@@ -19,11 +18,16 @@ use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGEvent, CGPreflightScreenCaptureAccess};
 use objc2_quartz_core::CACurrentMediaTime;
 
-use crate::macos::material::window_test::bench::compare::TRACE_Y;
-use crate::macos::material::window_test::bench::{self, input::Replay};
-use crate::macos::material::window_test::record::Recorder;
-use crate::macos::platform::hover;
-use crate::macos::{capture, material::window_test::WIDTH, overlay::display_clock};
+use crate::macos::{
+	capture,
+	material::window_test::{
+		WIDTH,
+		bench::{self, compare::TRACE_Y, input::Replay},
+		record::Recorder,
+	},
+	overlay::display_clock,
+	platform::hover,
+};
 use rsnap_capture_core::HostEvent;
 
 const INITIAL_X: i32 = 16;

@@ -1,25 +1,29 @@
 //! Reuse one local OCR worker. A timeout, cancellation or pipe error
 //! drops the process and its partial response without closing the editor.
-use std::env;
-use std::ffi::c_void;
-use std::io::{self, BufRead as _, Error, ErrorKind, Read as _, Write as _};
-use std::iter;
-use std::ops::Range;
-use std::process::Stdio;
-use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::{
+	env,
+	ffi::c_void,
+	io::{self, BufRead as _, Error, ErrorKind, Read as _, Write as _},
+	iter,
+	ops::Range,
+	process::Stdio,
+	sync::LazyLock,
+	time::{Duration, Instant},
+};
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
-use dispatch2::dispatch_source_memorypressure_flags_t;
 use dispatch2::{
 	_dispatch_source_type_memorypressure, DispatchObject as _, DispatchRetained, DispatchSource,
+	dispatch_source_memorypressure_flags_t,
 };
 use image::RgbaImage;
 use objc2::rc;
-use smol::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use smol::lock::Mutex;
-use smol::process::{Child, Command};
-use smol::{Timer, future};
+use smol::{
+	Timer, future,
+	io::{AsyncReadExt as _, AsyncWriteExt as _},
+	lock::Mutex,
+	process::{Child, Command},
+};
 
 use crate::macos::ocr::{
 	self, ARGUMENT, Job, Page,
@@ -279,12 +283,16 @@ async fn exchange(
 
 #[cfg(test)]
 mod tests {
-	use std::process::Stdio;
-	use std::time::{Duration, Instant};
+	use std::{
+		process::Stdio,
+		time::{Duration, Instant},
+	};
 
 	use image::RgbaImage;
-	use smol::future;
-	use smol::process::{Child, Command};
+	use smol::{
+		future,
+		process::{Child, Command},
+	};
 
 	use crate::macos::ocr::{
 		Job,

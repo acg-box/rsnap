@@ -5,8 +5,10 @@ use gpui::{
 	prelude::FluentBuilder as _,
 };
 
-use crate::macos::overlay::Overlay;
-use crate::macos::overlay::chrome::{self, BUTTON_GAP, BUTTON_PITCH, BUTTON_SIDE, TOOLBAR_HEIGHT};
+use crate::macos::overlay::{
+	Overlay,
+	chrome::{self, BUTTON_GAP, BUTTON_PITCH, BUTTON_SIDE, TOOLBAR_HEIGHT},
+};
 use rsnap_capture_core::{FrozenOverlayEditColor, MosaicStyle, ToolbarItemKind};
 
 const PALETTE: [FrozenOverlayEditColor; 10] = [
@@ -48,9 +50,8 @@ impl Overlay {
 
 		let (size, selected) = match tool {
 			ToolbarItemKind::Text => (self.style.text.font_size_points, self.style.text.color),
-			ToolbarItemKind::Spotlight => {
-				(self.style.spotlight.border_width_points, self.style.spotlight.border_color)
-			},
+			ToolbarItemKind::Spotlight =>
+				(self.style.spotlight.border_width_points, self.style.spotlight.border_color),
 			_ => (self.style.stroke.stroke_width_points, self.style.stroke.color),
 		};
 		let palette = gpui::div().flex().items_center().gap(gpui::px(BUTTON_GAP)).children(
@@ -111,6 +112,7 @@ impl Overlay {
 			.child(self.stepper(tool, size, value_width, dark, cx))
 			.child(palette)
 	}
+
 	fn mosaic_options(&self, row: Div, span: f32, dark: bool, cx: &Context<Self>) -> Div {
 		let options = [
 			(MosaicStyle::Solid, t!("Solid")),
@@ -152,6 +154,7 @@ impl Overlay {
 				}))
 		}))
 	}
+
 	fn stepper(
 		&self,
 		tool: ToolbarItemKind,
@@ -217,6 +220,7 @@ impl Overlay {
 
 		gpui::div().flex().items_center().child(button(false)).child(center).child(button(true))
 	}
+
 	pub(super) fn adjust_size(
 		&mut self,
 		tool: ToolbarItemKind,
@@ -239,6 +243,7 @@ impl Overlay {
 			self.style_changed(w, cx);
 		}
 	}
+
 	fn style_changed(&mut self, w: &Window, cx: &mut Context<Self>) {
 		if self.editor.as_ref().is_some_and(|e| e.editing_text()) {
 			self.refresh_edit(w, cx);
@@ -253,12 +258,11 @@ fn mosaic_sample(style: MosaicStyle, color: Rgba) -> Div {
 
 	match style {
 		MosaicStyle::Solid => sample.bg(color),
-		MosaicStyle::Pixelate => {
+		MosaicStyle::Pixelate =>
 			sample.overflow_hidden().children((0..9).map(|i| {
 				chrome::frame(((i % 3) as f32 * 4., (i / 3) as f32 * 4., 4., 4.))
 					.bg(if i % 2 == 0 { color } else { color.alpha(0.3) })
-			}))
-		},
+			})),
 		MosaicStyle::Blur => sample.child(
 			chrome::frame((3., 3., 6., 6.)).rounded_full().bg(color.alpha(0.6)).shadow(vec![
 				gpui::BoxShadow {

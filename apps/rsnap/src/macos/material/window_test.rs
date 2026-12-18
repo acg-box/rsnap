@@ -1,61 +1,48 @@
 //! Exercise production glass views under GPUI's Metal surface in a background window.
-#[cfg(feature = "hud-bench")]
-pub(in crate::macos) mod bench;
+#[cfg(feature = "hud-bench")] pub(in crate::macos) mod bench;
 
 mod observe;
 mod record;
 
-use std::iter;
-use std::process;
 use std::{
-	env, fs,
+	env, fs, iter,
 	path::{Path, PathBuf},
-	ptr,
+	process, ptr,
 	time::{Duration, Instant},
 };
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
-use gpui::WindowHandle;
-use gpui::WindowKind;
 use gpui::{
 	AppContext as _, AsyncApp, Bounds, Context, IntoElement, ParentElement as _, Render,
-	Styled as _, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+	Styled as _, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+	WindowOptions,
 };
 use image::RgbaImage;
-use objc2::MainThreadOnly as _;
-use objc2::rc::Retained;
-use objc2::{AnyThread as _, MainThreadMarker};
-use objc2_app_kit::NSColor;
-use objc2_app_kit::NSNormalWindowLevel;
-use objc2_app_kit::NSWindow;
+use objc2::{AnyThread as _, MainThreadMarker, MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{
-	NSApplication, NSApplicationActivationPolicy, NSImage, NSImageScaling, NSImageView,
-	NSRunningApplication, NSView, NSWindowOrderingMode, NSWindowStyleMask,
+	NSApplication, NSApplicationActivationPolicy, NSColor, NSImage, NSImageScaling, NSImageView,
+	NSNormalWindowLevel, NSRunningApplication, NSView, NSWindow, NSWindowOrderingMode,
+	NSWindowStyleMask,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
-	CGImageAlphaInfo,
+	CGImageAlphaInfo, CGWindowLevelForKey, CGWindowLevelKey,
 };
-use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
 use objc2_quartz_core::CATransaction;
 
-use crate::macos::capture::DesktopFrame;
-use crate::macos::overlay::chrome;
 use crate::macos::{
+	capture::DesktopFrame,
 	foreground::{self, Chrome, Content},
 	material::{Backdrop, Frame, Material},
+	overlay::chrome,
 	platform,
 	selection::{self, Selection},
 	stream::ScreenPixels,
 };
 use observe::Report;
 use record::Recorder;
-use rsnap_capture_core::GlobalPoint;
-use rsnap_capture_core::GlobalRect;
-use rsnap_capture_core::MonitorRect;
-use rsnap_capture_core::RectPoints;
-use rsnap_capture_core::Rgb;
+use rsnap_capture_core::{GlobalPoint, GlobalRect, MonitorRect, RectPoints, Rgb};
 
 const WIDTH: u32 = 480;
 const HEIGHT: u32 = 292;
@@ -102,9 +89,11 @@ impl Scene {
 		Self::BareScrolled,
 		Self::TintOnly,
 	];
+
 	fn at(tick: usize) -> Self {
 		Self::ALL[tick % Self::ALL.len()]
 	}
+
 	fn name(self) -> &'static str {
 		match self {
 			Self::Bare => "bare",
@@ -122,6 +111,7 @@ impl Scene {
 			Self::TintOnly => "tint-only",
 		}
 	}
+
 	fn primary_frame(self) -> Frame {
 		match self {
 			Self::Moved | Self::Waiting | Self::Loupe => MOVED,
@@ -129,12 +119,15 @@ impl Scene {
 			_ => ROW,
 		}
 	}
+
 	fn primary_visible(self) -> bool {
 		!matches!(self, Self::Bare | Self::Drag | Self::BareScrolled)
 	}
+
 	fn primary_glass(self) -> bool {
 		self.primary_visible() && self != Self::TintOnly
 	}
+
 	fn loupe(self) -> bool {
 		matches!(self, Self::Waiting | Self::Loupe)
 	}
@@ -228,9 +221,8 @@ impl Fixture {
 
 				Backdrop::Frozen
 			},
-			Scene::Scroll | Scene::Scrolled => {
-				Backdrop::Scrolling(&self.pattern, self.pixels.clone())
-			},
+			Scene::Scroll | Scene::Scrolled =>
+				Backdrop::Scrolling(&self.pattern, self.pixels.clone()),
 			_ => Backdrop::Live,
 		};
 		let loupe = if scene.loupe() {
@@ -521,7 +513,8 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 			})
 			.map_err(Error::msg)?;
 
-		// A fully covered GPUI window has no display-link ticks. Ask its own Metal layer to display once.
+		// A fully covered GPUI window has no display-link ticks. Ask its own Metal layer to display
+		// once.
 		let layer = handle
 			.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::layer))
 			.map_err(Error::msg)?
