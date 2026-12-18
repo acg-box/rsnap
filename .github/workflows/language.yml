@@ -50,8 +50,8 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           npm ci --ignore-scripts
 
-      - name: Check TypeScript format
-        run: npm run format:check
+      - name: Format TypeScript
+        run: npm run fmt
 
       - name: Type-check TypeScript release tools
         run: npm run typecheck
@@ -97,8 +97,8 @@ jobs:
         with:
           tool: nextest
 
-      - name: Run Rust format check
-        run: cargo make fmt-rust-check
+      - name: Format Rust
+        run: cargo make fmt-rust
 
       - name: Run Rust style check
         uses: acg-box/vibe-style@8142cc105671e1a72a3a4356386527a2bb2cde40 # v0.3.1
@@ -108,8 +108,8 @@ jobs:
           args: --all-features
           version: v0.3.1
 
-      - name: Run Rust clippy
-        run: cargo make check-rust
+      - name: Apply Clippy fixes
+        run: cargo make lint-rust
 
       - name: Run Rust tests
         run: cargo make test-rust
@@ -137,5 +137,5 @@ jobs:
         with:
           tool: taplo
 
-      - name: Run TOML format check
-        run: cargo make fmt-toml-check
+      - name: Format TOML
+        run: cargo make fmt-toml

@@ -92,6 +92,8 @@ Check for updates in the menu bar or in **Settings → About**. Current releases
 
 ## Development
 
+Use `cargo make lint` to apply automatic fixes and `cargo make fmt` to format the source.
+
 Run `cargo make check-deps` to check Rust dependencies with `cargo-machete` and
 `cargo-deny` and to audit the npm lockfile without running install scripts.
 
@@ -101,8 +103,9 @@ For `cargo make test-release`, put OpenSSL 3 first on `PATH`. The release tests 
 
 ```sh
 npm ci --ignore-scripts
-npm run check
-cargo make check-rust
+cargo make typecheck
+cargo make lint
+cargo make fmt
 cargo make test-rust
 ./scripts/build_and_run.sh --verify
 ```
