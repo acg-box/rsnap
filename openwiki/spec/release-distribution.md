@@ -6,8 +6,8 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-08T16:23:49.731Z
+  - by: openwiki/0.10.0
+    at: 2026-12-18T15:30:23.716Z
 sources:
   - id: openwiki-source-5bf61b313e40e57a0303e0dd
     resource: repo://.github/workflows/language.yml
@@ -23,11 +23,13 @@ sources:
     resource: repo://scripts/build-macos.ts
   - id: openwiki-source-f72569f6a8be504a988a7957
     resource: repo://scripts/release/package-macos.sh
+  - id: openwiki-source-9d1a5f0d0d6b408b846b6379
+    resource: repo://scripts/release/release-contract.ts
   - id: openwiki-source-06b039c0939d79e5aedb6eeb
     resource: repo://scripts/release/validate-release-artifacts.py
   - id: openwiki-source-c1277fb4732ffe2caee1bf70
     resource: repo://scripts/release/validate-release-source.ts
-generated: { by: "codex", at: "2026-12-08T16:23:49.731Z" }
+generated: { by: "codex", at: "2026-12-18T15:30:23.716Z" }
 ---
 # Release Distribution Contract
 
@@ -72,8 +74,8 @@ Defines:
 - The tag workflow runs production release scripts directly with Node.js 26.13.1, as pinned in
   `.node-version`. These scripts use the Node.js standard library. TypeScript CI uses npm 12.2.3
   and installs its development dependencies with `npm ci` from `package-lock.json`.
-- `apps/rsnap/packaging/sparkle.json` pins the official Sparkle 2.10.1 archive. The macOS build verifies
-  the archive checksum before staging its framework.
+- The [Sparkle manifest](../../apps/rsnap/packaging/sparkle.json) pins the source, version,
+  revision and SHA-256 digest. The macOS build verifies the archive before it stages the framework.
 - The built app `CFBundleVersion` and `CFBundleShortVersionString` match the tag version.
 
 ## Permission contract

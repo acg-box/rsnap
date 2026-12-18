@@ -7,7 +7,7 @@ CANONICAL_FEED_URL="https://github.com/${CANONICAL_REPOSITORY}/releases/latest/d
 ARCHIVE_NAME="rsnap-aarch64-apple-darwin.zip"
 APPCAST_NAME="appcast.xml"
 CHECKSUM_NAME="${ARCHIVE_NAME}.sha256"
-EXPECTED_SPARKLE_VERSION="2.10.1"
+EXPECTED_SPARKLE_VERSION="2.11.0"
 PUBLIC_KEY_FILE="$ROOT_DIR/apps/rsnap/packaging/sparkle-public-ed-key.txt"
 
 required_values=(

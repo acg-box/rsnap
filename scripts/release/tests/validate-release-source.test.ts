@@ -8,13 +8,13 @@ import { type Exec, type ExecRequest, type ExecResult } from '../release-contrac
 import { type SourceArguments, validateReleaseSource } from '../validate-release-source.ts';
 
 const COMMIT = 'a'.repeat(40);
-const SPARKLE_REVISION = 'ab7d71291238df6e0492143b120c9b696a35f603';
+const SPARKLE_REVISION = 'bef2743ccad93e1c04e70c44cd80252d90d2637f';
 
 const SPARKLE = {
   source: 'https://github.com/sparkle-project/Sparkle',
-  version: '2.10.1',
+  version: '2.11.0',
   revision: SPARKLE_REVISION,
-  sha256: '1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27',
+  sha256: '34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e',
 };
 async function fixture(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'rsnap-source-test-'));
@@ -86,7 +86,7 @@ void test('validates Cargo locked metadata and the exact Sparkle revision', asyn
     assert.deepEqual(result, {
       canonicalRepository: 'acg-box/rsnap',
       sparkleRevision: SPARKLE_REVISION,
-      sparkleVersion: '2.10.1',
+      sparkleVersion: '2.11.0',
       tagCommit: COMMIT,
       version: '1.2.3',
     });
