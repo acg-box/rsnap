@@ -1,13 +1,17 @@
-use std::fs;
-use std::path::PathBuf;
-use std::process;
-use std::sync::OnceLock;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+	fs,
+	path::PathBuf,
+	process,
+	sync::OnceLock,
+	time::{SystemTime, UNIX_EPOCH},
+};
 
 use directories::ProjectDirs;
 use serde::Deserialize;
-use tracing_appender::non_blocking::WorkerGuard;
-use tracing_appender::rolling::{RollingFileAppender, Rotation};
+use tracing_appender::{
+	non_blocking::WorkerGuard,
+	rolling::{RollingFileAppender, Rotation},
+};
 use tracing_subscriber::EnvFilter;
 
 /// Schema marker emitted by Rust-side telemetry events.

@@ -3,11 +3,13 @@ mod engine;
 
 pub(super) use self::engine::Engine;
 
-use std::fmt::Write as _;
-use std::fs::{self, File};
-use std::io::{BufRead as _, BufReader, ErrorKind};
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::{
+	fmt::Write as _,
+	fs::{self, File},
+	io::{BufRead as _, BufReader, ErrorKind},
+	path::{Path, PathBuf},
+	process::Command,
+};
 
 use color_eyre::eyre::{self, OptionExt as _, Result, WrapErr as _};
 use sha2::{Digest as _, Sha256};

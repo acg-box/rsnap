@@ -1,8 +1,7 @@
 //! Retained live decorations move with the pointer without submitting a full-screen Metal frame.
-use std::slice;
 use std::{
 	cell::{Cell, RefCell},
-	ptr,
+	ptr, slice,
 };
 
 use gpui::Rgba;
@@ -18,8 +17,8 @@ use objc2_io_surface::{
 };
 use objc2_quartz_core::{CALayer, CAShapeLayer, kCAFillRuleEvenOdd, kCAFilterNearest};
 
-use crate::macos::material::{Frame, Material};
 use crate::macos::{
+	material::{Frame, Material},
 	overlay::chrome::{self, HALO, Loupe},
 	selection,
 };
@@ -89,9 +88,11 @@ impl LiveChrome {
 			dark: Cell::new(None),
 		})
 	}
+
 	pub(super) fn has_sampling_halo(&self) -> bool {
 		self.sampling_halo
 	}
+
 	#[cfg(feature = "hud-bench")]
 	pub fn tracking_marks(&self) {
 		for (parent, x, y, rgb) in [
@@ -107,6 +108,7 @@ impl LiveChrome {
 			mark.setZPosition(10_000.);
 		}
 	}
+
 	pub fn hide(&self) {
 		if !self.view.isHidden() {
 			self.view.setHidden(true);
@@ -119,6 +121,7 @@ impl LiveChrome {
 			self.samples.borrow_mut().entries.clear();
 		}
 	}
+
 	pub fn show(
 		&self,
 		mat: &Material,
@@ -175,6 +178,7 @@ impl LiveChrome {
 			self.sample(l.patch);
 		}
 	}
+
 	pub fn sample(&self, patch: Option<RgbaImage>) {
 		let mut samples = self.samples.borrow_mut();
 

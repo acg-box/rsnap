@@ -23,8 +23,10 @@ mod tests {
 	}
 }
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{
+	LazyLock, OnceLock,
+	atomic::{AtomicUsize, Ordering},
+};
 
 use objc2::rc::Retained;
 use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
@@ -63,6 +65,7 @@ impl Label {
 	pub(super) const fn new() -> Self {
 		Self([const { OnceLock::new() }; LANGUAGES.len()])
 	}
+
 	pub(super) fn get(&'static self, english: &'static str) -> &'static str {
 		let index = selected();
 

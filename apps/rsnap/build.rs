@@ -1,10 +1,11 @@
 #![allow(missing_docs)]
 
-use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+	env, fs,
+	path::{Path, PathBuf},
+	process::Command,
+	time::{SystemTime, UNIX_EPOCH},
+};
 
 struct GitMetadata {
 	commit: String,
@@ -130,9 +131,8 @@ fn read_git_metadata(repo_root: &Path) -> GitMetadata {
 		});
 
 	match (commit, short_commit, dirty) {
-		(Some(commit), Some(short_commit), Some(dirty)) => {
-			GitMetadata { commit, short_commit, dirty, source: String::from("git") }
-		},
+		(Some(commit), Some(short_commit), Some(dirty)) =>
+			GitMetadata { commit, short_commit, dirty, source: String::from("git") },
 		(Some(commit), Some(short_commit), None) => GitMetadata {
 			commit,
 			short_commit,

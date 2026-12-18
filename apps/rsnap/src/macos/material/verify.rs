@@ -3,8 +3,10 @@ use std::ptr;
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use objc2::{MainThreadMarker, MainThreadOnly as _, runtime::AnyClass};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
-use objc2_app_kit::{NSGlassEffectViewStyle, NSVisualEffectBlendingMode};
+use objc2_app_kit::{
+	NSApplication, NSApplicationActivationPolicy, NSGlassEffectViewStyle, NSView,
+	NSVisualEffectBlendingMode,
+};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
 };

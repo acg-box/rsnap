@@ -191,8 +191,10 @@ fn pixel_offset(frame: BgraFrameView<'_>, x: usize, y: usize) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-	use crate::bgra_frame::{self, BgraFrameView};
-	use crate::{DisplayPointRect, RectPoints, Rgb};
+	use crate::{
+		DisplayPointRect, RectPoints, Rgb,
+		bgra_frame::{self, BgraFrameView},
+	};
 
 	#[test]
 	fn crop_reads_the_last_column_without_row_padding() {

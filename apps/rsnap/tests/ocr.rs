@@ -2,8 +2,10 @@
 #![cfg(target_os = "macos")]
 #![allow(unused_crate_dependencies)]
 
-use std::io::{Read as _, Seek as _, Write as _};
-use std::process::{Command, Output, Stdio};
+use std::{
+	io::{Read as _, Seek as _, Write as _},
+	process::{Command, Output, Stdio},
+};
 
 #[test]
 fn blank_selection_returns_empty_text() {

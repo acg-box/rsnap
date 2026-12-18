@@ -15,8 +15,11 @@ use std::f32::consts::PI;
 use color_eyre::eyre::{self, Result};
 use image::{Rgba, RgbaImage};
 
-use crate::text_rendering::{self, RasterTextAnnotation};
-use crate::{DisplayPointRect, MosaicStyle, RectPoints, mosaic, point::PixelPoint};
+use crate::{
+	DisplayPointRect, MosaicStyle, RectPoints, mosaic,
+	point::PixelPoint,
+	text_rendering::{self, RasterTextAnnotation},
+};
 
 const SPOTLIGHT_VISIBLE_NUMERATOR: u16 = 173;
 const STROKE_EXPORT_ALPHA: f32 = 0.96;

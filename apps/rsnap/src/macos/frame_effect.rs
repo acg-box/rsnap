@@ -8,11 +8,10 @@ use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSUserDefaults};
 
 use crate::macos::platform;
-use rsnap_capture_core::CaptureFrameBackgroundKind;
-use rsnap_capture_core::CaptureFramePlan;
-use rsnap_capture_core::CaptureFrameRenderImageRef;
-use rsnap_capture_core::CaptureFrameSourceKind;
-use rsnap_capture_core::{CaptureFrameRenderKind, RgbaExportImage};
+use rsnap_capture_core::{
+	CaptureFrameBackgroundKind, CaptureFramePlan, CaptureFrameRenderImageRef,
+	CaptureFrameRenderKind, CaptureFrameSourceKind, RgbaExportImage,
+};
 
 pub(super) const ALL_SCREENSHOTS: &str = "all_screenshots";
 
@@ -24,6 +23,7 @@ impl FramePreferences {
 	pub fn read() -> Self {
 		Self::from_defaults(&NSUserDefaults::standardUserDefaults())
 	}
+
 	fn from_defaults(prefs: &NSUserDefaults) -> Self {
 		let setting = |key| prefs.stringForKey(&NSString::from_str(key)).map(|s| s.to_string());
 		let key = NSString::from_str("captureFrameEffectEnabled");
@@ -35,6 +35,7 @@ impl FramePreferences {
 			setting("captureFrameApplicability").as_deref(),
 		)
 	}
+
 	fn resolve(enabled: Option<bool>, saved: Option<&str>, scope: Option<&str>) -> Self {
 		let fresh = enabled.is_none() && saved.is_none();
 		let background = if fresh {
@@ -54,6 +55,7 @@ impl FramePreferences {
 
 		Self { background, scope: scope.into() }
 	}
+
 	fn for_source(&self, source: CaptureFrameSourceKind) -> Option<CaptureFrameBackgroundKind> {
 		let applies = match self.scope.as_str() {
 			ALL_SCREENSHOTS => source != CaptureFrameSourceKind::Unknown,
@@ -90,6 +92,7 @@ impl FrameEffect {
 
 		Some(Self { source, background, wallpaper })
 	}
+
 	pub fn background(key: Option<&str>) -> CaptureFrameBackgroundKind {
 		match key {
 			Some("graphite") => CaptureFrameBackgroundKind::Graphite,
@@ -98,12 +101,14 @@ impl FrameEffect {
 			_ => CaptureFrameBackgroundKind::SystemWallpaper,
 		}
 	}
+
 	fn wallpaper_path(window: &Window) -> Option<PathBuf> {
 		let screen = platform::native_view(window)?.window()?.screen()?;
 		let path = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?.path()?;
 
 		Some(PathBuf::from(path.to_string()))
 	}
+
 	pub fn background_for_hdr(
 		&self,
 		width: u32,
@@ -122,6 +127,7 @@ impl FrameEffect {
 
 		Ok((plan, self.render(Arc::new(transparent), scale, window_shape)?))
 	}
+
 	pub fn render(
 		&self,
 		image: Arc<RgbaExportImage>,
@@ -161,9 +167,9 @@ mod tests {
 		ALL_SCREENSHOTS, Arc, CaptureFrameBackgroundKind, FrameEffect, FramePreferences, NSString,
 		NSUserDefaults, RgbaExportImage, RgbaImage,
 	};
-	use rsnap_capture_core::CaptureFrameBackgroundKind::{Graphite, SystemWallpaper};
-	use rsnap_capture_core::CaptureFrameSourceKind::{
-		DragRegion, FullScreen, ScrollCapture, Unknown, Window,
+	use rsnap_capture_core::{
+		CaptureFrameBackgroundKind::{Graphite, SystemWallpaper},
+		CaptureFrameSourceKind::{DragRegion, FullScreen, ScrollCapture, Unknown, Window},
 	};
 
 	#[test]

@@ -2,14 +2,15 @@ use std::sync::{Arc, OnceLock};
 
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 use fontdue::{
-	Font, FontSettings,
+	Font,
 	layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle},
 };
 use image::{Rgba, RgbaImage};
 
-use crate::point::PixelPoint;
-use crate::system_fonts;
-use crate::system_fonts::SystemTextFontData;
+use crate::{
+	point::PixelPoint,
+	system_fonts::{self, SystemTextFontData},
+};
 
 const BITMAP_GLYPH_SIDE_PX: u32 = 8;
 const BITMAP_GLYPH_ADVANCE_PX: u32 = 8;
@@ -45,14 +46,7 @@ impl ExportTextFont {
 	fn font(&self) -> Option<&Font> {
 		self.fontdue_font
 			.get_or_init(|| {
-				Font::from_bytes(
-					self.font_data.bytes.as_slice(),
-					FontSettings {
-						collection_index: self.font_data.index,
-						..FontSettings::default()
-					},
-				)
-				.ok()
+				system_fonts::parse_text_font(self.font_data.bytes.as_slice(), self.font_data.index)
 			})
 			.as_ref()
 	}
@@ -461,9 +455,11 @@ mod tests {
 
 	use image::Rgba;
 
-	use crate::point::PixelPoint;
-	use crate::system_fonts::{self, SystemTextFontData};
-	use crate::text_rendering::RasterTextAnnotation;
+	use crate::{
+		point::PixelPoint,
+		system_fonts::{self, SystemTextFontData},
+		text_rendering::RasterTextAnnotation,
+	};
 
 	#[test]
 	fn bitmap_fallback_draws_visible_pixels_for_ascii_text() {

@@ -48,16 +48,19 @@ impl Sweep {
 
 		Some(Self { edges, strips, rates, cycle: Cell::new(None) })
 	}
+
 	pub fn stop(&self) {
 		self.cycle.set(None);
 		self.hide_layers();
 	}
+
 	fn hide_layers(&self) {
 		for edge in &self.edges {
 			edge.setHidden(true);
 			edge.removeAllAnimations();
 		}
 	}
+
 	pub fn start(&self, area: NSRect, dark: bool, scale: f64) {
 		let x = area.origin.x;
 		let y = area.origin.y;
@@ -97,6 +100,7 @@ impl Sweep {
 			offset += extent;
 		}
 	}
+
 	fn animation(&self, perimeter: f64, dark: bool, scale: f64) -> impl Fn(&CALayer, f64, f64) {
 		let lap_seconds = perimeter / SPEED_POINTS_PER_SECOND;
 		let image: &CFType = &self.strips[usize::from(dark)];

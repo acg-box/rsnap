@@ -1,5 +1,4 @@
-#[cfg(debug_assertions)]
-pub(super) mod preview;
+#[cfg(debug_assertions)] pub(super) mod preview;
 
 mod controls;
 mod dashboard;
@@ -10,21 +9,17 @@ mod widgets;
 
 pub(super) use dashboard::Pane;
 
-use std::mem;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, mem, rc::Rc};
 
 use async_channel::Sender;
 use block2::RcBlock;
-use global_hotkey::Error;
 use global_hotkey::{
-	GlobalHotKeyManager,
+	Error, GlobalHotKeyManager,
 	hotkey::{Code, HotKey},
 };
-use gpui::TitlebarOptions;
-use gpui::WindowBackgroundAppearance;
 use gpui::{
-	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, Window, WindowBounds,
-	WindowHandle, WindowOptions,
+	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, TitlebarOptions, Window,
+	WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions,
 };
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
@@ -32,14 +27,13 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSString, NSURL, NSUserDefaults};
 
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::updater::Updater;
-use crate::macos::{Command, material, onboarding, platform};
+use crate::macos::{
+	Command, export::ScreenshotFormat, material, onboarding, platform, updater::Updater,
+};
 use controls::Controls;
 use dashboard::text_recognition;
 use motion::Motion;
-use rsnap_capture_core::HostEvent;
-use rsnap_capture_core::PngCompression;
+use rsnap_capture_core::{HostEvent, PngCompression};
 use swatches::Swatches;
 
 type Binding = Result<HotKey, ShortcutError>;
@@ -83,9 +77,11 @@ impl Shortcuts {
 
 		Ok(Self { manager, capture })
 	}
+
 	fn parse(value: &str) -> Binding {
 		value.replace('-', "+").parse().map_err(|_| ShortcutError::Invalid)
 	}
+
 	fn bind(&mut self, value: &str) -> Result<(), ShortcutError> {
 		let next = Self::parse(value)?;
 
@@ -106,9 +102,11 @@ impl Shortcuts {
 
 		Ok(())
 	}
+
 	pub fn active_chord(&self) -> Option<String> {
 		self.capture.ok().map(|_| stored(CAPTURE_KEY, DEFAULT_HOTKEY))
 	}
+
 	pub fn action(&self, id: u32) -> Option<Command> {
 		self.capture.is_ok_and(|key| key.id() == id).then_some(Command::Capture)
 	}
@@ -145,6 +143,7 @@ impl SelectionKeys {
 		})
 		.map_err(|()| t!("Esc is unavailable for screenshots. Try again.").to_owned())
 	}
+
 	fn acquire(
 		register: impl Fn(Code) -> Result<(), ()>,
 		release: impl Fn(Code) + 'static,
@@ -196,6 +195,7 @@ impl Settings {
 
 		self.select_pane(Pane::General, cx);
 	}
+
 	fn dismiss_getting_started(&mut self) {
 		if self.getting_started {
 			self.getting_started = false;
@@ -203,6 +203,7 @@ impl Settings {
 			onboarding::set_pending(false);
 		}
 	}
+
 	// macOS sends a registered chord to the global handler before the recorder.
 	pub fn record_registered(&mut self, id: u32, cx: &mut Context<Self>) -> bool {
 		if !self.recording || self.shortcuts.borrow().action(id).is_none() {
@@ -216,6 +217,7 @@ impl Settings {
 
 		true
 	}
+
 	fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
 		let k = &e.keystroke;
 
@@ -272,6 +274,7 @@ impl Settings {
 
 		cx.notify();
 	}
+
 	fn choose_directory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
 		let Some(parent) = platform::native_view(window).and_then(NSView::window) else { return };
 

@@ -1,8 +1,6 @@
 //! Native views compose the desktop, selection, and glass under GPUI's input surface.
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
-pub(super) mod verify;
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
-pub(super) mod window_test;
+#[cfg(any(debug_assertions, feature = "hud-bench"))] pub(super) mod verify;
+#[cfg(any(debug_assertions, feature = "hud-bench"))] pub(super) mod window_test;
 
 mod classic;
 mod live;
@@ -14,19 +12,16 @@ pub(in crate::macos) use live::sampling_halo_rings;
 
 use std::cell::RefCell;
 
-use gpui::Hsla;
-use gpui::Window;
+use gpui::{Hsla, Window};
 use objc2::{
 	AnyThread as _, MainThreadMarker, MainThreadOnly,
 	rc::{Allocated, Retained},
 	runtime::AnyClass,
 };
-use objc2_app_kit::NSImageDynamicRange;
 use objc2_app_kit::{
-	NSColor, NSImage, NSImageScaling, NSImageView, NSView, NSWindow, NSWindowOrderingMode,
-};
-use objc2_app_kit::{
-	NSColorSpace, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle,
+	NSColor, NSColorSpace, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle,
+	NSImage, NSImageDynamicRange, NSImageScaling, NSImageView, NSView, NSWindow,
+	NSWindowOrderingMode,
 };
 use objc2_core_graphics::{CGImage, CGRectOffset, CGRectUnion};
 use objc2_foundation::{NSRect, NSString, NSUserDefaults};
@@ -127,6 +122,7 @@ impl Material {
 			liquid: enabled && class.is_some(),
 		})
 	}
+
 	pub fn begin_live(&mut self, window: &Window) {
 		let Some(glass) = &self.glass else { return };
 
@@ -150,6 +146,7 @@ impl Material {
 
 		self.viewport = Some(view);
 	}
+
 	pub fn follow(&self, pointer: (f32, f32), primary: Option<Frame>, loupe: Option<Frame>) {
 		if let Some(v) = &self.viewport {
 			v.follow(
@@ -159,6 +156,7 @@ impl Material {
 			);
 		}
 	}
+
 	pub fn end_live(&mut self) {
 		self.live_chrome.hide();
 		self.appearance.take();
@@ -169,6 +167,7 @@ impl Material {
 			v.view.removeFromSuperview();
 		}
 	}
+
 	pub fn freeze(&self, image: &CGImage) {
 		if CGImage::bits_per_component(Some(image)) > 8 {
 			self.backing.setPreferredImageDynamicRange(NSImageDynamicRange::High);
@@ -179,6 +178,7 @@ impl Material {
 
 		self.backing.setImage(Some(&bitmap));
 	}
+
 	pub fn local(&self, (x, y, w, h): Frame) -> NSRect {
 		selection::rect(
 			x.into(),
@@ -187,9 +187,11 @@ impl Material {
 			h.into(),
 		)
 	}
+
 	fn live_relative(&self, rect: NSRect) -> NSRect {
 		self.viewport.as_ref().map_or(rect, |view| view.local(rect))
 	}
+
 	pub fn foreground_frame(&self, f: Frame) -> NSRect {
 		let r = self.local(f);
 
@@ -200,9 +202,11 @@ impl Material {
 		unsafe { self.foreground.superview() }
 			.map_or(r, |v| v.convertRect_fromView(r, Some(&self.backing)))
 	}
+
 	pub fn has_classic_glass(&self) -> bool {
 		self.classic.is_some()
 	}
+
 	pub fn place(&self, primary: Option<Frame>, loupe: Option<Frame>, desktop: Backdrop<'_>) {
 		let frozen = !matches!(desktop, Backdrop::Live);
 		let scrolling = matches!(desktop, Backdrop::Scrolling(..));
@@ -348,6 +352,7 @@ impl LiquidGlass {
 
 		Self { host, live: group, hud, loupe, toolbar, backdrop, source: RefCell::default() }
 	}
+
 	fn place_live(&self, hud: Option<NSRect>, loupe: Option<NSRect>) {
 		let Some(bounds) = hud.or(loupe) else {
 			if !self.live.isHidden() {
@@ -380,6 +385,7 @@ impl LiquidGlass {
 			self.live.setHidden(false);
 		}
 	}
+
 	fn place(view: &NSGlassEffectView, frame: Option<NSRect>) {
 		let Some(frame) = frame else {
 			if !view.isHidden() {
@@ -402,6 +408,7 @@ impl LiquidGlass {
 			view.setHidden(false);
 		}
 	}
+
 	fn update_backdrop(
 		&self,
 		frame: NSRect,

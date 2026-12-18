@@ -1,12 +1,9 @@
 //! Measure machine-wide CPU contention over each pointer replay.
-use std::array;
-use std::sync::OnceLock;
+use std::{array, sync::OnceLock};
 
-use libc::CPU_STATE_IDLE;
-use libc::HOST_CPU_LOAD_INFO;
-use libc::HOST_CPU_LOAD_INFO_COUNT;
-use libc::KERN_SUCCESS;
-use libc::mach_port_t;
+use libc::{
+	CPU_STATE_IDLE, HOST_CPU_LOAD_INFO, HOST_CPU_LOAD_INFO_COUNT, KERN_SUCCESS, mach_port_t,
+};
 
 unsafe extern "C" {
 	fn mach_host_self() -> mach_port_t;

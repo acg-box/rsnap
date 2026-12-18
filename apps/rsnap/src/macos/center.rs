@@ -13,10 +13,10 @@ use objc2_foundation::{NSArray, NSDictionary};
 use objc2_vision::{VNGenerateForegroundInstanceMaskRequest, VNImageRequestHandler};
 
 use crate::macos::capture::DesktopFrame;
-use rsnap_capture_core::auto_center::{
-	self, AutoCenterContent, CenterPlacement, SelectionBackground,
+use rsnap_capture_core::{
+	GlobalRect, RectPoints,
+	auto_center::{self, AutoCenterContent, CenterPlacement, SelectionBackground},
 };
-use rsnap_capture_core::{GlobalRect, RectPoints};
 
 pub(super) fn selection(frame: &DesktopFrame, original: GlobalRect) -> Option<GlobalRect> {
 	let pixels = frame.crop(original)?;

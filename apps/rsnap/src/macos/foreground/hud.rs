@@ -5,8 +5,10 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRect;
 use objc2_quartz_core::CALayer;
 
-use crate::macos::foreground::{self, Chrome};
-use crate::macos::selection;
+use crate::macos::{
+	foreground::{self, Chrome},
+	selection,
+};
 use rsnap_capture_core::Rgb;
 
 pub(super) struct Hud {
@@ -42,6 +44,7 @@ impl Hud {
 			swatch_x: 0.,
 		}
 	}
+
 	pub fn update(
 		&mut self,
 		chrome: &Chrome,
@@ -127,8 +130,10 @@ mod tests {
 	use objc2_foundation::NSString;
 	use objc2_quartz_core::CALayer;
 
-	use crate::macos::foreground::{self, Chrome, Content, hud::Hud};
-	use crate::macos::selection;
+	use crate::macos::{
+		foreground::{self, Chrome, Content, hud::Hud},
+		selection,
+	};
 	use rsnap_capture_core::Rgb;
 
 	fn image(layer: &CALayer) -> CFRetained<CGImage> {

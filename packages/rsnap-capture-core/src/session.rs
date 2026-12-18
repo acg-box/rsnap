@@ -4,12 +4,14 @@ mod selection_interaction;
 
 use std::collections::VecDeque;
 
-use crate::geometry::{GlobalPoint, MonitorRect, WindowRect};
-use crate::protocol::{
-	CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, SceneModel,
-	SessionConfig, ToolbarItemKind, ToolbarItemModel,
+use crate::{
+	geometry::{GlobalPoint, MonitorRect, WindowRect},
+	protocol::{
+		CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest, SceneModel,
+		SessionConfig, ToolbarItemKind, ToolbarItemModel,
+	},
+	session::selection_interaction::SelectionTarget,
 };
-use crate::session::selection_interaction::SelectionTarget;
 
 /// Reference capture-session core that owns semantic state and emits host requests.
 #[derive(Debug)]
@@ -82,7 +84,7 @@ impl CaptureSessionCore {
 
 				self.update_cursor_intent(point);
 			},
-			HostEvent::PrimaryInteractionStarted { point, active_monitor, highlighted_window } => {
+			HostEvent::PrimaryInteractionStarted { point, active_monitor, highlighted_window } =>
 				if self.scene.mode == CaptureMode::Live {
 					self.update_live_pointer_context(point, active_monitor, highlighted_window);
 
@@ -92,9 +94,8 @@ impl CaptureSessionCore {
 						self.scene.highlighted_window,
 					);
 					self.scene.live_selection_preview = None;
-				}
-			},
-			HostEvent::PrimaryInteractionUpdated { point, active_monitor, highlighted_window } => {
+				},
+			HostEvent::PrimaryInteractionUpdated { point, active_monitor, highlighted_window } =>
 				if self.scene.mode == CaptureMode::Live {
 					self.update_live_pointer_context(point, active_monitor, highlighted_window);
 
@@ -103,31 +104,27 @@ impl CaptureSessionCore {
 						point,
 						self.scene.active_monitor,
 					);
-				}
-			},
+				},
 			HostEvent::PrimaryInteractionCompleted {
 				point,
 				active_monitor,
 				highlighted_window,
-			} => {
+			} =>
 				if self.scene.mode == CaptureMode::Live {
 					self.update_live_pointer_context(point, active_monitor, highlighted_window);
 					self.finalize_live_selection(point, self.scene.active_monitor);
-				}
-			},
+				},
 			HostEvent::CancelRequested => self.hide_and_stop_capture(),
-			HostEvent::CopyRequested => {
+			HostEvent::CopyRequested =>
 				if self.scene.mode == CaptureMode::Frozen {
 					self.pending_requests
 						.push_back(HostRequest::PerformHostEffect(HostEffectKind::CopyCapture));
-				}
-			},
-			HostEvent::SaveRequested => {
+				},
+			HostEvent::SaveRequested =>
 				if self.scene.mode == CaptureMode::Frozen {
 					self.pending_requests
 						.push_back(HostRequest::PerformHostEffect(HostEffectKind::SaveCapture));
-				}
-			},
+				},
 			HostEvent::RecognizeTextRequested => {
 				if self.scene.mode == CaptureMode::Frozen && self.config.allow_text_input {
 					self.pending_requests
@@ -201,19 +198,17 @@ impl CaptureSessionCore {
 				self.scene.status_message = None;
 			},
 			ToolbarItemKind::Undo | ToolbarItemKind::Redo | ToolbarItemKind::AutoCenter => {},
-			ToolbarItemKind::Scroll => {
+			ToolbarItemKind::Scroll =>
 				if self.frozen_selection_editable {
 					self.scene.status_message = None;
 
 					self.pending_requests.push_back(HostRequest::StartScrollCapture);
-				}
-			},
-			ToolbarItemKind::Ocr => {
+				},
+			ToolbarItemKind::Ocr =>
 				if self.config.allow_text_input {
 					self.pending_requests
 						.push_back(HostRequest::PerformHostEffect(HostEffectKind::RecognizeText));
-				}
-			},
+				},
 			ToolbarItemKind::Copy => {
 				self.pending_requests
 					.push_back(HostRequest::PerformHostEffect(HostEffectKind::CopyCapture));
@@ -313,7 +308,7 @@ impl CaptureSessionCore {
 		self.scene.cursor_intent = match self.scene.mode {
 			CaptureMode::Hidden => CursorIntent::Default,
 			CaptureMode::Live => CursorIntent::Crosshair,
-			CaptureMode::Frozen => {
+			CaptureMode::Frozen =>
 				if !self.frozen_selection_editable {
 					CursorIntent::Default
 				} else {
@@ -324,20 +319,21 @@ impl CaptureSessionCore {
 							self.selected_toolbar_item,
 						)
 					})
-				}
-			},
+				},
 		};
 	}
 }
 
 #[cfg(test)]
 mod tests {
-	use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, Rgb, WindowRect};
-	use crate::protocol::{
-		CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest,
-		SessionConfig, ToolbarItemKind,
+	use crate::{
+		geometry::{GlobalPoint, GlobalRect, MonitorRect, Rgb, WindowRect},
+		protocol::{
+			CaptureMode, CursorIntent, HostEffectKind, HostEvent, HostReport, HostRequest,
+			SessionConfig, ToolbarItemKind,
+		},
+		session::CaptureSessionCore,
 	};
-	use crate::session::CaptureSessionCore;
 
 	fn active_monitor() -> MonitorRect {
 		MonitorRect {

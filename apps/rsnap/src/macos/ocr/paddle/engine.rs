@@ -1,8 +1,6 @@
 //! Run detection once per strip. Each recognition task owns one crop and
 //! releases its logits immediately after decoding text.
-use std::path::Path;
-use std::sync::Arc;
-use std::thread;
+use std::{path::Path, sync::Arc, thread};
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use image::{DynamicImage, RgbImage, RgbaImage, imageops};
@@ -12,8 +10,10 @@ use pure_onnx_ocr::{
 	RecDictionary, RecInferenceSession, RecPostProcessor, RecPostProcessorConfig, RecPreProcessor,
 	RecPreProcessorConfig, crop,
 };
-use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
-use rayon::{ThreadPool, ThreadPoolBuilder};
+use rayon::{
+	ThreadPool, ThreadPoolBuilder,
+	iter::{IntoParallelRefIterator as _, ParallelIterator as _},
+};
 
 use crate::macos::ocr::{Line, Page};
 

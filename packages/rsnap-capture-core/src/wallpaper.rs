@@ -1,14 +1,18 @@
 //! Platform-neutral wallpaper thumbnail decoding for large PNG backgrounds.
 
-use std::fs::File;
-use std::io::BufReader;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
+use std::{
+	fs::File,
+	io::BufReader,
+	path::{Path, PathBuf},
+	sync::{Mutex, OnceLock},
+	time::UNIX_EPOCH,
+};
 
 use color_eyre::eyre::{self, Result, WrapErr};
-use fast_image_resize::images::{Image, ImageRef};
-use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
+use fast_image_resize::{
+	FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
+	images::{Image, ImageRef},
+};
 use png::{BitDepth, ColorType, Decoder, Transformations};
 
 use crate::RgbaExportImage;
@@ -34,9 +38,8 @@ impl PngRowLayout {
 		match color_type {
 			ColorType::Rgba => Ok(Self::Rgba),
 			ColorType::GrayscaleAlpha => Ok(Self::GrayscaleAlpha),
-			other => {
-				Err(eyre::eyre!("unsupported PNG color type after transformations: {other:?}"))
-			},
+			other =>
+				Err(eyre::eyre!("unsupported PNG color type after transformations: {other:?}")),
 		}
 	}
 
@@ -403,12 +406,9 @@ fn intermediate_target_pixel_size(target_pixel_size: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-	use std::env;
-	use std::fs;
-	use std::process;
+	use std::{env, fs, process};
 
-	use image::codecs::png::PngEncoder;
-	use image::{ExtendedColorType, ImageEncoder, RgbaImage};
+	use image::{ExtendedColorType, ImageEncoder, RgbaImage, codecs::png::PngEncoder};
 
 	use crate::wallpaper::{self, Path};
 

@@ -1,17 +1,16 @@
-use std::cell::{Cell, OnceCell};
-use std::ffi::c_void;
-use std::mem;
-use std::ptr::{self, NonNull};
-use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::{
+	cell::{Cell, OnceCell},
+	ffi::c_void,
+	mem,
+	ptr::{self, NonNull},
+	rc::Rc,
+	time::{Duration, Instant},
+};
 
 use block2::RcBlock;
 use gpui::Window;
-use libc::RTLD_DEFAULT;
-use libc::pid_t;
-use objc2::MainThreadOnly as _;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use libc::{RTLD_DEFAULT, pid_t};
+use objc2::{MainThreadOnly as _, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventType, NSWindow};
 use objc2_core_foundation::{
 	CFArray, CFDictionary, CFMachPort, CFNumber, CFRetained, CFRunLoop, CFRunLoopSource, CFString,
@@ -54,6 +53,7 @@ impl Source {
 
 		Some(Self { id, pid, bounds })
 	}
+
 	pub(super) fn aligned(self) -> bool {
 		window_info(self.id) == Some((self.pid, self.bounds))
 	}
@@ -105,18 +105,22 @@ impl WheelInput {
 
 		Ok(Self { source, delivery: Some(delivery), last_wheel })
 	}
+
 	pub fn recently_scrolled(&self) -> bool {
 		self.last_wheel.get().is_some_and(|last| last.elapsed() < Duration::from_secs(1))
 	}
+
 	pub fn name(&self) -> &'static str {
 		match self.delivery {
 			Some(Delivery::Forward { .. }) => "anywhere",
 			_ => "manual",
 		}
 	}
+
 	pub fn source(&self) -> Option<Source> {
 		self.source
 	}
+
 	pub fn stop(&mut self) {
 		self.delivery.take();
 	}

@@ -3,8 +3,7 @@ use std::ptr;
 
 use color_eyre::eyre::{self, OptionExt as _, Result};
 use image::RgbaImage;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::{rc::Retained, runtime::AnyObject};
 use objc2_core_foundation::{CFData, CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGBitmapInfo, CGColorRenderingIntent,
@@ -13,8 +12,7 @@ use objc2_core_graphics::{
 	kCGColorSpaceSRGB,
 };
 use objc2_core_image::{CIContext, CIImage};
-use objc2_foundation::NSDictionary;
-use objc2_foundation::NSNumber;
+use objc2_foundation::{NSDictionary, NSNumber};
 
 use crate::macos::{capture::window_image, editor::RenderJob, frame_effect::FrameEffect};
 use rsnap_capture_core::RectPoints;
@@ -300,12 +298,14 @@ mod tests {
 	use objc2_core_image::kCIFormatRGBAf;
 	use objc2_foundation::NSData;
 
-	use crate::macos::capture;
-	use crate::macos::hdr::{
-		self, CFData, CFRetained, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace,
-		CGDataProvider, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo,
-		CGPoint, CGRect, CGSize, CIContext, CIImage, RectPoints,
-		kCGColorSpaceExtendedLinearITUR_2020, ptr,
+	use crate::macos::{
+		capture,
+		hdr::{
+			self, CFData, CFRetained, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace,
+			CGDataProvider, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo,
+			CGPoint, CGRect, CGSize, CIContext, CIImage, RectPoints,
+			kCGColorSpaceExtendedLinearITUR_2020, ptr,
+		},
 	};
 	use rsnap_capture_core::{GlobalRect, ToolbarItemKind};
 

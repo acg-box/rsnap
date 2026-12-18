@@ -6,8 +6,7 @@ use objc2_foundation::{
 };
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-use crate::macos::identity;
-use crate::startup::BUNDLE_ID;
+use crate::{macos::identity, startup::BUNDLE_ID};
 
 pub(super) fn initialize() {
 	if !identity::production_launch() {
@@ -90,8 +89,7 @@ fn stable_copy(url: &NSURL) -> bool {
 
 #[cfg(test)]
 mod tests {
-	use std::path::Path;
-	use std::process;
+	use std::{path::Path, process};
 
 	use objc2::AnyThread as _;
 	use objc2_foundation::{NSString, NSUserDefaults};

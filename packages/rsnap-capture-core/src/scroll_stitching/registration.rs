@@ -1,7 +1,5 @@
 //! Use distinctive row patterns to propose motion, then verify a continuous overlap.
-use std::cmp::Reverse;
-use std::collections::HashMap;
-use std::ops::Range;
+use std::{cmp::Reverse, collections::HashMap, ops::Range};
 
 use image::RgbaImage;
 
@@ -30,9 +28,11 @@ impl Samples {
 
 		Self { pixels, width, columns, body_width, body_columns }
 	}
+
 	fn row(&self, y: usize) -> &[[u8; 3]] {
 		&self.pixels[y * self.columns..(y + 1) * self.columns]
 	}
+
 	fn anchors(&self) -> impl Iterator<Item = ((usize, u64), usize)> + '_ {
 		let height = self.pixels.len() / self.columns;
 

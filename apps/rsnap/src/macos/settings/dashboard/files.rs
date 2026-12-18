@@ -6,13 +6,17 @@ use gpui::{
 	ParentElement as _, StatefulInteractiveElement as _, Styled as _, prelude::FluentBuilder as _,
 };
 
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::frame_effect::{ALL_SCREENSHOTS, FrameEffect, FramePreferences};
-use crate::macos::platform;
-use crate::macos::settings::dashboard::Choices;
-use crate::macos::settings::dashboard::{self, BODY, CAPTION, ROW_INSET, Settings};
-use crate::macos::settings::{self, motion::Track, swatches::FRAMES};
-use crate::macos::settings::{FORMAT_KEY, PNG_COMPRESSION_KEY};
+use crate::macos::{
+	export::ScreenshotFormat,
+	frame_effect::{ALL_SCREENSHOTS, FrameEffect, FramePreferences},
+	platform,
+	settings::{
+		self, FORMAT_KEY, PNG_COMPRESSION_KEY,
+		dashboard::{self, BODY, CAPTION, Choices, ROW_INSET, Settings},
+		motion::Track,
+		swatches::FRAMES,
+	},
+};
 use rsnap_capture_core::PngCompression;
 
 impl Settings {
@@ -32,6 +36,7 @@ impl Settings {
 			)
 			.child(self.frame_settings(cx))
 	}
+
 	fn destination(&self, cx: &Context<Self>) -> Div {
 		let folder = platform::output_directory().ok();
 		let name = folder
@@ -79,6 +84,7 @@ impl Settings {
 			)
 			.child(change)
 	}
+
 	fn filename_editor(&self) -> Div {
 		let naming = settings::stored("outputNaming", "timestamp");
 		let name = platform::image_name(
@@ -149,6 +155,7 @@ impl Settings {
 
 		self.row(t!("Screenshot format"), hint, choice).px(gpui::px(ROW_INSET))
 	}
+
 	fn compression(&self) -> Div {
 		const OPTIONS: Choices = &[
 			(PngCompression::Original.as_str(), || t!("Original")),
@@ -247,6 +254,7 @@ impl Settings {
 				.child(scope_row.px(gpui::px(ROW_INSET))),
 		)
 	}
+
 	fn set_frame(key: &str) {
 		// Keep the current scope when the user first chooses or disables a preset.
 		if platform::preference("captureFrameApplicability").is_none() {

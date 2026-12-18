@@ -1,16 +1,20 @@
 //! Track a native-resolution patch around the pointer. A configuration acknowledgment
 //! can precede its pixels, so each buffer carries its own ScreenCaptureKit rectangle.
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::{
+	sync::{Arc, Mutex, OnceLock},
+	time::{Duration, Instant},
+};
 
 use async_channel::Sender;
 use block2::RcBlock;
 use objc2::Message;
-use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize};
-use objc2_core_foundation::{CFRunLoop, kCFRunLoopCommonModes};
-use objc2_core_graphics::CGRectContainsPoint;
-use objc2_core_graphics::CGRectIntersectsRect;
-use objc2_core_graphics::{CGRectMakeWithDictionaryRepresentation, CGRectUnion};
+use objc2_core_foundation::{
+	CFDictionary, CFNumber, CFRunLoop, CFString, CFType, CGPoint, CGRect, CGSize,
+	kCFRunLoopCommonModes,
+};
+use objc2_core_graphics::{
+	CGRectContainsPoint, CGRectIntersectsRect, CGRectMakeWithDictionaryRepresentation, CGRectUnion,
+};
 use objc2_core_media::CMSampleBuffer;
 use objc2_core_video::{CVPixelBuffer, CVPixelBufferGetHeight, CVPixelBufferGetWidth};
 use objc2_foundation::NSError;
@@ -37,6 +41,7 @@ impl FrameRegion {
 	pub(super) fn new(initial: CGRect, scale: f32) -> Self {
 		Self { initial, scale: scale.into(), offset: OnceLock::new() }
 	}
+
 	pub(super) fn read(&self, sample: &CMSampleBuffer, pixels: &CVPixelBuffer) -> Option<CGRect> {
 		unsafe {
 			let attachments = sample.sample_attachments_array(false)?;
@@ -110,6 +115,7 @@ impl PointerRegion {
 			rect,
 		)
 	}
+
 	pub(super) fn configure(&self, config: &SCStreamConfiguration, rect: CGRect) {
 		let scale = f64::from(self.monitor.scale_factor());
 
@@ -122,6 +128,7 @@ impl PointerRegion {
 			config.setShowsCursor(false);
 		}
 	}
+
 	pub(super) fn track(self: &Arc<Self>, point: CGPoint, stream: &SCStream, wake: &Sender<()>) {
 		let mut request = self.request.lock().expect("pointer region");
 		let Some(next) = request.next_crop(self.monitor, point) else { return };
@@ -160,6 +167,7 @@ impl PointerRegion {
 		unsafe { main.perform_block(kCFRunLoopCommonModes.map(|s| s.as_ref()), Some(&send)) };
 		main.wake_up();
 	}
+
 	fn submit(self: &Arc<Self>, next: CGRect, stream: &SCStream, wake: &Sender<()>) {
 		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
 
@@ -240,6 +248,7 @@ impl Request {
 
 		CGPoint::new(point.x + vx * lead, point.y + vy * lead)
 	}
+
 	fn next_crop(&mut self, monitor: MonitorRect, point: CGPoint) -> Option<CGRect> {
 		if let Some(PendingCrop::Queued(latest)) = &mut self.pending {
 			*latest = point;

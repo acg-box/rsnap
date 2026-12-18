@@ -16,6 +16,7 @@ impl Overlay {
 	fn active_text(&self) -> Option<&str> {
 		self.editor.as_ref()?.active_text()
 	}
+
 	fn replace_input(
 		&mut self,
 		range: Option<Range<usize>>,
@@ -61,6 +62,7 @@ impl EntityInputHandler for Overlay {
 
 		Some(selected.to_owned())
 	}
+
 	fn selected_text_range(
 		&mut self,
 		_: bool,
@@ -71,12 +73,15 @@ impl EntityInputHandler for Overlay {
 
 		Some(UTF16Selection { range: self.ime.selected.clone(), reversed: false })
 	}
+
 	fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
 		self.ime.marked.clone()
 	}
+
 	fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {
 		self.ime.marked = None;
 	}
+
 	fn replace_text_in_range(
 		&mut self,
 		r: Option<Range<usize>>,
@@ -86,6 +91,7 @@ impl EntityInputHandler for Overlay {
 	) {
 		self.replace_input(r, s, false, None, w, cx);
 	}
+
 	fn replace_and_mark_text_in_range(
 		&mut self,
 		r: Option<Range<usize>>,
@@ -96,6 +102,7 @@ impl EntityInputHandler for Overlay {
 	) {
 		self.replace_input(r, s, true, selected, w, cx);
 	}
+
 	fn bounds_for_range(
 		&mut self,
 		_: Range<usize>,
@@ -105,6 +112,7 @@ impl EntityInputHandler for Overlay {
 	) -> Option<Bounds<Pixels>> {
 		Some(bounds)
 	}
+
 	fn character_index_for_point(
 		&mut self,
 		_: Point<Pixels>,

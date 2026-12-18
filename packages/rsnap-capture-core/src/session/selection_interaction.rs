@@ -1,5 +1,7 @@
-use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, WindowRect};
-use crate::protocol::{CursorIntent, ToolbarItemKind};
+use crate::{
+	geometry::{GlobalPoint, GlobalRect, MonitorRect, WindowRect},
+	protocol::{CursorIntent, ToolbarItemKind},
+};
 
 const RESIZE_HANDLE_RADIUS_POINTS: i32 = 12;
 const RESIZE_EDGE_TOLERANCE_POINTS: i32 = 4;
@@ -177,9 +179,11 @@ fn point_in_handle(point: GlobalPoint, handle_x: i32, handle_y: i32, radius: i32
 
 #[cfg(test)]
 mod tests {
-	use crate::geometry::{GlobalPoint, GlobalRect, MonitorRect, WindowRect};
-	use crate::protocol::{CursorIntent, ToolbarItemKind};
-	use crate::session::selection_interaction;
+	use crate::{
+		geometry::{GlobalPoint, GlobalRect, MonitorRect, WindowRect},
+		protocol::{CursorIntent, ToolbarItemKind},
+		session::selection_interaction,
+	};
 
 	fn monitor() -> MonitorRect {
 		MonitorRect {

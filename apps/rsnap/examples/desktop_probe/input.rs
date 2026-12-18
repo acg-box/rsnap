@@ -1,9 +1,8 @@
-use std::f64::consts::TAU;
-use std::fs;
 use std::{
 	env,
 	error::Error,
-	io,
+	f64::consts::TAU,
+	fs, io,
 	sync::{
 		Arc,
 		atomic::{AtomicBool, Ordering},
@@ -68,7 +67,7 @@ pub(super) fn mouse() -> Result<()> {
 			post(CGEventType::LeftMouseUp, first)?;
 		},
 		Ok("release-primary") => post(CGEventType::LeftMouseUp, first)?,
-		Ok("waypoints") => {
+		Ok("waypoints") =>
 			for _ in 0..number("PATH_CYCLES", 2) {
 				for pair in points.windows(2) {
 					let n = number("PATH_SEGMENT_STEPS", 18).max(1);
@@ -78,8 +77,7 @@ pub(super) fn mouse() -> Result<()> {
 						wait(number("PATH_STEP_DELAY_MS", 10));
 					}
 				}
-			}
-		},
+			},
 		_ => {
 			let (mut lo, mut hi) = (first, first);
 

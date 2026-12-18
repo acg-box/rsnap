@@ -1,8 +1,10 @@
 //! Keep first-use guidance separate from login and screen recording preferences.
 use objc2_foundation::{NSString, NSUserDefaults};
 
-use crate::macos::identity;
-use crate::startup::{BUNDLE_ID, LEGACY_BUNDLE_ID};
+use crate::{
+	macos::identity,
+	startup::{BUNDLE_ID, LEGACY_BUNDLE_ID},
+};
 
 pub(super) fn new_installation() -> bool {
 	identity::production_launch()

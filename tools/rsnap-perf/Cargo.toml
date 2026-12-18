@@ -13,6 +13,9 @@ version.workspace    = true
 name = "rsnap-perf"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 color-eyre         = { workspace = true }
 image              = { workspace = true }

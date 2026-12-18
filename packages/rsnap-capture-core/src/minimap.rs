@@ -181,8 +181,10 @@ fn mid_y(rect: DisplayPointRect) -> f64 {
 
 #[cfg(test)]
 mod tests {
-	use crate::DisplayPointRect;
-	use crate::minimap::{self, ScrollMinimapInput};
+	use crate::{
+		DisplayPointRect,
+		minimap::{self, ScrollMinimapInput},
+	};
 
 	#[test]
 	fn scroll_minimap_prefers_right_side_when_space_exists() {

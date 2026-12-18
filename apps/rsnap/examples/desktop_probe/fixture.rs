@@ -1,9 +1,8 @@
-use std::fs;
-use std::io;
 use std::{
 	env,
 	error::Error,
-	io::Write as _,
+	fs,
+	io::{self, Write as _},
 	thread,
 	time::{Duration, Instant},
 };

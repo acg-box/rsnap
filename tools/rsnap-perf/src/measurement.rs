@@ -1,7 +1,9 @@
 #![allow(missing_docs)]
 
-use std::hint;
-use std::time::{Duration, Instant};
+use std::{
+	hint,
+	time::{Duration, Instant},
+};
 
 use color_eyre::eyre::{self, Result};
 

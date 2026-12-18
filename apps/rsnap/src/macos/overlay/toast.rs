@@ -7,8 +7,7 @@ use objc2_app_kit::{
 	NSBackingStoreType, NSColor, NSFont, NSPanel, NSScreen, NSTextField, NSWindow,
 	NSWindowStyleMask,
 };
-use objc2_foundation::NSPoint;
-use objc2_foundation::NSString;
+use objc2_foundation::{NSPoint, NSString};
 
 use crate::macos::selection;
 
@@ -24,6 +23,7 @@ impl Location {
 
 		Some(location)
 	}
+
 	pub(super) fn show(&self, message: &str, cx: &App) {
 		let toast = self.present(message);
 		let timer = cx.background_executor().timer(Duration::from_millis(2_200));
@@ -35,6 +35,7 @@ impl Location {
 		})
 		.detach();
 	}
+
 	fn present(&self, message: &str) -> Toast {
 		let mtm = self.screen.mtm();
 		let label = NSTextField::labelWithString(&NSString::from_str(message), mtm);

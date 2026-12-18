@@ -25,33 +25,25 @@ mod updater;
 
 pub(crate) use identity::production_launch;
 
-use std::cell::RefCell;
-use std::env;
-use std::rc::Rc;
+use std::{cell::RefCell, env, rc::Rc};
 
-use async_channel::Receiver;
-use async_channel::Sender;
-use color_eyre::eyre::Error;
-use color_eyre::eyre::{self};
+use async_channel::{Receiver, Sender};
+use color_eyre::eyre::{
+	Error, {self},
+};
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
-use gpui::AsyncApp;
 use gpui::{
-	App, AppContext as _, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+	App, AppContext as _, AsyncApp, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
 	WindowKind, WindowOptions,
 };
-use objc2::MainThreadMarker;
-use objc2::Message;
-use objc2_app_kit::NSWorkspace;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2::{MainThreadMarker, Message};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWorkspace};
 use objc2_core_graphics::CGPreflightScreenCaptureAccess;
-use objc2_foundation::NSString;
-use objc2_foundation::NSURL;
+use objc2_foundation::{NSString, NSURL};
 
 use ocr::{ARGUMENT, paddle};
-use overlay::Overlay;
-use overlay::Recovery;
-use settings::Settings;
-use settings::{Pane, SelectionKeys, Shortcuts};
+use overlay::{Overlay, Recovery};
+use settings::{Pane, SelectionKeys, Settings, Shortcuts};
 use status::StatusMenu;
 use updater::Updater;
 
@@ -202,7 +194,7 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 				},
 				Command::ShortcutsChanged => tray.refresh(&shortcuts.borrow()),
 				Command::LanguageChanged => cx.update(|cx| tray.update_language(cx)),
-				Command::OpenFolder => {
+				Command::OpenFolder =>
 					if let Ok(dir) = platform::output_directory() {
 						NSWorkspace::sharedWorkspace().openURL(
 							&NSURL::fileURLWithPath_isDirectory(
@@ -210,13 +202,11 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 								true,
 							),
 						);
-					}
-				},
-				Command::Update => {
+					},
+				Command::Update =>
 					if let Some(u) = &updater {
 						u.check();
-					}
-				},
+					},
 				Command::Settings(_) | Command::GettingStarted => {
 					let pane = if let Command::Settings(pane) = command { pane } else { None };
 

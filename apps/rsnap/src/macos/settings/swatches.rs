@@ -4,8 +4,10 @@ use std::{cell::RefCell, collections::HashMap, sync::Arc};
 use gpui::{Div, ParentElement as _, RenderImage, Styled as _, prelude::FluentBuilder as _};
 use image::{Frame, Rgba, RgbaImage};
 
-use crate::macos::frame_effect::FrameEffect;
-use crate::macos::settings::{controls::Controls, dashboard, widgets::Choices};
+use crate::macos::{
+	frame_effect::FrameEffect,
+	settings::{controls::Controls, dashboard, widgets::Choices},
+};
 
 pub(super) const FRAMES: Choices = &[
 	("none", || t!("None")),

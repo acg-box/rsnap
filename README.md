@@ -11,7 +11,7 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 [Watch the 31s narrated walkthrough](https://acg-box.github.io/rsnap/#demo) ·
 [Get started](#take-your-first-screenshot)
 
-Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
+[![License](https://img.shields.io/badge/License-GPLv3%20only-blue.svg)](https://spdx.org/licenses/GPL-3.0-only.html)
 
 [<img src="site/media/scroll.webp" alt="The side preview grows as Rsnap captures a scrolling page. Watch the full walkthrough." width="720">](https://acg-box.github.io/rsnap/#demo)
 
@@ -19,15 +19,9 @@ Apple silicon · macOS 14 or later · Liquid Glass on macOS 26 or later
 
 </div>
 
-## Take your first screenshot
+## Feature Highlights
 
-1. Download the ZIP, open it, and move **Rsnap.app** to **Applications**. Open Rsnap from there. Its icon appears in the menu bar.
-2. Press **⌥X**. If Rsnap needs screen access, follow the instructions in **Settings → General → Screen Recording**. In macOS, this permission is under **Privacy & Security → Screen & System Audio Recording**. If macOS asks you to quit and reopen Rsnap, do that before trying again.
-3. Drag to select an area or click a window. Press **Space** to copy the image, **⌘S** to save it, or **R** to copy its text.
-
-Open **Getting Started…** from the Rsnap menu bar icon to see these steps and your current capture shortcut.
-
-## What’s new in v0.5.1
+### What’s new in v0.5.1
 
 1. **Go straight from scrolling to editing.** Pick any editing tool while scrolling to use it on the stitched image. Choose **Pointer** to review it first. You can still press **Space** to copy or **⌘S** to save.
 2. **Cut out rows with X.** Press **X** or click the scissors. Drag vertically over the rows to remove and release. The image shrinks to fit. Press **⌘Z** to undo.
@@ -37,7 +31,25 @@ Clear Liquid Glass keeps its refraction while you select on supported macOS vers
 
 For a build log, keep the command and the error, cut the lines between them, then cover your username with **Mosaic → Solid**. Press **R** to copy text from the edited image. Edited scrolling captures and images with rows removed export as PNG, even if you selected HDR.
 
-## Capture and edit
+## Status
+
+Rsnap runs on Apple silicon with macOS 14 or later. Liquid Glass requires macOS 26 or later.
+
+## Workspace Posture
+
+`apps/rsnap` contains the Rust and GPUI macOS app, its assets, and its Sparkle configuration. `packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
+
+## Usage
+
+### Take your first screenshot
+
+1. Download the ZIP, open it, and move **Rsnap.app** to **Applications**. Open Rsnap from there. Its icon appears in the menu bar.
+2. Press **⌥X**. If Rsnap needs screen access, follow the instructions in **Settings → General → Screen Recording**. In macOS, this permission is under **Privacy & Security → Screen & System Audio Recording**. If macOS asks you to quit and reopen Rsnap, do that before trying again.
+3. Drag to select an area or click a window. Press **Space** to copy the image, **⌘S** to save it, or **R** to copy its text.
+
+Open **Getting Started…** from the Rsnap menu bar icon to see these steps and your current capture shortcut.
+
+### Capture and edit
 
 | Action | How to use it |
 | --- | --- |
@@ -58,19 +70,19 @@ Scroll capture works with Screen Recording access. If Rsnap already has permissi
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
 
-## App language
+### App language
 
 Open **Rsnap → Settings → General**. Use **Language** in the **App** section to select English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, or German. The change takes effect immediately. Rsnap remembers your selection without changing the system language or text recognition.
 
 Select **Follow System** to use the first supported language in your macOS language list. This is the default.
 
-## Copy text from screenshots
+### Copy text from screenshots
 
 Press **R** or use the text recognition button in the frozen toolbar. Rsnap copies the recognized text to your clipboard. Apple Vision is the default engine.
 
 For screenshots with Japanese, simplified or traditional Chinese, English, French, Spanish, or other supported languages, try **PaddleOCR** in **Settings → General → Text recognition**. **Install and use** downloads and verifies about 31 MB of official PP-OCRv6 Small models. Both engines process the image on your Mac. You can switch back to Vision at any time. **Remove models** also deletes the downloaded files. See the [PaddleOCR language list](https://www.paddleocr.ai/latest/en/version3.x/algorithm/PP-OCRv6/PP-OCRv6.html).
 
-## Updates and help
+### Updates and help
 
 Check for updates in the menu bar or in **Settings → About**. Current releases are Developer ID signed and notarized. You can change updates and **Open Rsnap at login** in Settings.
 
@@ -80,9 +92,12 @@ Check for updates in the menu bar or in **Settings → About**. Current releases
 
 ## Development
 
-`apps/rsnap` contains the Rust and GPUI macOS app, its assets, and its Sparkle configuration. `packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
+Run `cargo make check-deps` to check Rust dependencies with `cargo-machete` and
+`cargo-deny` and to audit the npm lockfile without running install scripts.
 
-Use Xcode with the Metal toolchain, CMake, the repository's Rust and Node versions, and an Apple Development signing identity.
+Use Xcode with the Metal toolchain, CMake, and an Apple Development signing identity. Use the Rust, Node.js, and npm versions in `rust-toolchain.toml`, `.node-version`, and `package.json`.
+
+For `cargo make test-release`, put OpenSSL 3 first on `PATH`. The release tests use it to generate Ed25519 keys.
 
 ```sh
 npm ci --ignore-scripts
@@ -103,4 +118,41 @@ Use `t!("English text")` for macOS interface text. Add the same English key and 
 target/rsnap-native-host/Rsnap.app/Contents/MacOS/RsnapNativeHost --preview-settings target/telemetry/settings-zh -interfaceLanguage zh-Hans
 ```
 
-Rsnap is licensed under [GPL-3.0](LICENSE).
+## Support Me
+
+If you find this project helpful and would like to support its development, you can buy me a coffee!
+
+Your support is greatly appreciated and motivates me to keep improving this project.
+
+- **Fiat**
+    - [Ko-fi](https://ko-fi.com/hack_ink)
+    - [Afdian](https://afdian.com/a/hack_ink)
+- **Crypto**
+    - **Bitcoin**
+        - `bc1pedlrf67ss52md29qqkzr2avma6ghyrt4jx9ecp9457qsl75x247sqcp43c`
+    - **Ethereum**
+        - `0x3e25247CfF03F99a7D83b28F207112234feE73a6`
+    - **Polkadot**
+        - `156HGo9setPcU2qhFMVWLkcmtCEGySLwNqa3DaEiYSWtte4Y`
+
+Thank you for your support!
+
+## Appreciation
+
+We would like to extend our heartfelt gratitude to the following projects and contributors:
+
+- The Rust community for their continuous support and development of the Rust ecosystem.
+
+## Additional Acknowledgements
+
+- TODO
+
+---
+
+<div align="right">
+
+### License
+
+<sup>Licensed under [GPL-3.0-only](LICENSE).</sup>
+
+</div>

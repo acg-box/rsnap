@@ -1,21 +1,24 @@
-//! Capture the private fixture at the display's native resolution. The observer records the overlay separately.
-use std::collections::HashSet;
-use std::process;
+//! Capture the private fixture at the display's native resolution. The observer records the overlay
+//! separately.
+use std::{collections::HashSet, process};
 
 use block2::RcBlock;
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use objc2::{AnyThread as _, rc::Retained};
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGRectContainsPoint, CGRectOffset};
-use objc2_foundation::NSRect;
-use objc2_foundation::{NSArray, NSError};
+use objc2_foundation::{NSArray, NSError, NSRect};
 use objc2_screen_capture_kit::{SCContentFilter, SCShareableContent, SCStreamConfiguration};
 
-use crate::macos::capture::{self, DesktopFrame};
-use crate::macos::export::ScreenshotFormat;
-use crate::macos::material::window_test::bench::compare::{FIRST, POSITIONS, TRACE_Y};
-use crate::macos::material::window_test::record::Recorder;
-use crate::macos::stream::{LiveFeed, ScreenPixels};
+use crate::macos::{
+	capture::{self, DesktopFrame},
+	export::ScreenshotFormat,
+	material::window_test::{
+		bench::compare::{FIRST, POSITIONS, TRACE_Y},
+		record::Recorder,
+	},
+	stream::{LiveFeed, ScreenPixels},
+};
 use rsnap_capture_core::MonitorRect;
 
 pub(super) struct Source {
@@ -43,6 +46,7 @@ impl Source {
 
 		rx.recv().await?.map_err(Error::msg)
 	}
+
 	fn from_window(content: &SCShareableContent, id: u32) -> Result<Self, String> {
 		unsafe {
 			let window = content
@@ -76,6 +80,7 @@ impl Source {
 			Ok(Self { filter, config, monitor, window_rect })
 		}
 	}
+
 	pub async fn observe_window(mut self, crop: Option<(u32, u32)>) -> Result<Recorder, String> {
 		if let Some((width, height)) = crop {
 			self.window_rect.size.width = width.into();
@@ -92,12 +97,14 @@ impl Source {
 
 		Recorder::with_filter(self.filter, &self.config).await
 	}
+
 	pub async fn snapshot(&self) -> Result<DesktopFrame> {
 		capture::capture_snapshot(&self.filter, &self.config, self.monitor, ScreenshotFormat::Sdr)
 			.recv()
 			.await?
 			.map_err(Error::msg)
 	}
+
 	pub async fn stream(&self) -> Result<LiveFeed> {
 		unsafe { self.config.setMinimumFrameInterval(objc2_core_media::kCMTimeZero) };
 
@@ -107,6 +114,7 @@ impl Source {
 
 		Ok(feed)
 	}
+
 	pub async fn pointer_stream(&self, point: CGPoint) -> Result<LiveFeed> {
 		let config = capture::stream_configuration(ScreenshotFormat::Sdr);
 		let mut feed = LiveFeed::start_pointer(&self.filter, &config, self.monitor, point)
@@ -116,6 +124,7 @@ impl Source {
 
 		Ok(feed)
 	}
+
 	pub fn verify_trace(&self, seed: &ScreenPixels, feed: Option<&LiveFeed>) -> Result<()> {
 		let mut colors = HashSet::new();
 

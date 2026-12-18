@@ -23,6 +23,7 @@ impl Review {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
+
 	pub fn pending(&self) -> bool {
 		self.start.is_some()
 	}
@@ -165,9 +166,8 @@ impl Overlay {
 		}
 
 		match event.keystroke.key.as_str() {
-			"x" if !event.is_held && !self.review.pending() => {
-				self.press_button(Button::Cut, w, cx)
-			},
+			"x" if !event.is_held && !self.review.pending() =>
+				self.press_button(Button::Cut, w, cx),
 			"enter" if self.scroll.is_some() => self.finish_scroll(None, w, cx),
 			"escape" if self.review.cutting && !event.is_held => {
 				self.tool(ToolbarItemKind::Pointer, w, cx);

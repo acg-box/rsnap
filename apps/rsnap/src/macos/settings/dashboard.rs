@@ -5,34 +5,27 @@ mod getting_started;
 
 use std::mem;
 
-use gpui::KeyDownEvent;
-use gpui::Rgba;
-use gpui::Stateful;
-use gpui::TextAlign;
 use gpui::{
-	AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
-	ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-	prelude::FluentBuilder as _,
+	AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
+	MouseButton, ParentElement as _, Render, Rgba, SharedString, Stateful,
+	StatefulInteractiveElement as _, Styled as _, TextAlign, Window, prelude::FluentBuilder as _,
 };
-use objc2_app_kit::NSColor;
-use objc2_app_kit::NSColorSpace;
+use objc2_app_kit::{NSColor, NSColorSpace};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
 use objc2_foundation::{NSBundle, NSString, NSUserDefaults};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-use crate::macos::ocr::paddle::PREFERENCE;
-use crate::macos::settings::motion::Track;
-use crate::macos::settings::widgets::Change;
-use crate::macos::settings::widgets::Choices;
-use crate::macos::settings::widgets::Value;
-use crate::macos::settings::{
-	self, CAPTURE_KEY, CUT_MARKER_KEY, DEFAULT_HOTKEY, FORMAT_KEY, PNG_COMPRESSION_KEY, Settings,
-};
 use crate::macos::{
-	Command,
+	Command, localization, login_item,
 	material::{self, ClassicStyle},
+	ocr::paddle::PREFERENCE,
+	settings::{
+		self, CAPTURE_KEY, CUT_MARKER_KEY, DEFAULT_HOTKEY, FORMAT_KEY, PNG_COMPRESSION_KEY,
+		Settings,
+		motion::Track,
+		widgets::{Change, Choices, Value},
+	},
 };
-use crate::macos::{localization, login_item};
 
 pub(super) const BODY: f32 = 12.;
 pub(super) const CONTROL_HEIGHT: f32 = 22.;
@@ -63,6 +56,7 @@ pub(in crate::macos) enum Pane {
 impl Pane {
 	pub(super) const ALL: [Self; 5] =
 		[Self::General, Self::Appearance, Self::Capture, Self::Output, Self::About];
+
 	// Existing installations use the original pane names for lastSettingsPane.
 	pub(super) fn key(self) -> &'static str {
 		match self {
@@ -73,6 +67,7 @@ impl Pane {
 			Self::About => "About",
 		}
 	}
+
 	fn title(self) -> &'static str {
 		match self {
 			Self::Capture => t!("Capture"),
@@ -82,11 +77,13 @@ impl Pane {
 			Self::About => t!("About"),
 		}
 	}
+
 	pub(super) fn last_selected() -> Self {
 		let selected = settings::stored("lastSettingsPane", "");
 
 		Self::ALL.into_iter().find(|p| p.key() == selected).unwrap_or(Self::General)
 	}
+
 	fn icon(self) -> &'static str {
 		match self {
 			Self::Capture => "viewfinder",
@@ -102,6 +99,7 @@ impl Settings {
 	fn dim(&self) -> Rgba {
 		gpui::rgba(if self.dark { 0xb7b7bfff } else { 0x63636dff })
 	}
+
 	fn pointer(&self, id: &'static str) -> f32 {
 		let target = if self.pressed == Some(id) {
 			1.
@@ -113,6 +111,7 @@ impl Settings {
 
 		self.motion.value(id, Track::Pointer, target)
 	}
+
 	fn interaction(&self, id: &'static str, element: Div, cx: &Context<Self>) -> Stateful<Div> {
 		let amount = self.pointer(id);
 
@@ -165,6 +164,7 @@ impl Settings {
 				}),
 			)
 	}
+
 	fn button(
 		&self,
 		id: &'static str,
@@ -192,6 +192,7 @@ impl Settings {
 			.child(text(title, BODY, FontWeight::NORMAL))
 			.on_click(cx.listener(move |this, _, w, cx| action(this, w, cx)))
 	}
+
 	fn row(&self, title: &str, note: &str, control: AnyElement) -> Div {
 		line()
 			.w_full()
@@ -213,6 +214,7 @@ impl Settings {
 			)
 			.child(control)
 	}
+
 	fn surface(&self) -> Div {
 		stack()
 			.w_full()
@@ -221,9 +223,11 @@ impl Settings {
 			.border_color(ink_for_theme(self.dark, 17))
 			.bg(gpui::rgb(if self.dark { 0x2d2e32 } else { 0xf7f7f9 }))
 	}
+
 	fn divider(&self) -> Div {
 		gpui::div().mx(gpui::px(ROW_INSET)).h(gpui::px(1.)).bg(ink_for_theme(self.dark, 15))
 	}
+
 	fn group(&self, title: &'static str, rows: impl IntoIterator<Item = Div>) -> Div {
 		let mut surface = self.surface();
 
@@ -237,6 +241,7 @@ impl Settings {
 
 		self.section_block(title, surface)
 	}
+
 	fn section_block(&self, title: &'static str, contents: Div) -> Div {
 		stack()
 			.w_full()
@@ -244,6 +249,7 @@ impl Settings {
 			.child(text(title, BODY, FontWeight::SEMIBOLD).pl(gpui::px(ROW_INSET)))
 			.child(contents)
 	}
+
 	fn choices(
 		&self,
 		title: &str,
@@ -256,6 +262,7 @@ impl Settings {
 
 		self.row(title, "", self.choice_control(key, title, opts, &value, enabled))
 	}
+
 	fn choice_control(
 		&self,
 		key: &'static str,
@@ -270,6 +277,7 @@ impl Settings {
 			.field(key, title, Value::Choice(opts, index), enabled, &self.motion, self.dark)
 			.into_any_element()
 	}
+
 	fn switch(&self, key: &'static str, title: &str, on: bool, cx: &Context<Self>) -> Div {
 		let control =
 			self.widgets.field(key, title, Value::Switch(on), true, &self.motion, self.dark);
@@ -281,6 +289,7 @@ impl Settings {
 				.on_click(cx.listener(move |s, _, _, _| s.widgets.click_switch(key))),
 		)
 	}
+
 	fn slider(&self, key: &'static str, title: &str, value: f64, enabled: bool) -> AnyElement {
 		let value = value.clamp(0., 1.);
 
@@ -302,6 +311,7 @@ impl Settings {
 			)
 			.into_any_element()
 	}
+
 	pub(super) fn apply_control(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
 		match change {
 			Change::Language(index) => {
@@ -321,15 +331,14 @@ impl Settings {
 
 				let _ = self.commands.try_send(Command::LanguageChanged);
 			},
-			Change::Choice("updateMode", v) => {
+			Change::Choice("updateMode", v) =>
 				if let Some(u) = &self.updater {
 					u.set_mode(match v {
 						"off" => 0,
 						"check" => 1,
 						_ => 2,
 					});
-				}
-			},
+				},
 			Change::Choice(PREFERENCE, engine) => {
 				bool_pref(PREFERENCE, engine == "paddle");
 			},
@@ -344,9 +353,8 @@ impl Settings {
 				});
 			},
 			Change::Switch(key, on) => bool_pref(key, on),
-			Change::Number(key, v) => {
-				NSUserDefaults::standardUserDefaults().setDouble_forKey(v, &NSString::from_str(key))
-			},
+			Change::Number(key, v) =>
+				NSUserDefaults::standardUserDefaults().setDouble_forKey(v, &NSString::from_str(key)),
 		}
 
 		cx.notify();
@@ -423,6 +431,7 @@ impl Settings {
 			],
 		))
 	}
+
 	fn capture(&self, cx: &Context<Self>) -> Div {
 		let shortcut = {
 			let recording = self.recording;
@@ -521,6 +530,7 @@ impl Settings {
 			],
 		))
 	}
+
 	fn request_screen_access(&self, cx: &Context<Self>) -> Stateful<Div> {
 		self.button(
 			"request-screen-recording",
@@ -535,6 +545,7 @@ impl Settings {
 			cx,
 		)
 	}
+
 	fn screen_recording(&self, cx: &Context<Self>) -> Div {
 		let allowed = self.screen_access == ScreenAccess::Allowed;
 		let guiding = self.getting_started;
@@ -621,6 +632,7 @@ impl Settings {
 			contents,
 		)
 	}
+
 	fn general(&self, cx: &Context<Self>) -> Div {
 		let status = unsafe { SMAppService::mainAppService().status() };
 		#[cfg(debug_assertions)]
@@ -743,6 +755,7 @@ impl Settings {
 			)
 			.child(resources)
 	}
+
 	fn reset(&mut self, cx: &mut Context<Self>) {
 		let prefs = NSUserDefaults::standardUserDefaults();
 
@@ -823,6 +836,7 @@ impl Settings {
 
 		cx.notify();
 	}
+
 	fn sidebar(&self, cx: &Context<Self>) -> Div {
 		let mut sidebar = stack()
 			.flex_none()

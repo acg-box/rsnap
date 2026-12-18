@@ -1,6 +1,10 @@
 //! A blocked AppKit thread cannot order out its own input window.
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::{io::Result, thread::Builder, time::Duration};
+use std::{
+	io::Result,
+	sync::mpsc::{self, RecvTimeoutError, Sender},
+	thread::Builder,
+	time::Duration,
+};
 
 use block2::RcBlock;
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopCommonModes};

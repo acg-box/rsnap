@@ -107,6 +107,7 @@ impl Selection {
 
 		handles.CGPath()
 	}
+
 	fn badge(&self, bounds: NSRect, (width, height): (u32, u32)) -> Badge {
 		let r = self.rect;
 		let mut label = format!("{width}x{height}px");

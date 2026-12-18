@@ -3,12 +3,14 @@
 mod model;
 mod rendering;
 
-pub use self::model::{
-	CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameColorStop,
-	CaptureFramePlan, CaptureFrameRenderImageRef, CaptureFrameRenderKind, CaptureFrameShadow,
-	CaptureFrameSourceKind,
+pub use self::{
+	model::{
+		CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameColorStop,
+		CaptureFramePlan, CaptureFrameRenderImageRef, CaptureFrameRenderKind, CaptureFrameShadow,
+		CaptureFrameSourceKind,
+	},
+	rendering::render_capture_frame_effect,
 };
-pub use self::rendering::render_capture_frame_effect;
 
 use crate::DisplayPointRect;
 
@@ -229,10 +231,12 @@ fn document_capture_frame_shadows(
 
 #[cfg(test)]
 mod tests {
-	use crate::DisplayPointRect;
-	use crate::capture_frame::{
-		self, CaptureFrameBackgroundKind, CaptureFrameColorStop, CaptureFrameRenderImageRef,
-		CaptureFrameRenderKind, CaptureFrameShadow, CaptureFrameSourceKind,
+	use crate::{
+		DisplayPointRect,
+		capture_frame::{
+			self, CaptureFrameBackgroundKind, CaptureFrameColorStop, CaptureFrameRenderImageRef,
+			CaptureFrameRenderKind, CaptureFrameShadow, CaptureFrameSourceKind,
+		},
 	};
 
 	#[test]

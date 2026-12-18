@@ -1,14 +1,13 @@
-#[cfg(feature = "hud-bench")]
-mod region;
+#[cfg(feature = "hud-bench")] mod region;
 
-use std::ops::Deref;
-use std::ptr;
-use std::ptr::NonNull;
-use std::slice;
-use std::sync::{Arc, Mutex};
+use std::{
+	ops::Deref,
+	ptr::{self, NonNull},
+	slice,
+	sync::{Arc, Mutex},
+};
 
-use async_channel::Receiver;
-use async_channel::Sender;
+use async_channel::{Receiver, Sender};
 use block2::RcBlock;
 use image::RgbaImage;
 use objc2::{
@@ -16,34 +15,25 @@ use objc2::{
 	rc::Retained,
 	runtime::{NSObject, NSObjectProtocol, ProtocolObject},
 };
-use objc2_core_foundation::CFDictionary;
-use objc2_core_foundation::CFRetained;
-#[cfg(feature = "hud-bench")]
-use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_foundation::{CFDictionary, CFRetained};
+#[cfg(feature = "hud-bench")] use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_graphics::CGImage;
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
-use objc2_core_media::CMClock;
+#[cfg(any(debug_assertions, feature = "hud-bench"))] use objc2_core_media::CMClock;
 use objc2_core_media::CMSampleBuffer;
 use objc2_core_video::{
 	CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
 	CVPixelBufferGetHeight, CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress,
 	CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
 };
-use objc2_foundation::NSError;
-use objc2_foundation::{NSDictionary, NSNumber, NSString};
+use objc2_foundation::{NSDictionary, NSError, NSNumber, NSString};
 use objc2_screen_capture_kit::{
-	SCContentFilter, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType,
-};
-use objc2_screen_capture_kit::{
-	SCFrameStatus, SCStreamFrameInfoDisplayTime, SCStreamFrameInfoStatus,
+	SCContentFilter, SCFrameStatus, SCStream, SCStreamConfiguration, SCStreamFrameInfoDisplayTime,
+	SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
 };
 
 use crate::macos::capture::HdrRegion;
-#[cfg(any(debug_assertions, feature = "hud-bench"))]
-use rsnap_capture_core::MonitorRect;
-use rsnap_capture_core::RectPoints;
-use rsnap_capture_core::RgbaExportImage;
-use rsnap_capture_core::{BgraFrameView, DisplayPointRect, Rgb};
+#[cfg(any(debug_assertions, feature = "hud-bench"))] use rsnap_capture_core::MonitorRect;
+use rsnap_capture_core::{BgraFrameView, DisplayPointRect, RectPoints, Rgb, RgbaExportImage};
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
@@ -114,9 +104,8 @@ impl StreamFrame {
 					loupe,
 				)
 			},
-			Self::Desktop(pixels, _) => {
-				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe)
-			},
+			Self::Desktop(pixels, _) =>
+				pixels.pointer_sample(monitor, point.x as f32, point.y as f32, loupe),
 			_ => (None, None),
 		}
 	}
@@ -176,6 +165,7 @@ impl Latest {
 	pub fn received(&self) -> u64 {
 		self.received.load(std::sync::atomic::Ordering::Relaxed)
 	}
+
 	pub fn snapshot(&self) -> Option<ScreenPixels> {
 		match &self.frames.lock().ok()?.current {
 			Some(StreamFrame::Desktop(pixels, _)) => Some(pixels.clone()),
@@ -200,6 +190,7 @@ impl ScreenPixels {
 		self.with_pixels(|frame| sample(frame, local_rect(m), x.into(), y.into(), loupe))
 			.unwrap_or_default()
 	}
+
 	pub fn native_image(&self) -> Option<CFRetained<CGImage>> {
 		#[link(name = "VideoToolbox", kind = "framework")]
 		unsafe extern "C" {
@@ -219,9 +210,11 @@ impl ScreenPixels {
 
 		NonNull::new(image).map(|p| unsafe { CFRetained::from_raw(p) })
 	}
+
 	pub fn crop(&self, rect: RectPoints) -> Option<RgbaExportImage> {
 		self.with_pixels(|frame| frame.crop_rgba(rect))?
 	}
+
 	pub(super) fn with_pixels<T>(&self, read: impl FnOnce(BgraFrameView<'_>) -> T) -> Option<T> {
 		let pixels = ReadPixels::new(self.clone())?;
 
@@ -248,6 +241,7 @@ impl LiveFeed {
 	pub fn start(filter: &SCContentFilter, config: &SCStreamConfiguration) -> Result<Self, String> {
 		Self::open(filter, config, Source::Desktop)
 	}
+
 	#[cfg(feature = "hud-bench")]
 	pub fn start_pointer(
 		filter: &SCContentFilter,
@@ -268,6 +262,7 @@ impl LiveFeed {
 			},
 		)
 	}
+
 	fn open(
 		filter: &SCContentFilter,
 		config: &SCStreamConfiguration,
@@ -374,6 +369,7 @@ impl LiveFeed {
 			.await
 			.map_err(|_| "Screen capture closed before its first frame.".to_owned())
 	}
+
 	pub fn latest(&self) -> Arc<Latest> {
 		self.output.ivars().clone()
 	}
@@ -381,6 +377,7 @@ impl LiveFeed {
 
 impl Deref for LiveFeed {
 	type Target = Latest;
+
 	fn deref(&self) -> &Latest {
 		self.output.ivars()
 	}
@@ -411,6 +408,7 @@ impl ReadPixels {
 			display_time: None,
 		})
 	}
+
 	pub(super) fn view(&self) -> Option<BgraFrameView<'_>> {
 		let image = &self.pixels.0;
 

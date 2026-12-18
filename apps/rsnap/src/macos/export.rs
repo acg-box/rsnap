@@ -1,20 +1,15 @@
 //! Deliver the completed export and play its macOS feedback sound.
-use std::path::Path;
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use color_eyre::eyre::{self, Error, Result};
-use objc2::runtime::ProtocolObject;
-use objc2::{AnyThread as _, rc::Retained};
-use objc2_app_kit::NSPasteboardItem;
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString, NSSound};
+use objc2::{AnyThread as _, rc::Retained, runtime::ProtocolObject};
+use objc2_app_kit::{
+	NSPasteboard, NSPasteboardItem, NSPasteboardTypePNG, NSPasteboardTypeString, NSSound,
+};
 use objc2_core_graphics::CGImage;
-use objc2_foundation::NSArray;
-use objc2_foundation::{NSData, NSString};
+use objc2_foundation::{NSArray, NSData, NSString};
 
-use crate::macos::capture::window_image;
-use crate::macos::hdr;
-use crate::macos::platform;
-use crate::macos::{frame_effect::FrameEffect, ocr};
+use crate::macos::{capture::window_image, frame_effect::FrameEffect, hdr, ocr, platform};
 use rsnap_capture_core::{HostEffectKind, PngCompression, RgbaExportImage};
 
 thread_local! {
@@ -41,6 +36,7 @@ impl ScreenshotFormat {
 	pub fn hdr_available() -> bool {
 		cfg!(target_arch = "aarch64") && objc2::available!(macos = 15.0)
 	}
+
 	pub fn extension(self) -> &'static str {
 		match self {
 			Self::Sdr => "png",
@@ -65,15 +61,16 @@ impl Export {
 	pub async fn from_text(image: &RgbaExportImage) -> Result<Self> {
 		Ok(Self::Text(ocr::recognize(image.as_image()).await?))
 	}
+
 	pub fn from_png(bytes: Vec<u8>, effect: HostEffectKind) -> Result<Self> {
 		match effect {
 			HostEffectKind::CopyCapture => Ok(Self::Png(bytes)),
-			HostEffectKind::SaveCapture => {
-				platform::save_image(ScreenshotFormat::Sdr, &bytes).map(|_| Self::Saved)
-			},
+			HostEffectKind::SaveCapture =>
+				platform::save_image(ScreenshotFormat::Sdr, &bytes).map(|_| Self::Saved),
 			HostEffectKind::RecognizeText => eyre::bail!("A PNG cannot be copied as text."),
 		}
 	}
+
 	pub fn from_hdr(
 		image: &CGImage,
 		effect: HostEffectKind,
