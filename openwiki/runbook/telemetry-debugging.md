@@ -1,17 +1,22 @@
 ---
 title: "Telemetry Debugging"
+tags: [telemetry, diagnostics, validation]
 description: "Executable procedure and verification guidance for Telemetry Debugging."
 type: "Runbook"
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-07T09:18:12.953Z
+  - by: openwiki/0.10.0
+    at: 2026-12-18T09:51:49.382Z
 sources:
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
+  - id: openwiki-source-5b54a58d1b51cd490b0e7162
+    resource: repo://package.json
   - id: openwiki-source-5969de5e1165a4557df82a33
     resource: repo://scripts/telemetry/native-host.sh
-generated: { by: "codex", at: "2026-12-07T09:18:12.953Z" }
+generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
 ---
 # Telemetry Debugging
 
@@ -199,8 +204,8 @@ For a telemetry-sensitive fix, report:
 - The artifact directory or exact `log show` query.
 - The relevant `runID`.
 - The relevant `captureID`, when a capture session was exercised.
-- The commands run from `Makefile.toml`, such as `cargo make lint-swift` or
-  `cargo make lint-rust`.
+- The commands you ran, such as `cargo make lint`, `cargo make fmt` or `cargo make test`.
+  Record any files that the first two tasks changed.
 
 ## Related concepts
 
