@@ -7,12 +7,16 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-24T10:23:57.586Z
+    at: 2026-12-24T11:19:51.377Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-c5ee662e0763779cae2555f8
+    resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
@@ -21,7 +25,7 @@ sources:
     resource: repo://apps/rsnap/src/macos/stream.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-24T10:20:40.740Z" }
+generated: { by: "codex", at: "2026-12-24T11:19:51.377Z" }
 ---
 # Scroll Capture Architecture
 
@@ -46,11 +50,15 @@ without a permission prompt.
 ## Frame sampling and export
 
 The page can change after the user freezes the selection. Rsnap excludes the overlay from the
-display filter and uses a fresh frame to start the stitcher. macOS can deliver filtered snapshots
-while it prepares the live stream. If the stream has no complete frame after 250 ms, Rsnap
-requests one snapshot at a time with the same filter and waits 33 ms between requests.
-The first live frame takes over. Late snapshots and older or duplicate live frames cannot replace it.
-The three-second startup limit still applies if no usable image arrives.
+display filter. It waits for ScreenCaptureKit to confirm startup and deliver a complete frame.
+A slow start keeps the same request active. This keeps wheel input and stitching on the same
+timeline and avoids a switch between separate image sources.
+
+macOS can take tens of seconds to supply the first frame. After one second the overlay shows
+the elapsed time and explains what it is waiting for. A delay alone cannot identify the cause.
+The 60-second limit allows a slow start to finish and bounds the wait if the request stalls.
+Press **Esc** or click **×** to cancel the request and keep the selection. A timeout or an
+error also keeps the selection available for another attempt.
 
 The worker reads the latest frame on each wakeup. It skips duplicate crop signatures, crops the
 SDR frame or samples the HDR region, and updates the preview after a commit or a change in overlap

@@ -7,17 +7,19 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-24T10:23:57.586Z
+    at: 2026-12-24T11:19:51.377Z
 sources:
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
-  - id: openwiki-source-b190f13019461e62b45c869f
-    resource: repo://apps/rsnap/src/macos/stream.rs
+  - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
+    resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
+  - id: openwiki-source-a4648eab7f1a0a1162e1e600
+    resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-24T10:20:40.740Z" }
+generated: { by: "codex", at: "2026-12-24T11:19:51.377Z" }
 ---
 # Scroll-Capture Recovery Plan
 
@@ -30,10 +32,22 @@ Use this runbook to diagnose scroll input, a stalled preview, or an incorrect st
 3. Scroll inside the selection. In `manual` mode, check that the toolbar blocks input to the page. In `anywhere` mode, also scroll over the toolbar and outside the source window.
 4. Press **⌘S**. Check that Rsnap saves the stitched image and closes the overlay.
 
-If startup fails, check the Rsnap log for `Scroll capture did not start` and the underlying error.
-A slow stream can still supply a usable capture through filtered snapshots. The message
-`Scroll capture started with a filtered snapshot` identifies this path. Check that the preview
-can grow before the stream is ready and that it does not move backward when live frames arrive.
+## Diagnose a slow start
+
+After one second, check that the overlay shows the elapsed time while it waits for macOS.
+Press **Esc** or click **×** to cancel the wait. Check that the selection stays in place.
+Press **S** to try again. On success, check `elapsed_ms` in `capture.scroll_capture_started`.
+
+If startup fails, match the message to the log. Check the elapsed time and any system error.
+A long wait alone does not establish high system load.
+
+| Message | Log entry | What to check |
+| --- | --- | --- |
+| Screen capture timed out. | `Scroll capture startup timed out` | The request was still pending at 60 seconds. |
+| Could not capture the selected area. | `Could not prepare the first scroll frame` | Check the stream and the first image of the selection. |
+| Could not enable scrolling. | `Could not enable scroll input` | Check input routing after the first image arrived. |
+
+In each case, press **S** to retry with the same selection.
 
 ## Check image growth
 
@@ -46,7 +60,7 @@ If Rsnap displays **Scroll back to the last captured area.**, scroll back to rec
 Run the stitcher tests, then run the scroll smoke on an unlocked macOS desktop.
 
 ```sh
-cargo test --locked -p rsnap macos::stream::startup
+cargo test --locked -p rsnap macos::scroll::tests
 cargo test --locked -p rsnap-capture-core scroll_stitching
 app="$(scripts/build_and_run.sh smoke | tail -n 1)"
 python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only
@@ -54,7 +68,7 @@ python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only
 python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only --scroll-anywhere
 ```
 
-The startup tests check the first frame, late callbacks, and startup errors. The desktop test checks pointer ownership, recovery after a gap, preview growth, and the saved pixels against an independent reference. It also checks the transition to editing. The optional flag requires wheel forwarding. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
+The startup tests simulate a frame after 42 seconds, a timeout at 60 seconds, and immediate success or failure. The desktop test checks pointer ownership, recovery after a gap, preview growth, and the saved pixels against an independent reference. It also checks the transition to editing. The optional flag requires wheel forwarding. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
 
 For release validation, use a representative scrolling app to check toolbar entry, slow scrolling, a fast flick, upward rewind, and resumed growth after overlap returns. Observe the preview while scrolling and inspect the saved image for missing rows or seams.
 

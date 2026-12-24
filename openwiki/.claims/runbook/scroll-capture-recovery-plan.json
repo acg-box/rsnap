@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f8492c76d3da632cc23921662d47ef3cd82f16e1ab0447afa9af0d02c86e4eb9",
+  "pageVersion": "sha256:fc36fd0cd5e9403036072de889a2baa9fedad995c466c8c5cf5c06f9e685ea5b",
   "claims": [
     {
       "id": "claim_074b4ed4adaf42d2b18da10fd4d60e32",
@@ -28,25 +28,35 @@
     },
     {
       "id": "claim_69dd6b36a92349f3909c8beed48ed287",
-      "statement": "The scroll startup tests exercise a pending start callback, the transition to live frames, and explicit errors. Rsnap logs when a filtered snapshot starts the feed.",
+      "statement": "The startup tests simulate a frame arriving after 42 seconds, a request still pending at 60 seconds, and immediate success or failure without a wait notice.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1151-L1174",
-          "version": "repo-lines-v1:sha256:22b0976b31995f4c01aa147becaa559dbc2cc0cd0a81cd1b639506891325f0c4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4MDIwYzk1ZDA2MjgxNTRhYTExZmM1Mzk1ZGNiMzZkNmZmZWExOGEzNGM3M2I2YmYyODAxY2YyOWEyMzdkZDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhMDQyNjdkMWY5ODcyMWFiMGJmMzFhYmIxMmQ1YjIzY2JmYTY3NDNhYzljZjk5ODlhMDMyZjA0ZjEwMDJkOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI0YTJkMjdmYzM3YmMyY2E0ZWY1NjIzMWVlNWYwYWZhZTU2MzNkYjFjNjhmYTUyOTBlMTUzNmE1MmJjN2M5ZmIifQ"
+          "resource": "repo://apps/rsnap/src/macos/scroll.rs#L384-L420",
+          "version": "repo-lines-v1:sha256:07a5597fa1dbdc389f78f1bbe9542e9ac5d401d1850bad2e8a5095d08a329141:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzNWI0ZmQ2YjE3MDRhMzdhYzRiYjQxNGNhM2ZmN2Y1MTEwNmFiYTVlMDE4NTdlOTM2ZGI0MzlmZTA4NzY0MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwZmE2MGUyYzdmMmNlMTg4NGYwMzRlYjI3MDBiMjBjY2QwMTJjODlkOTQ2NDI0YmQxOTdhZTI0ODM4NTE5MjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA5YzQzMThmOWUzOWU2YzNjNDI3ZjJmMzE5NmU2OWNmNWQxMmE4ZWFmZjVlYWQ5OGNhMmI4ZDM0MWZkY2U0YTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dab5c446ce8d428a9f842c29ed01d1ae",
+      "statement": "Rsnap records elapsed startup time and distinguishes a timeout, failure to prepare the first image, and failure to enable scroll input. Each failure leaves the selection available for retry.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1161-L1210",
+          "version": "repo-lines-v1:sha256:df370add690ed38463621ac5071f37b1b6af32335421dbb102670930f728f409:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkMjUxZjFlNDU0OWEzOGNlMWQ2MjNmZWRmMjBjZTZjNzFiZDhhYTVhMjNmYzcyZjgwZjAzNjExYTQ5N2IyYmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmNTYyMjMwYWNlNTIwOTBjNWIxMmViMmZhZDFlMDJlNDRmNTZjMjIyYzhjZWVhNzkzN2M5MjM2N2RmMmRkNzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyNDBlZjUzNjMzNTFjMjQ5OTFjYzI2MTIwODFkZTQ5MzhkNzk2NzY2YjRkYjc1ZGNjMDYxMjE0ZDgzMGFkZDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0N2ExYTc1MjcwNDBiOTg0ZWRmNTFkMTRmOWQ3ODNhYjhlMGNkMzI3MjljNTUzZDU5Yzc1NDczNDdkNTJhYmYifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/stream.rs#L400-L409",
-          "version": "repo-lines-v1:sha256:9176a241b38cead9161b33f798da95d9604a5790d87dc388e20d4029f18942bd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxOGYwMTdiZGRlOGZmZmJkOTBhMWQxMTUxMTJmMTM2NjNkNDdjZjViNzNkZTUzMjQyMWJhZTViYjkyZGI2YjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEwYTg3NTZhOThiOTVlZTU3NWJlZWU0NjAwNDhjN2ZjOTdhNjdhZDRkZDE1NWFjMWE4NTk3ZWM2NWM0ZmEyODAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmNmQ5NGQxZGFhNzI1M2Q3ODVhZGVmZDgwNGNiMjhlMjY4MzcyOTA0ZDIyNGE3OTJjODE5MThlOTFmNTRlZmEifQ"
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1630-L1640",
+          "version": "repo-lines-v1:sha256:f08cc51d26da7dd40653ddf26be402dd758709a1794367684d05595b873779fd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4OTFiYTRjOTU1N2JhYjQxMmViNTY4ZTFjZTFhYzM4MWY1MWM5YThhM2IzZDk4MmIzZmFkNjI3ZDg0OTZiMjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MjgyMDFlMjhhOWFiOTAyMDM3YzFiM2I3N2I1OTQwZWVkNGQ0MDg0NGI2NTA3MWRlZjRkNjJmNWUxYjIyNDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MjE2MDRiMzVmYzQwYWYwMGNiYTRlZWEyZmQ1ZTJjM2FmMTg2M2IzOTExODVkN2JmNGJiMDllNzJkMGM4YjMifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/stream.rs#L624-L691",
-          "version": "repo-lines-v1:sha256:4130406f21e372fd375442bc93072dc9fe8af4829d72b3c589429825afc83e3c:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzNWI0ZmQ2YjE3MDRhMzdhYzRiYjQxNGNhM2ZmN2Y1MTEwNmFiYTVlMDE4NTdlOTM2ZGI0MzlmZTA4NzY0MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmN2Y4YTVhZGE3M2E1Y2JkMjc5NDE2NGJkMjFiNDBiMDE1NGUyOWZhMTYzNjlmYjM2ZDUxMTY3NjFhMWY4YTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhYmVkNDJkM2Y4ODRjMWM0MTI5OWM3YmIzNmZiMWIzMTI2NGM0OWUzNWFmZDBjNWNmMjJjNjFiM2VkMDFlYjMifQ"
+          "resource": "repo://packages/rsnap-capture-core/src/session.rs#L200-L206",
+          "version": "repo-lines-v1:sha256:548df0d8cb1776956060b5e6647002ae2c8f74becba759b20a7183ab1ceb42f9:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTZhNjVjNTJmYTA0ZWRhZTFkNjc5MzhiODAyOTJmZjRlNGYxMjgyMGE5NTI1Y2Y3MjkxMzQwMzg0YjFiOTUzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWU0NmI3NDc2ZmNlZDBiZjc0MWY4Nzc1Yzc4NTlmMmNhNjJhMDc0YWU3NDM2ZmIxZDI5NmU3Mzc5MDViMDNjOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTdiZTBjZmFkN2M5MTE1MWMzZDZiY2U1MTQ0YzczMjQ3ZTgyOTNlMDRmNzY3OWM1MWVmMjMwYjVmNWY0ZjM1MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTRjMjYyYjkwYWFmOTkyM2I0ZDVlMjcyNmYzZTUyYTBkNGQ2NzY2MGMxZThmNzM4Yjk4OTJlODFjYzFkMWUxOCJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-24T10:23:57.586Z"
+    "at": "2026-12-24T11:19:51.377Z"
   }
 }

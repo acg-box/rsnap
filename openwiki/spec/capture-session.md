@@ -7,8 +7,10 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-24T10:23:57.586Z
+    at: 2026-12-24T11:19:51.377Z
 sources:
+  - id: openwiki-source-6523a502b466adc3db6ecdba
+    resource: repo://apps/rsnap/src/macos/capture.rs
   - id: openwiki-source-b1a999a33b8f2e928027f156
     resource: repo://apps/rsnap/src/macos/capture/window_image.rs
   - id: openwiki-source-6c2ae84d0642db6366a3b18c
@@ -21,6 +23,8 @@ sources:
     resource: repo://apps/rsnap/src/macos/hover/sweep.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
@@ -31,9 +35,11 @@ sources:
     resource: repo://apps/rsnap/src/macos/stream.rs
   - id: openwiki-source-fa028fce47030fb1da3e5a7d
     resource: repo://packages/rsnap-capture-core/src/auto_center.rs
+  - id: openwiki-source-a4648eab7f1a0a1162e1e600
+    resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-24T10:20:40.740Z" }
+generated: { by: "codex", at: "2026-12-24T11:19:51.377Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -195,7 +201,8 @@ product level rather than binding itself to a particular window toolkit or shell
 
 ## Frozen mode
 
-- `Esc` and secondary click cancel capture.
+- `Esc` and secondary click cancel capture. During scroll startup they cancel only the pending
+  request and keep the selection.
 - `Space` copies the frozen PNG of the selected region/window/fullscreen to the system clipboard,
   then exits.
 - Cmd+S (macOS) / Ctrl+S saves the frozen PNG to disk, then exits.
@@ -257,6 +264,13 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - Choose **Scroll** or press **S** on an editable region to start capture. Keep the full overlay
   in place and exclude it from the display capture. Use a fresh filtered image for the first
   viewport before sending wheel input to the source.
+- Wait for the original stream to start and supply a usable frame. Do not switch to separate
+  screenshots during startup. See [Scroll Capture Architecture](../decisions/scroll-capture-architecture.md).
+- Keep the interface responsive. If the request is still pending after one second, show the
+  elapsed time and explain that Rsnap is waiting for macOS to capture the screen.
+  **Esc** and the **×** button cancel the wait and preserve the selection.
+- Stop waiting after 60 seconds. Distinguish a timeout from an error while preparing the first
+  image or enabling scroll input. Keep the selection and tell the user to press **S** to retry.
 - With Screen Recording alone, scroll inside the selection. Keep the toolbar interactive.
 - If Rsnap can forward events with existing access, route vertical wheel input to the source
   window below the center of the selection while the overlay is visible and key. Keep the
@@ -273,10 +287,6 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
   committed viewport and then re-advances past the resume frontier.
 - If pairwise proof is weak, ambiguous, stale, or otherwise not trustworthy, the system must fail
   closed: no append, no position advance, and no best-guess resume.
-- Keep the interface responsive while the stream starts. Wait for a usable image. The stream
-  start callback alone is insufficient. If the stream starts slowly, use serial snapshots with
-  the same filter until the first live frame arrives. Ignore late snapshots and out-of-order
-  frames. See [Scroll Capture Architecture](../decisions/scroll-capture-architecture.md).
 - The Liquid Glass toolbar must show the captured display on first reveal. Keep its backdrop
   current when the page moves, including when a gap prevents the stitcher from adding rows.
 - The scroll preview MUST follow committed scroll progress from the stitched canvas at interactive
@@ -291,7 +301,8 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - Preview, `Space`, and save/export must all render from the same committed stitched canvas.
   Provisional or preview-only state must never produce a different clipboard or saved result from
   what the user sees.
-- While Rsnap has keyboard focus, **Space** copies, **⌘S** saves, and **Esc** cancels.
+- When scroll capture is active and Rsnap has keyboard focus, **Space** copies, **⌘S** saves,
+  and **Esc** cancels.
 - Run the deterministic stitcher tests and the focused native scroll smoke before a release
   acceptance run with a touchpad.
 
