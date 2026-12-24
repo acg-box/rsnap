@@ -15,7 +15,7 @@ use objc2_core_graphics::CGImage;
 use smol::{Timer, future};
 
 use crate::macos::{
-	capture::{self, HdrRegion},
+	capture::{self, SnapshotRequest},
 	hdr, material,
 	stream::{Latest, LiveFeed},
 };
@@ -31,7 +31,7 @@ pub(super) struct ScrollImages {
 }
 impl ScrollImages {
 	// The source may have changed since the user froze the selection. Start
-	// from the filtered stream before the overlay begins forwarding input.
+	// from a fresh filtered frame before the overlay begins forwarding input.
 	pub async fn from_stream(feed: &mut LiveFeed, crop: RectPoints) -> Result<Self, String> {
 		let first = if let Some(region) = feed.hdr_region.as_mut() {
 			Sample::hdr(region).await?
@@ -128,7 +128,7 @@ impl Preview {
 pub(super) struct ScrollFrames {
 	pub wake: Receiver<()>,
 	pub latest: Arc<Latest>,
-	pub hdr_region: Option<HdrRegion>,
+	pub hdr_region: Option<SnapshotRequest>,
 	pub source: Option<Source>,
 	pub toolbar: RectPoints,
 }
@@ -200,9 +200,9 @@ impl Sample {
 		if finishing { samples.send(self).await.is_ok() } else { samples.force_send(self).is_ok() }
 	}
 
-	async fn hdr(region: &mut HdrRegion) -> Result<Self, String> {
+	async fn hdr(region: &mut SnapshotRequest) -> Result<Self, String> {
 		// A missing system callback must not block Finish & Edit indefinitely.
-		let capture = region.capture();
+		let capture = region.image();
 		let native =
 			future::race(async { capture.recv().await.map_err(|e| e.to_string())? }, async {
 				Timer::after(Duration::from_secs(3)).await;

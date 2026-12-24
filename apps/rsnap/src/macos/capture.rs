@@ -193,15 +193,15 @@ impl WindowShape {
 	}
 }
 
-pub(super) struct HdrRegion {
+pub(super) struct SnapshotRequest {
 	filter: Retained<SCContentFilter>,
 	config: Retained<SCStreamConfiguration>,
 }
 // The immutable capture request moves to one scroll worker. Captures run serially.
-unsafe impl Send for HdrRegion {}
+unsafe impl Send for SnapshotRequest {}
 
-impl HdrRegion {
-	fn new(filter: Retained<SCContentFilter>, rect: RectPoints, scale: f32) -> Self {
+impl SnapshotRequest {
+	fn hdr(filter: Retained<SCContentFilter>, rect: RectPoints, scale: f32) -> Self {
 		let config = hdr_configuration();
 		let pixels = rect.scaled(scale);
 
@@ -215,7 +215,17 @@ impl HdrRegion {
 		Self { filter, config }
 	}
 
-	pub fn capture(&self) -> Receiver<Result<CFRetained<CGImage>, String>> {
+	pub fn pixels(&self) -> Receiver<Result<ScreenPixels, String>> {
+		let (tx, rx) = async_channel::bounded(1);
+
+		capture_pixels(&self.filter, &self.config, move |result| {
+			let _ = tx.try_send(result);
+		});
+
+		rx
+	}
+
+	pub fn image(&self) -> Receiver<Result<CFRetained<CGImage>, String>> {
 		let (tx, rx) = async_channel::bounded(1);
 
 		capture_image(&self.filter, &self.config, move |result| {
@@ -277,50 +287,35 @@ pub(super) fn capture_snapshot(
 ) -> Receiver<CaptureResult> {
 	let (tx, rx) = async_channel::bounded(1);
 
-	unsafe {
-		if format == ScreenshotFormat::Hdr {
-			capture_image(filter, config, move |result| {
-				let _ = tx.try_send(result.map(|image| DesktopFrame {
+	if format == ScreenshotFormat::Hdr {
+		capture_image(filter, config, move |result| {
+			let _ = tx.try_send(result.map(|image| DesktopFrame {
+				native_image: Some(image),
+				pixels: None,
+				format,
+				monitor,
+				windows: Vec::new(),
+				fallback: Default::default(),
+			}));
+		});
+	} else {
+		capture_pixels(filter, config, move |result| {
+			let result = result.and_then(|pixels| {
+				let image = pixels
+					.native_image()
+					.ok_or_else(|| "Cannot display the captured frame.".to_owned())?;
+
+				Ok(DesktopFrame {
 					native_image: Some(image),
-					pixels: None,
 					format,
+					pixels: Some(pixels),
 					monitor,
 					windows: Vec::new(),
 					fallback: Default::default(),
-				}));
+				})
 			});
-
-			return rx;
-		}
-
-		let callback = RcBlock::new(move |sample: *mut CMSampleBuffer, error: *mut NSError| {
-			let result = sample
-				.as_ref()
-				.and_then(|s| s.image_buffer())
-				.map(ScreenPixels)
-				.ok_or_else(|| error_message(error, "No screen pixels were available."))
-				.and_then(|pixels| {
-					let image = pixels
-						.native_image()
-						.ok_or_else(|| "Cannot display the captured frame.".to_owned())?;
-
-					Ok(DesktopFrame {
-						native_image: Some(image),
-						format,
-						pixels: Some(pixels),
-						monitor,
-						windows: Vec::new(),
-						fallback: Default::default(),
-					})
-				});
 			let _ = tx.try_send(result);
 		});
-
-		SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(
-			filter,
-			config,
-			Some(&callback),
-		);
 	}
 
 	rx
@@ -431,6 +426,28 @@ fn hdr_configuration() -> Retained<SCStreamConfiguration> {
 	}
 }
 
+fn capture_pixels(
+	filter: &SCContentFilter,
+	config: &SCStreamConfiguration,
+	receive: impl Fn(Result<ScreenPixels, String>) + Send + Sync + 'static,
+) {
+	let callback = RcBlock::new(move |sample: *mut CMSampleBuffer, error: *mut NSError| {
+		receive(
+			unsafe { sample.as_ref().and_then(|s| s.image_buffer()) }
+				.map(ScreenPixels)
+				.ok_or_else(|| error_message(error, "No screen pixels were available.")),
+		);
+	});
+
+	unsafe {
+		SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(
+			filter,
+			config,
+			Some(&callback),
+		);
+	}
+}
+
 fn capture_image(
 	filter: &SCContentFilter,
 	config: &SCStreamConfiguration,
@@ -469,7 +486,8 @@ fn start_live(
 			.and_then(|content| {
 				let (filter, config, monitor) =
 					capture_target(content, display, Some(overlay), ScreenshotFormat::Sdr)?;
-				let mut feed = match purpose {
+
+				match purpose {
 					#[cfg(feature = "hud-bench")]
 					StreamPurpose::Pointer(seed) => {
 						let point = seed.unwrap_or_else(|| {
@@ -481,22 +499,24 @@ fn start_live(
 							)
 						});
 
-						LiveFeed::start_pointer(&filter, &config, monitor, point)?
+						LiveFeed::start_pointer(&filter, &config, monitor, point)
 					},
-					StreamPurpose::Scroll(_) => {
+					StreamPurpose::Scroll(region) => {
 						unsafe {
 							config.setMinimumFrameInterval(CMTime::new(1, 120));
 						}
 
-						LiveFeed::start(&filter, &config)?
+						let mut feed = LiveFeed::start(&filter, &config)?;
+
+						feed.hdr_region = region.map(|rect| {
+							SnapshotRequest::hdr(filter.clone(), rect, monitor.scale_factor())
+						});
+
+						feed.sample_until_live(SnapshotRequest { filter, config });
+
+						Ok(feed)
 					},
-				};
-
-				if let StreamPurpose::Scroll(Some(rect)) = purpose {
-					feed.hdr_region = Some(HdrRegion::new(filter, rect, monitor.scale_factor()));
 				}
-
-				Ok(feed)
 			});
 		let _ = tx.try_send(result);
 	});
