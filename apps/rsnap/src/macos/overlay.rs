@@ -16,15 +16,14 @@ use std::{
 	cell::{Cell, OnceCell},
 	rc::Rc,
 	sync::{Arc, Mutex, atomic::Ordering},
-	time::Duration,
+	time::{Duration, Instant},
 };
 
 #[cfg(feature = "hud-bench")] use async_channel::Receiver;
 use color_eyre::eyre::{self, Result};
-#[cfg(feature = "hud-bench")] use gpui::{AsyncWindowContext, WeakEntity};
+#[cfg(feature = "hud-bench")] use gpui::{AsyncWindowContext, FutureExt as _, WeakEntity};
 use gpui::{
-	Context, EntityInputHandler, FocusHandle, FutureExt as _, KeyDownEvent, Keystroke, Pixels,
-	Point, Task, Window,
+	Context, EntityInputHandler, FocusHandle, KeyDownEvent, Keystroke, Pixels, Point, Task, Window,
 };
 use objc2::{
 	Message,
@@ -87,6 +86,7 @@ pub(super) struct Overlay {
 	source: CaptureFrameSourceKind,
 	scroll: Option<super::scroll::ScrollCapture>,
 	scroll_task: Option<Task<()>>,
+	scroll_wait: Option<Duration>,
 	transform: Option<FrozenSelectionTransformInput>,
 	input: Option<platform::DragInput>,
 	pending_pointer: Rc<PendingPointer>,
@@ -163,6 +163,7 @@ impl Overlay {
 			source: CaptureFrameSourceKind::Unknown,
 			scroll: None,
 			scroll_task: None,
+			scroll_wait: None,
 			transform: None,
 			focus,
 			selection_input: None,
@@ -277,12 +278,12 @@ impl Overlay {
 		point: Point<Pixels>,
 		w: &mut Window,
 		cx: &mut Context<Self>,
-	) -> std::time::Instant {
+	) -> Instant {
 		assert!(self.apply_pointer(point, Phase::Move, w, cx));
 
 		self.update_live(w);
 
-		let ready = std::time::Instant::now();
+		let ready = Instant::now();
 
 		objc2_quartz_core::CATransaction::flush();
 
@@ -549,6 +550,17 @@ impl Overlay {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
+		if matches!(event, HostEvent::CancelRequested) && self.scroll_wait.take().is_some() {
+			// Cancel only the pending stream. Keep the frozen selection for editing or retry.
+			self.scroll_task.take();
+
+			self.busy = false;
+
+			cx.notify();
+
+			return;
+		}
+
 		let toggle_loupe = matches!(event, HostEvent::ToggleLoupe);
 
 		if !self.shows_sampler() && toggle_loupe {
@@ -1126,6 +1138,7 @@ impl Overlay {
 			RectPoints::new((r.x - m.origin.x) as u32, (r.y - m.origin.y) as u32, r.width, r.height)
 		});
 		let window_id = self.window_id;
+		let started = Instant::now();
 		let open = cx.background_executor().spawn(async move {
 			let mut feed =
 				capture::opened_feed(m.id, StreamPurpose::Scroll(hdr_region), window_id).await?;
@@ -1135,42 +1148,64 @@ impl Overlay {
 		});
 
 		self.busy = true;
+		self.scroll_wait = Some(Duration::ZERO);
 		self.scroll_task = Some(cx.spawn_in(w, async move |this, cx| {
-			let result = open
-				.with_timeout(Duration::from_secs(3), cx.background_executor())
-				.await
-				.map_err(|e| e.to_string())
-				.and_then(|r| r);
+			let result = scroll::wait_for_start(started, open, |elapsed| {
+				let _ = this.update(cx, |this, cx| {
+					this.scroll_wait = Some(elapsed);
+
+					cx.notify();
+				});
+			})
+			.await;
 			let _ = this.update_in(cx, |this, w, cx| {
 				this.busy = false;
+				this.scroll_wait = None;
 
-				let session = result.and_then(|(images, feed)| {
-					let (toolbar, _) = this.toolbar_layout(r, true);
-					let scroll = scroll::ScrollCapture::begin(images, r, toolbar, m, w)?;
+				let elapsed_ms = started.elapsed().as_millis() as u64;
+				let (images, feed) = match result {
+					Some(Ok(pair)) => pair,
+					Some(Err(error)) => {
+						tracing::warn!(%error, elapsed_ms, "Could not prepare the first scroll frame");
 
-					Ok((feed, scroll, toolbar))
-				});
-
-				match session {
-					Ok((feed, scroll, toolbar)) => {
-						let mode = scroll.input.name();
-
-						this.observe_scroll(feed, scroll, crop, toolbar, cx);
-
-						platform::capture_event(
-							this.capture_id,
-							"capture.scroll_capture_started",
-							&format!("mode={mode} width={} height={}", crop.width, crop.height),
+						this.message(
+							t!("Could not capture the selected area. Press S to retry."),
+							cx,
 						);
-					},
-					Err(error) => {
-						tracing::warn!(%error, "Scroll capture did not start");
 
-						this.core.handle_host_report(HostReport::StatusMessage {
-							message: t!("Could not start scroll capture. Try again.").into(),
-						});
+						return;
 					},
-				}
+					None => {
+						tracing::warn!(elapsed_ms = elapsed_ms, "Scroll capture startup timed out");
+
+						this.message(t!("Screen capture timed out. Press S to retry."), cx);
+
+						return;
+					},
+				};
+				let (toolbar, _) = this.toolbar_layout(r, true);
+				let scroll = match scroll::ScrollCapture::begin(images, r, toolbar, m, w) {
+					Ok(scroll) => scroll,
+					Err(error) => {
+						tracing::warn!(%error, elapsed_ms, "Could not enable scroll input");
+
+						this.message(t!("Could not enable scrolling. Press S to retry."), cx);
+
+						return;
+					},
+				};
+				let mode = scroll.input.name();
+
+				this.observe_scroll(feed, scroll, crop, toolbar, cx);
+
+				platform::capture_event(
+					this.capture_id,
+					"capture.scroll_capture_started",
+					&format!(
+						"mode={mode} width={} height={} elapsed_ms={elapsed_ms}",
+						crop.width, crop.height
+					),
+				);
 
 				cx.notify();
 			});
@@ -1416,6 +1451,9 @@ impl Overlay {
 
 		let stroke = &event.keystroke;
 
+		if event.is_held && stroke.key == "escape" {
+			return;
+		}
 		if self.review_key(event, window, cx) {
 			cx.stop_propagation();
 
