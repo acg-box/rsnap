@@ -5,7 +5,6 @@ use std::{
 	ptr::{self, NonNull},
 	slice,
 	sync::{Arc, Mutex},
-	time::Duration,
 };
 
 use async_channel::{Receiver, Sender};
@@ -31,9 +30,8 @@ use objc2_screen_capture_kit::{
 	SCContentFilter, SCFrameStatus, SCStream, SCStreamConfiguration, SCStreamFrameInfoDisplayTime,
 	SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
 };
-use smol::{Task, Timer, future};
 
-use crate::macos::capture::SnapshotRequest;
+use crate::macos::capture::HdrRegion;
 #[cfg(any(debug_assertions, feature = "hud-bench"))] use rsnap_capture_core::MonitorRect;
 use rsnap_capture_core::{BgraFrameView, DisplayPointRect, RectPoints, Rgb, RgbaExportImage};
 
@@ -51,7 +49,7 @@ objc2::define_class!(
 					Source::Desktop => {
 						let Some(tick) = display_tick(sample) else { return };
 
-						StreamFrame::Desktop(ScreenPixels(image), Some(tick))
+						StreamFrame::Desktop(ScreenPixels(image), tick)
 					},
 					#[cfg(feature = "hud-bench")]
 					Source::Pointer { mapping, .. } => {
@@ -80,8 +78,7 @@ enum Source {
 
 #[derive(Clone)]
 enum StreamFrame {
-	/// Only live frames have a WindowServer display tick.
-	Desktop(ScreenPixels, Option<u64>),
+	Desktop(ScreenPixels, u64),
 	#[cfg(feature = "hud-bench")]
 	Pointer(Arc<ReadPixels>, CGRect),
 }
@@ -124,34 +121,16 @@ pub(super) struct Latest {
 	wake: Sender<()>,
 }
 impl Latest {
-	fn new(source: Source, wake: Sender<()>) -> Self {
-		Self {
-			frames: Mutex::default(),
-			source,
-			wake,
-			#[cfg(feature = "hud-bench")]
-			received: Default::default(),
-			#[cfg(feature = "hud-bench")]
-			timed_frames: Default::default(),
-		}
-	}
-
-	fn is_live(&self) -> bool {
-		let frames = self.frames.lock().expect("frame mutex poisoned");
-
-		matches!(frames.current, Some(StreamFrame::Desktop(_, Some(_))))
-	}
-
 	fn publish(&self, frame: StreamFrame) {
 		#[cfg(feature = "hud-bench")]
 		let comparison = frame.clone();
 		let previous = {
 			let mut frames = self.frames.lock().expect("frame mutex poisoned");
 
-			// Reject late snapshots and out-of-order stream callbacks.
-			if let (Some(StreamFrame::Desktop(_, Some(previous))), StreamFrame::Desktop(_, tick)) =
+			// Retain the displayed generation when callbacks arrive out of order.
+			if let (Some(StreamFrame::Desktop(_, previous)), StreamFrame::Desktop(_, tick)) =
 				(&frames.current, &frame)
-				&& tick.is_none_or(|tick| tick <= *previous)
+				&& tick <= previous
 			{
 				return;
 			}
@@ -248,12 +227,11 @@ unsafe impl Send for ScreenPixels {}
 unsafe impl Sync for ScreenPixels {}
 
 pub(super) struct LiveFeed {
-	pub hdr_region: Option<SnapshotRequest>,
+	pub hdr_region: Option<HdrRegion>,
 	stream: Retained<SCStream>,
 	output: Retained<Output>,
 	pub wake: Receiver<()>,
 	started: Receiver<Result<(), String>>,
-	startup: Option<Task<()>>,
 }
 // The stream is constructed on the ScreenCaptureKit callback queue and moved once
 // to the GPUI owner. Only that owner reads its output and initiates stop.
@@ -300,7 +278,15 @@ impl LiveFeed {
 				None,
 			);
 			let (tx, wake) = async_channel::bounded(1);
-			let alloc = Output::alloc().set_ivars(Arc::new(Latest::new(source, tx)));
+			let alloc = Output::alloc().set_ivars(Arc::new(Latest {
+				frames: Mutex::default(),
+				source,
+				wake: tx,
+				#[cfg(feature = "hud-bench")]
+				received: Default::default(),
+				#[cfg(feature = "hud-bench")]
+				timed_frames: Default::default(),
+			}));
 			let output: Retained<Output> = objc2::msg_send![super(alloc), init];
 
 			stream
@@ -320,7 +306,7 @@ impl LiveFeed {
 
 			stream.startCaptureWithCompletionHandler(Some(&completion));
 
-			Ok(Self { stream, output, wake, started, hdr_region: None, startup: None })
+			Ok(Self { stream, output, wake, started, hdr_region: None })
 		}
 	}
 
@@ -375,36 +361,13 @@ impl LiveFeed {
 		state.current.clone()
 	}
 
-	// macOS can take several seconds to acknowledge stream startup while
-	// single-frame requests with the same exclusion filter still work.
-	pub fn sample_until_live(&mut self, request: SnapshotRequest) {
-		let latest = self.latest();
-
-		self.startup = Some(smol::spawn(async move {
-			Timer::after(Duration::from_millis(250)).await;
-
-			while !latest.wake.is_closed() && !latest.is_live() {
-				let next = request.pixels();
-
-				match next.recv().await {
-					Ok(Ok(pixels)) => latest.publish(StreamFrame::Desktop(pixels, None)),
-					Ok(Err(error)) => tracing::debug!(%error, "Scroll snapshot failed"),
-					Err(_) => break,
-				}
-
-				Timer::after(Duration::from_millis(33)).await;
-			}
-		}));
-	}
-
 	pub async fn first_frame(&mut self) -> Result<(), String> {
-		wait_for_frame(&self.started, &self.wake).await?;
+		self.started.recv().await.map_err(|_| "Screen capture stopped during startup.")??;
 
-		if self.startup.is_some() && !self.is_live() {
-			tracing::info!("Scroll capture started with a filtered snapshot");
-		}
-
-		Ok(())
+		self.wake
+			.recv()
+			.await
+			.map_err(|_| "Screen capture closed before its first frame.".to_owned())
 	}
 
 	pub fn latest(&self) -> Arc<Latest> {
@@ -594,101 +557,6 @@ fn local_rect(m: MonitorRect) -> DisplayPointRect {
 	DisplayPointRect::new(0., 0., m.width.into(), m.height.into())
 }
 
-async fn wait_for_frame(
-	started: &Receiver<Result<(), String>>,
-	wake: &Receiver<()>,
-) -> Result<(), String> {
-	// An actual frame is sufficient even when the start callback is pending.
-	let failure = async {
-		started.recv().await.map_err(|_| "Screen capture stopped during startup.")??;
-
-		future::pending().await
-	};
-	let frame = async {
-		wake.recv().await.map_err(|_| "Screen capture closed before its first frame.".to_owned())
-	};
-
-	future::or(failure, frame).await
-}
-
-#[cfg(test)]
-mod startup {
-	use std::ptr::{self, NonNull};
-
-	use objc2_core_foundation::CFRetained;
-	use objc2_core_video::{CVPixelBufferCreate, kCVPixelFormatType_32BGRA};
-	use smol::future;
-
-	use crate::macos::stream::{self, Latest, ScreenPixels, Source, StreamFrame};
-
-	#[test]
-	fn a_snapshot_can_start_scroll_before_the_stream_acknowledges_startup() {
-		let (_ack, started) = async_channel::bounded(1);
-		let (tx, wake) = async_channel::bounded(1);
-		let latest = Latest::new(Source::Desktop, tx);
-		let mut buffer = ptr::null_mut();
-		let pixels = unsafe {
-			assert_eq!(
-				CVPixelBufferCreate(
-					None,
-					2,
-					2,
-					kCVPixelFormatType_32BGRA,
-					None,
-					NonNull::from(&mut buffer)
-				),
-				0
-			);
-
-			ScreenPixels(CFRetained::from_raw(NonNull::new(buffer).unwrap()))
-		};
-		let publish = |tick| latest.publish(StreamFrame::Desktop(pixels.clone(), tick));
-
-		publish(None);
-
-		assert_eq!(
-			smol::block_on(future::poll_once(stream::wait_for_frame(&started, &wake))),
-			Some(Ok(()))
-		);
-		assert!(latest.snapshot().is_some());
-		assert!(!latest.is_live());
-
-		publish(None);
-
-		wake.try_recv().expect("another snapshot must advance the capture");
-
-		publish(Some(10));
-
-		wake.try_recv().expect("first live frame");
-
-		assert!(latest.is_live());
-
-		publish(None);
-		publish(Some(9));
-		publish(Some(10));
-
-		assert!(wake.is_empty());
-
-		publish(Some(11));
-
-		wake.try_recv().expect("a newer live frame must wake the reader");
-	}
-
-	#[test]
-	fn an_acknowledgement_alone_cannot_start_capture_and_errors_propagate() {
-		let (_tx, wake) = async_channel::bounded(1);
-
-		for result in [Ok(()), Err("denied".to_owned())] {
-			let (ack, started) = async_channel::bounded(1);
-
-			ack.try_send(result.clone()).unwrap();
-
-			let ready = smol::block_on(future::poll_once(stream::wait_for_frame(&started, &wake)));
-
-			assert_eq!(ready, result.err().map(Err));
-		}
-	}
-}
 #[cfg(test)]
 mod sample_changes {
 

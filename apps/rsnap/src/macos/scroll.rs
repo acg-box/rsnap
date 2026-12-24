@@ -15,7 +15,7 @@ use objc2_core_graphics::CGImage;
 use smol::{Timer, future};
 
 use crate::macos::{
-	capture::{self, SnapshotRequest},
+	capture::{self, HdrRegion},
 	hdr, material,
 	stream::{Latest, LiveFeed},
 };
@@ -31,7 +31,7 @@ pub(super) struct ScrollImages {
 }
 impl ScrollImages {
 	// The source may have changed since the user froze the selection. Start
-	// from a fresh filtered frame before the overlay begins forwarding input.
+	// from the filtered stream before the overlay begins forwarding input.
 	pub async fn from_stream(feed: &mut LiveFeed, crop: RectPoints) -> Result<Self, String> {
 		let first = if let Some(region) = feed.hdr_region.as_mut() {
 			Sample::hdr(region).await?
@@ -128,7 +128,7 @@ impl Preview {
 pub(super) struct ScrollFrames {
 	pub wake: Receiver<()>,
 	pub latest: Arc<Latest>,
-	pub hdr_region: Option<SnapshotRequest>,
+	pub hdr_region: Option<HdrRegion>,
 	pub source: Option<Source>,
 	pub toolbar: RectPoints,
 }
@@ -200,9 +200,9 @@ impl Sample {
 		if finishing { samples.send(self).await.is_ok() } else { samples.force_send(self).is_ok() }
 	}
 
-	async fn hdr(region: &mut SnapshotRequest) -> Result<Self, String> {
+	async fn hdr(region: &mut HdrRegion) -> Result<Self, String> {
 		// A missing system callback must not block Finish & Edit indefinitely.
-		let capture = region.image();
+		let capture = region.capture();
 		let native =
 			future::race(async { capture.recv().await.map_err(|e| e.to_string())? }, async {
 				Timer::after(Duration::from_secs(3)).await;
@@ -236,6 +236,46 @@ pub(super) enum Update {
 	Preview(Preview),
 	Backdrop,
 	SourceChanged,
+}
+
+pub(super) fn waiting_message(elapsed: Duration) -> Option<String> {
+	let seconds = elapsed.as_secs();
+
+	(seconds > 0).then(|| {
+		format!(
+			"{}  {}:{:02}  ·  {}",
+			t!("Waiting for macOS to capture the screen…"),
+			seconds / 60,
+			seconds % 60,
+			t!("Esc to cancel")
+		)
+	})
+}
+
+/// Keep the original request alive through slow ScreenCaptureKit startup.
+/// Only its first usable frame permits wheel input and stitching.
+pub(super) async fn wait_for_start<T>(
+	start: Instant,
+	open: impl Future<Output = T>,
+	mut progress: impl FnMut(Duration),
+) -> Option<T> {
+	let timeout = async {
+		let mut elapsed = Duration::ZERO;
+
+		loop {
+			Timer::at(start + Duration::from_secs(elapsed.as_secs() + 1)).await;
+
+			elapsed = start.elapsed();
+
+			if elapsed >= Duration::from_secs(60) {
+				return None;
+			}
+
+			progress(elapsed);
+		}
+	};
+
+	future::or(async { Some(open.await) }, timeout).await
 }
 
 pub(super) async fn observe(
@@ -330,13 +370,54 @@ async fn register_samples(
 
 #[cfg(test)]
 mod tests {
-	use std::sync::{Arc, Mutex};
+	use std::{
+		sync::{Arc, Mutex},
+		time::{Duration, Instant},
+	};
 
 	use image::{Rgba, RgbaImage, imageops};
 	use smol::future;
 
 	use crate::macos::scroll::{self, Preview, Sample, ScrollImages, Update};
 	use rsnap_capture_core::ScrollStitchSession;
+
+	#[test]
+	fn a_slow_start_waits_for_the_original_stream() {
+		let start = Instant::now() - Duration::from_secs(42);
+		let (tx, rx) = async_channel::bounded(1);
+		let ready = smol::block_on(scroll::wait_for_start(start, rx.recv(), |elapsed| {
+			assert!(elapsed >= Duration::from_secs(42));
+			assert!(scroll::waiting_message(elapsed).is_some());
+
+			tx.try_send("first frame").unwrap();
+		}));
+
+		assert_eq!(ready, Some(Ok("first frame")));
+	}
+
+	#[test]
+	fn a_stalled_start_times_out_without_an_image() {
+		let start = Instant::now() - Duration::from_secs(60);
+		let ready = smol::block_on(scroll::wait_for_start(start, future::pending::<()>(), |_| {
+			panic!("deadline passed");
+		}));
+
+		assert_eq!(ready, None);
+	}
+
+	#[test]
+	fn a_fast_result_never_shows_the_wait_message() {
+		assert!(scroll::waiting_message(Duration::ZERO).is_none());
+
+		for result in [Ok(()), Err("permission denied")] {
+			let ready =
+				smol::block_on(scroll::wait_for_start(Instant::now(), async { result }, |_| {
+					panic!("unexpected progress");
+				}));
+
+			assert_eq!(ready, Some(result));
+		}
+	}
 
 	#[test]
 	fn finishing_drains_the_last_frame_without_losing_the_queued_overlap() {

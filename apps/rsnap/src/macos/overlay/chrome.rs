@@ -12,7 +12,7 @@ use crate::macos::{
 	overlay::Overlay,
 	platform,
 };
-use rsnap_capture_core::{GlobalRect, MonitorRect, ToolbarItemKind, ToolbarItemModel};
+use rsnap_capture_core::{GlobalRect, HostEvent, MonitorRect, ToolbarItemKind, ToolbarItemModel};
 
 pub(in crate::macos) const TOOLBAR_HEIGHT: f32 = 30.;
 pub(in crate::macos) const BUTTON_PITCH: f32 = 28. * SCALE;
@@ -32,12 +32,14 @@ pub(super) const BUTTON_GAP: f32 = BUTTON_PITCH - BUTTON_SIDE;
 pub(super) enum Button {
 	Tool(ToolbarItemModel),
 	Cut,
+	CancelScroll,
 }
 impl Button {
 	fn edits_image(self) -> bool {
 		match self {
 			Self::Tool(item) => item.kind.is_mode_tool(),
 			Self::Cut => true,
+			Self::CancelScroll => false,
 		}
 	}
 }
@@ -213,8 +215,13 @@ impl Overlay {
 	fn buttons(&self) -> impl Iterator<Item = Button> + '_ {
 		self.core.scene_model().toolbar_items.iter().flat_map(|item| {
 			let extra = (item.kind == ToolbarItemKind::Undo).then_some(Button::Cut);
+			let button = if item.kind == ToolbarItemKind::Scroll && self.scroll_wait.is_some() {
+				Button::CancelScroll
+			} else {
+				Button::Tool(*item)
+			};
 
-			extra.into_iter().chain([Button::Tool(*item)])
+			extra.into_iter().chain([button])
 		})
 	}
 
@@ -223,6 +230,7 @@ impl Overlay {
 
 		match button {
 			Button::Cut => ("\u{eae0}", self.review.cutting, !self.busy),
+			Button::CancelScroll => ("\u{e4f6}", false, true),
 			Button::Tool(item) => {
 				let selected = if scrolling {
 					item.kind == ToolbarItemKind::Scroll
@@ -249,11 +257,13 @@ impl Overlay {
 		match button {
 			Button::Tool(item) => self.tool(item.kind, w, cx),
 			Button::Cut => self.toggle_cut(w, cx),
+			Button::CancelScroll => self.dispatch(HostEvent::CancelRequested, w, cx),
 		}
 	}
 
 	fn button_hint(&self, button: Button) -> (&'static str, &'static str) {
 		match button {
+			Button::CancelScroll => (t!("Cancel scroll capture"), "Esc"),
 			Button::Cut => (t!("Drag across the rows to remove."), "X"),
 			Button::Tool(item) => match item.kind {
 				ToolbarItemKind::Pointer => (t!("Pointer"), ""),
@@ -327,6 +337,7 @@ impl Overlay {
 			let id = match button {
 				Button::Tool(item) => format!("{:?}", item.kind),
 				Button::Cut => "cut-rows".into(),
+				Button::CancelScroll => "cancel-scroll".into(),
 			};
 			let separator = match button {
 				Button::Tool(item) => matches!(

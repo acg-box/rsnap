@@ -13,7 +13,7 @@ use crate::macos::{
 		Overlay, Phase,
 		chrome::{self, HALO, TOOLBAR_HEIGHT},
 	},
-	platform,
+	platform, scroll,
 	selection::Selection,
 };
 use rsnap_capture_core::{
@@ -527,9 +527,10 @@ impl Render for Overlay {
 			root = self.live_chrome(root, primary, fallback, dark);
 		}
 
-		if let Some(message) = scene
-			.status_message
-			.clone()
+		if let Some(message) = self
+			.scroll_wait
+			.and_then(scroll::waiting_message)
+			.or_else(|| scene.status_message.clone())
 			.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
 		{
 			root = root.child(chrome::status_message(primary, grows_up, m.height as f32, message));
