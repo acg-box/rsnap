@@ -6,11 +6,9 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-09T04:07:50.078Z
+  - by: openwiki/0.11.0
+    at: 2026-12-24T10:23:57.586Z
 sources:
-  - id: openwiki-source-6523a502b466adc3db6ecdba
-    resource: repo://apps/rsnap/src/macos/capture.rs
   - id: openwiki-source-b1a999a33b8f2e928027f156
     resource: repo://apps/rsnap/src/macos/capture/window_image.rs
   - id: openwiki-source-6c2ae84d0642db6366a3b18c
@@ -29,13 +27,13 @@ sources:
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
-  - id: openwiki-source-a559d90c4643fd3afae58e3b
-    resource: repo://apps/rsnap/src/macos/selection.rs
+  - id: openwiki-source-b190f13019461e62b45c869f
+    resource: repo://apps/rsnap/src/macos/stream.rs
   - id: openwiki-source-fa028fce47030fb1da3e5a7d
     resource: repo://packages/rsnap-capture-core/src/auto_center.rs
-  - id: openwiki-source-a4648eab7f1a0a1162e1e600
-    resource: repo://packages/rsnap-capture-core/src/session.rs
-generated: { by: "codex", at: "2026-12-09T04:07:50.078Z" }
+  - id: openwiki-source-2f713983f8097bfeab3fb4b2
+    resource: repo://scripts/smoke/native-edit-scroll-macos.py
+generated: { by: "codex", at: "2026-12-24T10:20:40.740Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -256,23 +254,15 @@ product level rather than binding itself to a particular window toolkit or shell
 
 Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.md) to verify this contract.
 
-- Choose **Scroll** or press plain `s` from an editable dragged-region freeze to open the mode
-  chooser. The frozen selection becomes the stitch base. The full overlay keeps mouse ownership
-  while it shows the chooser.
-- Scroll capture uses ordered monitor-region frames from the native platform capture API as the
-  source of truth for committed downward growth.
-- Rsnap selects the source window beneath the center of the selection. **Scroll in Original
-  Window** is the primary choice. The selection must fit inside the source window. When the
-  user starts manual capture, the overlay shrinks to the chooser's position. Mouse ownership
-  at the start button stays with the overlay through this change. The pointer can then move
-  into the original window and scroll normally. The compact panel provides Copy, Save, and
-  Cancel controls.
-- Manual capture uses Screen Recording. It limits the frame stream to the source window.
-  If the source window moves or changes size, preserve the accumulated image for copy or save.
-- **Scroll from Anywhere** requests permission to send wheel events only when the user selects
-  that mode. While the full overlay is visible and key, Rsnap forwards wheel events from any
-  pointer position to the source window. The overlay keeps movement and clicks over its surface.
-  Wheel forwarding leaves the physical pointer in place.
+- Choose **Scroll** or press **S** on an editable region to start capture. Keep the full overlay
+  in place and exclude it from the display capture. Use a fresh filtered image for the first
+  viewport before sending wheel input to the source.
+- With Screen Recording alone, scroll inside the selection. Keep the toolbar interactive.
+- If Rsnap can forward events with existing access, route vertical wheel input to the source
+  window below the center of the selection while the overlay is visible and key. Keep the
+  pointer in place. If forwarding is unavailable, use direct scrolling without a prompt.
+- If the identified window moves or changes size, stop gathering rows. Keep the image available
+  for copy or save.
 - Wheel deltas move the source viewport. Only verified image overlap can extend the stitched image.
 - Pairwise image registration plus overlap proof between adjacent ordered frames is the
   source of truth for downward scroll progress, viewport reacquisition, and append eligibility.
@@ -283,20 +273,12 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
   committed viewport and then re-advances past the resume frontier.
 - If pairwise proof is weak, ambiguous, stale, or otherwise not trustworthy, the system must fail
   closed: no append, no position advance, and no best-guess resume.
-- Scroll capture entry MUST keep the visible UI responsive. Pressing plain `s` or the toolbar
-  button must enter scroll capture from already prepared or quickly primed capture resources; it
-  must not intentionally cold-start the live frame stream when a usable stream is already active.
-  Seconds-stale live frames must be rejected by source frame age or sequence metadata instead of
-  being treated as current content.
-- The Liquid Glass toolbar for **Scroll from Anywhere** MUST seed from
-  real frozen display content before first reveal so it does not flash or remain as a solid
-  tint/material-only toolbar. While scroll capture is active, the toolbar backdrop MUST continue
-  sampling from native live region frames at interactive cadence. It MUST NOT stall for seconds and
-  refresh only near the end of the scroll.
-- Active toolbar backdrop sampling MUST NOT use repeated below-overlay screenshot capture as the
-  steady-state source. Slow screenshot fallback may only be an exceptional recovery path outside
-  the active scroll backdrop cadence; the normal active path must use fresh native live frames or
-  keep the previous/seed backdrop until a fresh frame is available.
+- Keep the interface responsive while the stream starts. Wait for a usable image. The stream
+  start callback alone is insufficient. If the stream starts slowly, use serial snapshots with
+  the same filter until the first live frame arrives. Ignore late snapshots and out-of-order
+  frames. See [Scroll Capture Architecture](../decisions/scroll-capture-architecture.md).
+- The Liquid Glass toolbar must show the captured display on first reveal. Keep its backdrop
+  current when the page moves, including when a gap prevents the stitcher from adding rows.
 - The scroll preview MUST follow committed scroll progress from the stitched canvas at interactive
   cadence during active wheel input. If overlap proof is unavailable, the preview may pause rather
   than inventing movement, but it MUST NOT wait until the end of the gesture and then jump directly
@@ -309,9 +291,7 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - Preview, `Space`, and save/export must all render from the same committed stitched canvas.
   Provisional or preview-only state must never produce a different clipboard or saved result from
   what the user sees.
-- In Manual Scroll Capture, use the compact panel to copy, save, or cancel even when the
-  source window has keyboard focus. While Rsnap has keyboard focus, `Space` copies, `⌘S`
-  saves, and `Esc` cancels.
+- While Rsnap has keyboard focus, **Space** copies, **⌘S** saves, and **Esc** cancels.
 - Run the deterministic stitcher tests and the focused native scroll smoke before a release
   acceptance run with a touchpad.
 

@@ -1,46 +1,52 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:c5f000a7c1a0a2d5ae2b78052d42e38940d74c1fd7db0c020ab8a790f64637e2",
+  "pageVersion": "sha256:f8492c76d3da632cc23921662d47ef3cd82f16e1ab0447afa9af0d02c86e4eb9",
   "claims": [
     {
       "id": "claim_074b4ed4adaf42d2b18da10fd4d60e32",
-      "statement": "The default macOS scroll smoke checks stationary hit ownership at S and the manual handoff, direct source scrolling and rewind, and a panel save against an independent pixel reference. The optional anywhere test checks wheel forwarding outside the source window and saves by keyboard.",
+      "statement": "The desktop test checks pointer ownership, recovery after a gap, preview growth, pixel agreement with a reference and editing. The optional flag requires wheel forwarding.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/examples/desktop_probe/input.rs#L138-L170",
-          "version": "repo-lines-v1:sha256:c465f0788c9433914ec60b6fa00645ccc518918d65b8b4e6582bd99e79388f36:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3NTI3ZDgwNTIyNTQwMjdhYWJhMmJiM2ZhMmY3MGE4MDU2MDQ5Y2M0ZWJjOTE3Y2YxMWJjYWJjYTZkMmMyNGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMTIyNGQzOTRmMDEzNjNjYzA1YmIyN2YwMTRmNmVkZTE3Y2NiZDNiMGZiMDdmNWVmY2M3YWUwMDFjNWU0Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxYmUzNWQzZWU5ZGFiM2Y3ZGFhOTkxY2RkN2ViYzNjYmJjYjQzYzIxYTFiNTE0ZmM3MDQ5NDNiZTFjOTY3ZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5Mjk5ZGI2ZGZmYTRmOTg5NmY5YThkZDFkOTRhMTYwZjVhZjczOWQ4YjBlMWQ2Mjk3MGM0MzczNDJkM2ExMDEifQ"
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L250-L300",
+          "version": "repo-lines-v1:sha256:33e230f4c0d4d3a0479bda3eaf6b0030bf89e2de2d936e4e9053e5e9cf6fd7e8:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmNTdhODQzNjQ1MTU3YzBkNTZmODUxYTZhMDA4NTk4ZmY3MjAyNTFhYmY1YWY3YjliYjJiNGY3MDYzNjgyZjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkYTdjYjUzMjQ0NzIxYWI4MTRhY2UyNzBjNzlhN2E4OTJjZGY5N2JlOWZiYjA0MjI3NTZkNDE5NzA1NDU5N2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiODM0ZmY0Nzk4ZjEzYmI4Yjk4OTA5ZjYzOTRiYmE3ZTM3YWY0NzQxNDNiMDUzZjAwNjEwYzI0N2FlYzY2YmEifQ"
         },
         {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L183-L245",
-          "version": "repo-lines-v1:sha256:1be1335922ba757ca2bde870526d6078a4abe5c1260608ff05543bac70c99d5d:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNDg3NjNjNTdiMGQwZTI2YzYyZDgwZDI5Mjk3ODRjYmYxMGU5ZDUwM2RiNWJkOTdiOWRmMjczOThjMjY2NjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI4ODNjZjBkMGJmMjdlMDA5MjhlMzQwNTc5OWVjNjliM2UyYTQ0MTI0NWRlY2UxOTUyNTZiMWQ5MzU3Yzk5YzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRhNGY0YmVjYzczYjkyNjg4NWRkM2M2YWJlMGQzNzc4MGE0ODRjMDcwZDE0OTkwYWU4MWU4OGM5N2MxNmFlOGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzZDUzNjUwNjBkYzdjNzgyNDhmOTFmNzY4ODQwZTc4ZWU5ZWYzNTFmMDY1MWFkMmY2MGQ5YWI5YTE3NWMxYmUifQ"
-        },
-        {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L249-L281",
-          "version": "repo-lines-v1:sha256:91bd54bd82f40abcc1b4b497f28bfcd78d220de63ccb1c2258bb976fb0fcca28:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkMTQ2MDhjNTg1N2I0NTY0MDkyYmRjZWQ1MzI2MzBkNDA0ZGY2MGRlNDI0YzczZTY4MjU1NTc1YWFhMWQwNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzZDUzNjUwNjBkYzdjNzgyNDhmOTFmNzY4ODQwZTc4ZWU5ZWYzNTFmMDY1MWFkMmY2MGQ5YWI5YTE3NWMxYmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5M2JkNjZlMmJiNzFmM2I4YTkyNDA2NGJiZjdiMDdjNTkwM2E3NzNmYTRmOGMzNTQ2MDYwMzg2NjcxZDNhNzMifQ"
-        },
-        {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L65-L98",
-          "version": "repo-lines-v1:sha256:625b997036160ebf9b7c9c611b159ee15410fceb3aa024758130d69a093eca9d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjOTczYjBkOTY2MzM1YjJjNjQyYWMxMjg2MGVlNmExNTBlNmMxOWFhOWZlOWI5ZmM2NGNjODRmMjdmMDk5MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3NzMxMWNiZDRhOWMwYzE2NzE2YjM0ZmEwYTg4MTY3ZDNiZjk5MzIyZWZjOTdjOTk0OGQzNzFiMDRkNTFhMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMzMjdhNDYxYzNlYTA3MDViMDA0YzIyMmFlZGMyZTlhMDc5NWZjMzk1ZjdjZTA4ODRlZDU4OGMwNTZkNzllMjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1NDkxNThkNWYyYmI0NWM0NjIxYTE2NjczYWJmMTg0MGJmMTBjZWY2ZDIwNDU5OTk1ZTFhODEyOTRjYTRiYzUifQ"
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L312-L384",
+          "version": "repo-lines-v1:sha256:402960a29ec87d9d77d9cf9b1ad9141f7d46068cef3c850e5f47c4a975a75466:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4NDBjYjIzMTBjYjIxOWVkNjEwZjZhYThiZmMxODAyNWY1YTc4ODZhNTg5ZTljYTJiZDM4Y2FkYzkwMzZiNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmNWYwOGZjZWQ2ZTk3NmMyYTI4M2IxMGVjMzczNzkwMWM2MmQ0MzY0ODUwYTE1ZDUwMGIyOTlkNjhiZTAwNDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5M2JkNjZlMmJiNzFmM2I4YTkyNDA2NGJiZjdiMDdjNTkwM2E3NzNmYTRmOGMzNTQ2MDYwMzg2NjcxZDNhNzMifQ"
         }
       ]
     },
     {
       "id": "claim_92a9fad436384d889cf5272f163c2ee1",
-      "statement": "The stitcher verifies overlap with the last committed viewport before extending the export downward. An overlap gap or upward motion leaves the committed image intact.",
+      "statement": "The stitcher requires verified downward overlap with the last committed viewport to append rows. Gaps and upward motion leave the export intact.",
       "evidence": [
         {
-          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L404-L421",
-          "version": "repo-lines-v1:sha256:5bdfa0c0d548951542d8dd94f514f88df3d77e9b630134b759b89a015f44dbff:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzNWI0ZmQ2YjE3MDRhMzdhYzRiYjQxNGNhM2ZmN2Y1MTEwNmFiYTVlMDE4NTdlOTM2ZGI0MzlmZTA4NzY0MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4MWMxZjQwMzM3MmEwOGJhNTNlYTVlYzRjZjI4YWVjMjBjZTQ3ZmJlNTU1NDlkNWNiMmY2MDUzZmY3NWYxYzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L44-L99",
+          "version": "repo-lines-v1:sha256:6f9aa19d2fcf44b81158eca0af8a8c2097127eaf22b789b862cbc89ec10129fb:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkYWJjMWJiZTFhMGYzMGMyZmVhZGFjNzQxZWM5YTE1YzNiZjMwNjc1MDMwM2U1NWZmODJmNWU3MWFlMjIwYTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNDAzZDA2NzJlNDBlYThmNTJlNTYyZjU2MWMwNzQ0NzMxNDlhZGJlYTRmYzc1MmVjZmI1YzA0MTgzNjg1NTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmN2FjN2ZiYjc1MDM1ZTk4MDQ4MWI4NjkwN2U1ZGM2OTY0MzE0MmZjMjJlMGU2OTQ2NDY2YTQ1NDg1MDdmMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyN2YwZWFjNDAwY2JiOTYyZmNhNzVjMjZiMzM1Zjk2ZDc2ZDgxMzZhMGY4MTY4MDAxZjY3YjBjMTAxZjJjNTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_69dd6b36a92349f3909c8beed48ed287",
+      "statement": "The scroll startup tests exercise a pending start callback, the transition to live frames, and explicit errors. Rsnap logs when a filtered snapshot starts the feed.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay.rs#L1151-L1174",
+          "version": "repo-lines-v1:sha256:22b0976b31995f4c01aa147becaa559dbc2cc0cd0a81cd1b639506891325f0c4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4MDIwYzk1ZDA2MjgxNTRhYTExZmM1Mzk1ZGNiMzZkNmZmZWExOGEzNGM3M2I2YmYyODAxY2YyOWEyMzdkZDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhMDQyNjdkMWY5ODcyMWFiMGJmMzFhYmIxMmQ1YjIzY2JmYTY3NDNhYzljZjk5ODlhMDMyZjA0ZjEwMDJkOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI0YTJkMjdmYzM3YmMyY2E0ZWY1NjIzMWVlNWYwYWZhZTU2MzNkYjFjNjhmYTUyOTBlMTUzNmE1MmJjN2M5ZmIifQ"
         },
         {
-          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L43-L89",
-          "version": "repo-lines-v1:sha256:82bc6e6b4dceb3d8a8d7ebb71ceb18c3eea0bee5c79ca000449dad7957bf2abb:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkYWJjMWJiZTFhMGYzMGMyZmVhZGFjNzQxZWM5YTE1YzNiZjMwNjc1MDMwM2U1NWZmODJmNWU3MWFlMjIwYTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0ZmMxYTlkZTU5NjdlNTU2ZmVkYTkwMzYyZDFjZTY0MDg0ZmM3MGNiNzE4NzIzMzM5YjQzOTExNWNmNzRhMTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmN2FjN2ZiYjc1MDM1ZTk4MDQ4MWI4NjkwN2U1ZGM2OTY0MzE0MmZjMjJlMGU2OTQ2NDY2YTQ1NDg1MDdmMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5NTZlOTBiZjVmOGE5ZGRjMzg5MTA0MTQ4YTQ1ODhkMmNmMDA4ZmI4NGVmZmQxN2I1NDM5ZTJmM2ZiOGY0YTIifQ"
+          "resource": "repo://apps/rsnap/src/macos/stream.rs#L400-L409",
+          "version": "repo-lines-v1:sha256:9176a241b38cead9161b33f798da95d9604a5790d87dc388e20d4029f18942bd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxOGYwMTdiZGRlOGZmZmJkOTBhMWQxMTUxMTJmMTM2NjNkNDdjZjViNzNkZTUzMjQyMWJhZTViYjkyZGI2YjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEwYTg3NTZhOThiOTVlZTU3NWJlZWU0NjAwNDhjN2ZjOTdhNjdhZDRkZDE1NWFjMWE4NTk3ZWM2NWM0ZmEyODAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmNmQ5NGQxZGFhNzI1M2Q3ODVhZGVmZDgwNGNiMjhlMjY4MzcyOTA0ZDIyNGE3OTJjODE5MThlOTFmNTRlZmEifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/stream.rs#L624-L691",
+          "version": "repo-lines-v1:sha256:4130406f21e372fd375442bc93072dc9fe8af4829d72b3c589429825afc83e3c:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzNWI0ZmQ2YjE3MDRhMzdhYzRiYjQxNGNhM2ZmN2Y1MTEwNmFiYTVlMDE4NTdlOTM2ZGI0MzlmZTA4NzY0MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmN2Y4YTVhZGE3M2E1Y2JkMjc5NDE2NGJkMjFiNDBiMDE1NGUyOWZhMTYzNjlmYjM2ZDUxMTY3NjFhMWY4YTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhYmVkNDJkM2Y4ODRjMWM0MTI5OWM3YmIzNmZiMWIzMTI2NGM0OWUzNWFmZDBjNWNmMjJjNjFiM2VkMDFlYjMifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-09T02:03:07.426Z"
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T10:23:57.586Z"
   }
 }
