@@ -1356,7 +1356,8 @@ impl Overlay {
 			return;
 		};
 		let changed = preview.aligned != scroll.preview.aligned;
-		let moved = preview.top != scroll.preview.top;
+		let moved =
+			preview.top != scroll.preview.top || preview.dimensions != scroll.preview.dimensions;
 
 		scroll.preview = preview;
 

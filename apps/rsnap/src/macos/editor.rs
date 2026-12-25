@@ -18,7 +18,7 @@ use rsnap_capture_core::{
 	DisplayPointRect, FrozenOverlayEditElement, FrozenOverlayEditPoint, FrozenOverlayEditRect,
 	FrozenOverlayEditSession, FrozenOverlayEditStyle, FrozenOverlayEditText,
 	FrozenOverlayEditTextStyle, FrozenOverlayExportElement, GlobalRect, MosaicStyle, RectPoints,
-	RgbaExportImage, ToolbarItemKind, frozen_overlay_export, mosaic,
+	RgbaExportImage, ToolbarItemKind, frozen_overlay_export, mosaic, scroll_stitching,
 };
 
 pub(super) const TILE: u32 = 1_536;
@@ -376,8 +376,7 @@ impl RenderJob {
 			let page = &images.sdr;
 			let viewport = imageops::crop_imm(page.export(), 0, top, width, height).to_image();
 			let thumb = page.preview();
-			let end =
-				(u64::from(rows) * u64::from(thumb.width())).div_ceil(u64::from(width)) as u32;
+			let end = scroll_stitching::preview_height(rows, thumb.width(), width);
 
 			(viewport, imageops::crop_imm(thumb, 0, 0, thumb.width(), end).to_image())
 		};

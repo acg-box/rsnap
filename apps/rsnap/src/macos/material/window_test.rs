@@ -246,7 +246,6 @@ impl Fixture {
 			handles: false,
 			inward: false,
 			dimensions: None,
-			excluded_rows: 0,
 			scale: 1.,
 		}));
 

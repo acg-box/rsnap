@@ -23,7 +23,7 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 ### In development
 
-Scroll back up if you capture too much. The side preview dims the rows that you excluded. Scroll down to restore them or keep capturing. You can draw, add text, and cover details as you scroll.
+Scroll back up if you capture too much. The side preview and pixel dimensions shrink to match the image you will save. Scroll down to restore rows or keep capturing. You can draw, add text, and cover details as you scroll.
 
 ### What’s new in v0.5.1
 
@@ -65,7 +65,7 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 | Hide a detail | Click **Mosaic**, select **Solid**, **Pixelate**, or **Blur**, then drag over the area. Drag a mask to move it. Use **Solid** (the default) for confidential information. |
 | Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject on each axis where it fits. |
 | Capture a scrolling area | Drag to select the content, then press **S** or click **Scroll**. Scroll down inside the selection. The side preview shows the stitched image. Keep fixed sidebars outside the selection. |
-| Shorten a scrolling screenshot | Scroll up until the last row you want is at the bottom. The side preview dims excluded rows. Scroll down to restore them. Rsnap keeps the first screen and all annotations. |
+| Shorten a scrolling screenshot | Scroll up until the last row you want is at the bottom. The preview shows the rows you will keep. The size label shows their width and height in pixels. Scroll down to restore rows. Rsnap keeps the first screen and all annotations. |
 | Edit while scrolling | Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** before or during scroll capture. Keep the tool selected as you scroll. Each mark stays on its original content. Press **⌘Z** to undo a mark. |
 | Review a scrolling screenshot | Press **Return** or click **Scroll** again to fix the length. Scroll to review the image. Use **Space**, **⌘S**, or **R** at any time outside text entry. |
 | Trim a screenshot | Press **X** or click the scissors, even while scrolling. Drag over the rows to remove. Release to shorten the image. Press **⌘Z** to undo. |

@@ -1,7 +1,7 @@
 use gpui::{
-	Context, Div, ElementInputHandler, InteractiveElement as _, IntoElement, MouseButton,
-	MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _, Render,
-	ScrollEvent, Stateful, Styled as _, StyledImage as _, Window, prelude::FluentBuilder as _,
+	Context, Corners, Div, ElementInputHandler, InteractiveElement as _, IntoElement, MouseButton,
+	MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Render, ScrollEvent,
+	Stateful, Styled as _, Window, prelude::FluentBuilder as _,
 };
 use image::RgbaImage;
 use objc2_quartz_core::CATransaction;
@@ -19,7 +19,7 @@ use crate::macos::{
 };
 use rsnap_capture_core::{
 	BgraFrameView, CaptureMode, DisplayPointRect, GlobalRect, HostEvent, RectPoints, Rgb,
-	ScrollMinimapInput,
+	ScrollMinimapInput, scroll_stitching,
 };
 
 impl Overlay {
@@ -89,24 +89,26 @@ impl Overlay {
 }
 
 impl Overlay {
-	fn selected_scroll_height(&self, preview: &scroll::Preview) -> u32 {
+	fn scroll_dimensions(&self, preview: &scroll::Preview) -> (u32, u32) {
 		let end = match self.editor.as_ref().map(|e| &e.preview) {
 			Some(editor::Preview::Scrolling { annotated_end, .. }) => *annotated_end,
 			_ => 0,
 		};
 
-		preview.selected_height(end)
+		preview.selected_dimensions(end)
 	}
 
 	fn minimap(&self, r: GlobalRect, dark: bool) -> Option<Div> {
 		let scroll = self.scroll.as_ref()?;
 		let preview = &scroll.preview;
+		let (output_width, output_height) = self.scroll_dimensions(preview);
 		let image = match self.editor.as_ref().map(|e| &e.preview) {
 			Some(editor::Preview::Scrolling { thumbnail, .. }) => thumbnail,
 			_ if self.editor.as_ref().is_some_and(|e| e.rendering || e.preview_failed) =>
 				return None,
 			_ => &preview.image,
-		};
+		}
+		.clone();
 		let m = self.frame.monitor;
 		let plan = rsnap_capture_core::scroll_minimap_plan(ScrollMinimapInput {
 			selection: DisplayPointRect::new(
@@ -116,8 +118,8 @@ impl Overlay {
 				r.height.into(),
 			),
 			bounds: DisplayPointRect::new(0., 0., m.width.into(), m.height.into()),
-			export_width: preview.dimensions.0.into(),
-			export_height: preview.dimensions.1.into(),
+			export_width: output_width.into(),
+			export_height: output_height.into(),
 			preferred_width: 96.,
 			minimum_width: 44.,
 			gap: 10.,
@@ -130,8 +132,33 @@ impl Overlay {
 		let width = f.width as f32;
 		let height = f.height as f32;
 		let radius = gpui::px(8_f32.min(width.min(height) / 2.));
-		// The layout fits the entire page. The thumbnail can round up by one
-		// source row, so paint directly into those bounds without a second fit.
+		// Fit only the saved rows. Clip the cached texture at the same sample
+		// boundary as a forward capture, without stretching the excluded tail.
+		let rows = scroll_stitching::preview_height(
+			output_height,
+			image.size(0).width.into(),
+			output_width,
+		);
+		let pending = (u32::from(image.size(0).height) < rows).then(|| preview.image.clone());
+		let thumbnail = gpui::canvas(
+			|_, _, _| (),
+			move |bounds, _, window, _| {
+				// A marked thumbnail can finish one frame behind the live page.
+				// Fill new rows from the current page and keep the marks anchored.
+				for frame in pending.into_iter().chain([image]) {
+					let mut full = bounds;
+
+					full.size.height *= frame.size(0).height.0 as f32 / rows as f32;
+
+					if let Err(error) =
+						window.paint_image(bounds, full, Corners::all(radius), frame, 0, false)
+					{
+						tracing::warn!(%error, "Could not paint scroll preview");
+					}
+				}
+			},
+		)
+		.size_full();
 		let mut view = chrome::frame((
 			f.x as f32,
 			(f64::from(m.height) - f.y - f.height) as f32,
@@ -146,24 +173,13 @@ impl Overlay {
 			blur_radius: gpui::px(10.),
 			spread_radius: gpui::px(0.),
 		}])
-		.child(gpui::img(image.clone()).size_full().rounded(radius).object_fit(ObjectFit::Fill))
+		.child(thumbnail)
 		.child(
 			chrome::frame((0., 0., width, height))
 				.rounded(radius)
 				.border(gpui::px(0.5))
 				.border_color(gpui::rgba(if dark { 0xffffff59 } else { 0x00000038 })),
 		);
-		// Keep the scale stable while rewinding. Dim only the rows outside the output.
-		let end =
-			height * self.selected_scroll_height(preview) as f32 / preview.dimensions.1 as f32;
-
-		if end < height {
-			view = view.child(
-				chrome::frame((0., end, width, height - end))
-					.rounded_b(radius)
-					.bg(gpui::rgba(0x13161dc2)),
-			);
-		}
 
 		// The marker is useful only once the page extends beyond one screen.
 		if let Some(marker) = plan.viewport_frame
@@ -292,9 +308,6 @@ impl Overlay {
 					&& self.scroll.is_none()
 					&& self.editor.as_ref().is_none_or(|e| e.is_empty()),
 				inward: self.inward_handles,
-				excluded_rows: self.scroll.as_ref().map_or(0, |s| {
-					s.preview.dimensions.1 - self.selected_scroll_height(&s.preview)
-				}),
 				dimensions: (frozen || dragging).then(|| {
 					self.scroll.as_ref().map_or_else(
 						|| {
@@ -307,7 +320,7 @@ impl Overlay {
 
 							(extent.width, extent.height)
 						},
-						|s| (s.preview.dimensions.0, self.selected_scroll_height(&s.preview)),
+						|s| self.scroll_dimensions(&s.preview),
 					)
 				}),
 				scale: m.scale_factor().into(),

@@ -115,8 +115,10 @@ pub(super) struct Preview {
 	pub viewport_height: u32,
 }
 impl Preview {
-	pub fn selected_height(&self, annotated_end: u32) -> u32 {
-		(self.top + self.viewport_height).max(annotated_end).min(self.dimensions.1)
+	pub fn selected_dimensions(&self, annotated_end: u32) -> (u32, u32) {
+		let (width, rows) = self.dimensions;
+
+		(width, (self.top + self.viewport_height).max(annotated_end).min(rows))
 	}
 
 	fn new(stitcher: &ScrollStitchSession) -> Self {
@@ -354,12 +356,15 @@ async fn register_samples(
 
 		let sdr = &images.sdr;
 
-		// Coalesce thumbnail work when behind, never the last update of a gesture.
-		if !samples.is_empty() && published.elapsed() < Duration::from_millis(33) {
-			continue;
-		}
 		if preview.dimensions != sdr.export().dimensions() {
+			// Coalesce costly image copies when behind. Rewinding only moves
+			// the crop on the existing texture, so publish every verified shift.
+			if !samples.is_empty() && published.elapsed() < Duration::from_millis(16) {
+				continue;
+			}
+
 			preview = Preview::new(sdr);
+			published = Instant::now();
 		} else if preview.aligned != sdr.viewport_aligned()
 			|| preview.top != sdr.current_viewport_top_y() as u32
 		{
@@ -368,8 +373,6 @@ async fn register_samples(
 		} else {
 			continue;
 		}
-
-		published = Instant::now();
 
 		let _ = updates.force_send(Update::Preview(preview.clone()));
 	}
@@ -386,7 +389,7 @@ mod tests {
 	use smol::future;
 
 	use crate::macos::scroll::{self, Preview, Sample, ScrollImages, Update};
-	use rsnap_capture_core::ScrollStitchSession;
+	use rsnap_capture_core::{ScrollStitchSession, scroll_stitching};
 
 	#[test]
 	fn a_slow_start_waits_for_the_original_stream() {
@@ -423,6 +426,36 @@ mod tests {
 				}));
 
 			assert_eq!(ready, Some(result));
+		}
+	}
+
+	#[test]
+	fn rewind_keeps_the_badge_and_the_preview_on_the_exported_rows() {
+		let page = RgbaImage::from_fn(256, 700, |x, y| {
+			Rgba([(x * 17 + y * 57) as u8, (x ^ y) as u8, (y / 3) as u8, 255])
+		});
+		let frame = |y| imageops::crop_imm(&page, 0, y, 256, 240).to_image();
+		let mut sdr = ScrollStitchSession::new(frame(0), 71).unwrap();
+
+		for y in [121, 237, 351, 237, 121, 0, 117, 238, 351, 402] {
+			sdr.observe(frame(y)).unwrap();
+
+			let preview = Preview::new(&sdr);
+
+			for mark in [0, 391, 720] {
+				let dimensions = preview.selected_dimensions(mark);
+				let image = sdr.selected_snapshot(mark);
+				let direct = ScrollStitchSession::new(image.as_image().clone(), 71).unwrap();
+				let rows = scroll_stitching::preview_height(dimensions.1, 71, dimensions.0);
+
+				assert_eq!(dimensions, image.as_image().dimensions());
+				assert_eq!(dimensions.1, (y + 240).max(mark).min(sdr.export().height()));
+				assert_eq!(rows, direct.preview().height());
+				assert!(
+					imageops::crop_imm(sdr.preview(), 0, 0, 71, rows).to_image()
+						== *direct.preview()
+				);
+			}
 		}
 	}
 

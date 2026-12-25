@@ -10,7 +10,7 @@ use image::{RgbaImage, imageops};
 use self::registration::{Motion, Samples};
 use crate::RgbaExportImage;
 
-/// Registers viewports against the last committed position.
+/// Tracks the visible viewport and verifies new rows against the end of the stored image.
 pub struct ScrollStitchSession {
 	reference: Samples,
 	overlap_missing: bool,
@@ -26,7 +26,7 @@ impl ScrollStitchSession {
 		eyre::ensure!(frame.width() > 0 && frame.height() > 0, "Empty scroll viewport.");
 
 		let width = preview_width_px.clamp(1, frame.width());
-		let height = scaled_height(frame.height(), width, frame.width());
+		let height = preview_height(frame.height(), width, frame.width());
 		let preview = RgbaImage::from_raw(width, height, preview_rows(&frame, width, 0..height, 0))
 			.expect("initial preview rows");
 
@@ -68,23 +68,22 @@ impl ScrollStitchSession {
 
 			reference.motion_to(&next, &self.export.as_raw()[base..], &frame)
 		};
-		let mut motion = locate(&self.reference, frontier);
-
-		if matches!(motion, Motion::Gap | Motion::Uncertain)
-			&& let Some((back, reference)) = &self.rewind
+		let motion = if let Some((back, reference)) = &self.rewind
 			&& frontier > 0
 		{
-			// Follow a rewind across several viewports. Only the committed
-			// frontier can authorize an append.
+			// A repeated section can also match the distant end of the page.
+			// Follow the adjacent frame first. Only the frontier can prove growth.
 			let back = (*back).min(frontier);
 
-			motion = match locate(reference, frontier - back) {
+			match locate(reference, frontier - back) {
 				Motion::Up { rows } => Motion::Up { rows: back.saturating_add(rows) },
 				Motion::Down { rows, .. } if rows < back => Motion::Up { rows: back - rows },
 				Motion::Stationary => Motion::Up { rows: back },
-				_ => motion,
-			};
-		}
+				_ => locate(&self.reference, frontier),
+			}
+		} else {
+			locate(&self.reference, frontier)
+		};
 
 		match motion {
 			Motion::Gap => self.overlap_missing = true,
@@ -127,8 +126,8 @@ impl ScrollStitchSession {
 		let ph = self.preview.height();
 		// Anchor the preview sample grid to document rows. Tiny consecutive scrolls
 		// produce the same preview as a single large scroll.
-		let preview_keep = scaled_height(keep, pw, width).min(ph);
-		let final_ph = scaled_height(final_height, pw, width);
+		let preview_keep = preview_height(keep, pw, width).min(ph);
+		let final_ph = preview_height(final_height, pw, width);
 		let preview_suffix =
 			preview_rows(&frame, pw, preview_keep..final_ph, final_height - frame.height());
 		let preview_tail = splice(&mut self.preview, preview_keep, final_ph, &preview_suffix);
@@ -295,6 +294,12 @@ pub fn scroll_sample_columns(width: usize) -> impl ExactSizeIterator<Item = usiz
 	(0..count).map(move |i| (2 * i + 1) * width / (2 * count))
 }
 
+/// Count the thumbnail rows that sample the first `rows` of the full-width image.
+#[must_use]
+pub fn preview_height(rows: u32, preview_width: u32, width: u32) -> u32 {
+	(u64::from(rows) * u64::from(preview_width)).div_ceil(u64::from(width)) as u32
+}
+
 fn preview_rows(frame: &RgbaImage, width: u32, rows: Range<u32>, viewport_top: u32) -> Vec<u8> {
 	let mut bytes = Vec::with_capacity(rows.len() * width as usize * 4);
 
@@ -311,10 +316,6 @@ fn preview_rows(frame: &RgbaImage, width: u32, rows: Range<u32>, viewport_top: u
 	}
 
 	bytes
-}
-
-fn scaled_height(rows: u32, preview_width: u32, width: u32) -> u32 {
-	(u64::from(rows) * u64::from(preview_width)).div_ceil(u64::from(width)) as u32
 }
 
 fn splice(image: &mut RgbaImage, keep: u32, height: u32, suffix: &[u8]) -> Vec<u8> {
@@ -577,6 +578,38 @@ mod tests {
 			ScrollStitchObserveOutcome::Committed { growth_rows: 69 }
 		);
 		assert!(session.export() == &viewport(&doc, 0, 569, 16));
+	}
+
+	#[test]
+	fn rewind_tracks_the_previous_view_when_the_page_repeats_the_tail() {
+		let mut doc = page(192, 1_000);
+		let repeated = viewport(&doc, 0, 260, 0);
+
+		imageops::replace(&mut doc, &repeated, 0, 640);
+
+		let frame = |y| viewport(&doc, y, 180, 0);
+		let mut stitch = ScrollStitchSession::new(frame(0), 96).unwrap();
+
+		for y in (80..=640).step_by(80) {
+			stitch.observe(frame(y)).unwrap();
+		}
+
+		// At row 160 the next viewport also looks like an append at row 800.
+		// The overlap with the adjacent viewport still proves a rewind.
+		let original = stitch.export_snapshot();
+
+		for y in (0..640).step_by(80).rev().chain((80..=640).step_by(80)) {
+			stitch.observe(frame(y)).unwrap();
+
+			assert_eq!(stitch.viewport_end(), y + 180, "viewport at row {y}");
+			assert!(stitch.viewport_aligned());
+			assert!(stitch.export() == original.as_image());
+		}
+
+		stitch.observe(frame(720)).unwrap();
+
+		assert_eq!(stitch.viewport_end(), 900);
+		assert!(stitch.export() == &viewport(&doc, 0, 900, 0));
 	}
 
 	#[test]

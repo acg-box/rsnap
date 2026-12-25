@@ -335,8 +335,6 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     wheel(rewind, -(height + 24), count=1)
     if not last_offset < offsets[-1] < last_offset + height:
         raise ValueError("Fixture did not scroll back into overlap.")
-    wheel(rewind, 10)
-    last_offset = offsets[-1]
     print("PASS glass changed during the gap and the page returned to overlap", flush=True)
 
     # Restrict the visual artifact to the synthetic fixture, including
@@ -346,14 +344,18 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-24},{y-50},504,380", path], check=True)
         return pixels(path)
 
-    _, _, channels, rows = overlay_sample("scroll-overlay")
+    target_offset = offsets[-1]
+    _, _, channels, target = overlay_sample("scroll-before-overshoot")
+    wheel(rewind, 10)
+    last_offset = offsets[-1]
+    _, _, _, rows = overlay_sample("scroll-overlay")
     # The fixture is bright inside the preview and dimmed everywhere around it.
     # Check above the initial thumbnail, where only a growing preview reaches.
     sample = rows[130 * scale][410 * scale * channels:460 * scale * channels:channels]
     if sum(sample) < len(sample) * 120:
         raise ValueError("The side preview did not grow with the stitched capture.")
     wheel(rewind, -10)
-    if offsets[-1] >= last_offset:
+    if offsets[-1] != target_offset or target_offset >= last_offset:
         raise ValueError(f"Upward wheel input did not rewind the fixture: {offsets}")
     rewound = offsets[-1]
     wheel(rewind, -10, count=3)
@@ -361,17 +363,21 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     if offsets[-1] != rewound:
         raise ValueError(f"Could not restore part of the excluded tail: {offsets}")
     _, _, _, shortened = overlay_sample("scroll-rewind")
-    # The 96-point preview stays centered at y=170. The top must remain fixed,
-    # and the middle of the excluded tail must be darker than it was before.
-    half = 48 * (height + last_offset - initial_offset) / width
-    top = round((170 - half + 8) * scale)
-    tail = round((170 + half - 48 * (last_offset - rewound) / width) * scale)
-    stripe = slice(410 * scale * channels, 460 * scale * channels, channels)
-    if rows[top][stripe] != shortened[top][stripe]:
-        raise ValueError("Rewinding moved the top of the side preview")
-    if sum(shortened[tail][stripe]) >= sum(rows[tail][stripe]) * 0.6:
-        raise ValueError("Rewinding did not dim the excluded rows")
-    print("PASS rewind dims only the tail and keeps the preview scale", flush=True)
+    # The same endpoint must have the same image and label in both directions.
+    # Sample inside the 96-point preview, away from its shadow and rounded corners.
+    for name, left, top, right, bottom in [
+        ("side preview", 410, 90, 476, 250),
+        ("size badge", 120, 18, 384, 46),
+    ]:
+        def patch(image):
+            return [row[left * scale * channels:right * scale * channels]
+                    for row in image[top * scale:bottom * scale]]
+
+        if patch(target) == patch(rows):
+            raise ValueError(f"The {name} did not change during the overshoot")
+        if patch(target) != patch(shortened):
+            raise ValueError(f"The {name} changed after returning to the same row")
+    print("PASS rewind restores the side preview and size badge pixel for pixel", flush=True)
 
     stitched = save(cap, force_focus=False, button=save_button)
     expected_height = base[1] + round((rewound - initial_offset) * scale)
