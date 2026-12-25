@@ -1,10 +1,11 @@
 //! Main-thread ownership for AppKit windows that embed NSH surfaces.
 use std::{
-	cell::{Cell, RefCell},
+	cell::{Cell, OnceCell, RefCell},
 	future::Future,
 	rc::{Rc, Weak},
 };
 
+use async_channel::Sender;
 use async_task::{Runnable, Task};
 use dispatch2::DispatchQueue;
 use objc2::{MainThreadMarker, rc::Retained};
@@ -13,6 +14,8 @@ use objc2_app_kit::{
 	NSApplicationActivationPolicy, NSEvent, NSEventModifierFlags, NSView, NSWindow,
 };
 use objc2_foundation::NSArray;
+
+use crate::macos::Command;
 
 pub(super) trait Content: Sized + 'static {
 	fn sync(&mut self, host: &Host<Self>);
@@ -26,6 +29,7 @@ pub(super) struct Host<T> {
 	state: RefCell<Option<T>>,
 	dirty: Cell<bool>,
 	closed: Cell<bool>,
+	on_close: OnceCell<Sender<Command>>,
 	owner: Weak<Self>,
 }
 impl<T> Host<T>
@@ -46,6 +50,7 @@ where
 			state: Default::default(),
 			dirty: Cell::new(false),
 			closed: Cell::new(false),
+			on_close: OnceCell::new(),
 			owner: owner.clone(),
 		});
 
@@ -65,6 +70,12 @@ where
 
 		if self.closed.get() {
 			model.take();
+
+			// Drop the app's strong reference after the current AppKit callback.
+			// Even an empty host holds the panel and its captured layer contents.
+			if let Some(tx) = self.on_close.get() {
+				let _ = tx.try_send(Command::WindowClosed);
+			}
 		} else if self.dirty.take() {
 			state.sync(self);
 		}
@@ -80,6 +91,14 @@ where
 
 	pub fn changed(&self) {
 		self.dirty.set(true);
+	}
+
+	pub fn notify_on_close(&self, tx: &Sender<Command>) {
+		let _ = self.on_close.set(tx.clone());
+	}
+
+	pub fn is_closed(&self) -> bool {
+		self.closed.get()
 	}
 
 	pub fn did_close(&self) {

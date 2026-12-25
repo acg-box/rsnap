@@ -76,6 +76,7 @@ enum Command {
 	ShortcutsChanged,
 	LanguageChanged,
 	ModelsChanged,
+	WindowClosed,
 	Update,
 	Quit,
 }
@@ -199,6 +200,11 @@ fn start(tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result
 
 			match command {
 				Command::Hotkey(_) => unreachable!(),
+				Command::WindowClosed => {
+					// A new capture may already have replaced the window that closed.
+					overlay.take_if(|host| host.is_closed());
+					preferences.take_if(|host| host.is_closed());
+				},
 				Command::Quit => {
 					NSApplication::sharedApplication(host::main_thread()).terminate(None);
 
@@ -238,6 +244,7 @@ fn start(tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result
 				Command::Capture => match acquire_overlay(&shortcuts).await {
 					Ok(w) => {
 						tray.show_capture_error(None);
+						w.notify_on_close(&tx);
 
 						overlay = Some(w);
 					},

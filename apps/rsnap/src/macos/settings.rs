@@ -637,7 +637,9 @@ pub(super) fn show(
 	}
 
 	let section = if guide { Pane::General } else { pane.unwrap_or_else(Pane::last_selected) };
-	let handle = open_settings(shortcuts, commands, updater, section, guide);
+	let handle = open_settings(shortcuts, commands.clone(), updater, section, guide);
+
+	handle.notify_on_close(&commands);
 
 	focus(&handle);
 
