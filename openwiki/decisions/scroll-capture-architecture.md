@@ -8,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T18:23:55.131Z
+    at: 2026-12-25T19:11:18.493Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -20,8 +20,6 @@ sources:
     resource: repo://apps/rsnap/src/macos/overlay.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
-  - id: openwiki-source-b56870552fee6f0ed99ad428
-    resource: repo://apps/rsnap/src/macos/overlay/display_clock.rs
   - id: openwiki-source-1c9c7fe9fed570c091d27ceb
     resource: repo://apps/rsnap/src/macos/overlay/layers.rs
   - id: openwiki-source-872973dd9a88d0c6a9c02b2b
@@ -46,7 +44,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching/registration.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-25T19:11:18.493Z" }
 ---
 # Scroll Capture Architecture
 
@@ -89,9 +87,11 @@ to a separate worker. The reader can collect the next overlap while the worker v
 previous frame. If the source window moves or changes size, Rsnap stops collecting rows and
 lets the user save the capture so far.
 
-The display link submits the latest verified position on the next refresh. One Core Animation
-transaction updates the size label, visible marks and side preview together. Repeated frames
-from the source do not add rows.
+ScreenCaptureKit already supplies frames at the display's pace. When the selection moves,
+the overlay submits the verified position without waiting for another display tick. One Core
+Animation transaction updates the size label, visible marks, toolbar glass and side preview.
+A change under the toolbar alone can refresh the glass without replacing a pending position.
+Repeated frames from the source do not add rows.
 
 Only verified overlap with the last committed viewport can add rows. The stitcher tracks
 the visible position separately. During a rewind it checks the adjacent viewport first.

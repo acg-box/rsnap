@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:1d09a280801d8af90592f22a04ae826e69b0b1d6a33eb15295c14c737710c339",
+  "pageVersion": "sha256:94e3122bf29f341c36f9e43930cd943e380094a28119e7bcf917eec1c4817897",
   "claims": [
     {
       "id": "claim_f0163ab703494f0eb37d8f8ccf8d153b",
@@ -38,15 +38,19 @@
     },
     {
       "id": "claim_7e34396babcb43deaf844a6a603bc3a7",
-      "statement": "The appearance check compares actual host windows and verifies the selected pane in the current sidebar layout.",
+      "statement": "The appearance test checks that the editor and Settings have focus and verifies the Pen palette and the selected Settings pane.",
       "evidence": [
         {
-          "resource": "repo://scripts/smoke/native-appearance-macos.py#L123-L159",
-          "version": "repo-lines-v1:sha256:b409e6bb836fbe839530a438f32b51d29eafa14924e6d014b6ee85d8c9c26493:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczYzg0Y2ZkM2ZlNzFlMTg5MWQ1ZTNiYTQ2YmQzN2ZkN2Y2NGY2Mjg0MGZhZGE4ZGQxMDU0OTU1OTViM2UyYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MjA0NWNlZTUxZDM3YmExMzI3MjliZWYzYzFjNWU2MTAwNzc2MmQwNDcwZDc4NDIxZWE5ZjJmZjk4MThhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmMjkxMTgyNDBhMjBhZmY5NzBlNTBhMDkxOGZmMGNmYWIzMjlhNGIzNDlmMjY2Y2JiY2M2Yzc4Y2U1NGNmMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3NGNkNjZkYWQ1ZDY3MmNiYjg5NDhjMGE0ODc3ZjVlMThkZTY2MTc3OWQzMzQxNTY4MjlhMjU3ZDIyMDU4YTgifQ"
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L139-L177",
+          "version": "repo-lines-v1:sha256:f6a98e904a70fc539cb21122510f6243bfd5131c4b9f8fd00cbf0d7e41570f86:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczYzg0Y2ZkM2ZlNzFlMTg5MWQ1ZTNiYTQ2YmQzN2ZkN2Y2NGY2Mjg0MGZhZGE4ZGQxMDU0OTU1OTViM2UyYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MjA0NWNlZTUxZDM3YmExMzI3MjliZWYzYzFjNWU2MTAwNzc2MmQwNDcwZDc4NDIxZWE5ZjJmZjk4MThhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmMjkxMTgyNDBhMjBhZmY5NzBlNTBhMDkxOGZmMGNmYWIzMjlhNGIzNDlmMjY2Y2JiY2M2Yzc4Y2U1NGNmMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3NGNkNjZkYWQ1ZDY3MmNiYjg5NDhjMGE0ODc3ZjVlMThkZTY2MTc3OWQzMzQxNTY4MjlhMjU3ZDIyMDU4YTgifQ"
         },
         {
-          "resource": "repo://scripts/smoke/native-appearance-macos.py#L226-L249",
-          "version": "repo-lines-v1:sha256:acfca7a7133b1360659ca78766f35a4f0fb1db6b604863d2003f2f297dd5fed6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0ODZmZjVjZjkzNjNiNDQyOTMzNjgwM2IyYzk2MGU3M2RhOGM0N2ZhMGM2ZjY3NjU4ZDE0YjMyM2NkMjJkMzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3OGU4NTU1MWVjN2ZiZDE0ZmVmN2Y4NDY5OGEzMzIxMjlhNWRlMzkxODhkZTY2YTZmMGFjZjc3NDk4MzVmYjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MjIzMTA2ZmQ4NzQyYjcwZWEyMzNmOWRjMzU5ZjRiMDJiYmIwNjliNzI4M2VlZjc2MjQ5OTUxNmJkN2I5YzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5NTU4YWFkNjVhNGE0ZjVlMzY5Y2JmNjY4MDdlNDQ2NDRmYjUwYzc3N2VhNmMxMjVkYzY0Y2ViYjlmY2Q2YmIifQ"
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L194-L214",
+          "version": "repo-lines-v1:sha256:ddbcef356faa414b1d307aae468aaa64666b8f35a8411c6619bcd98452865cab:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxZDNjNTcyMGYxZTVkZmVmN2M3OWExODI4ZjAxM2MwNzJiN2I0MWNlZWEyODNkZWYyY2U1ZmViY2FiNGFjZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyYzAxN2ExNTViN2ViMDY1ZTJiZTJmMDRlOWE3OWMxNjdhZTEyYmQ1NGNiMTE0MzFmZWIzYjc2NzM2M2M4Y2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1OWQwZGEyNGQ5OTFlNTk1OTQwYzgyMzBkMjA4Y2JhNjQ2MWY4YjE2NGFlNzQxMzBiZTE0YzMzZDRjNDVjNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlOGE0MmViOTM4ZmQ4YzVlOGViZDY1NThlOGUzMjQ0NjM2YjgyNzgyNTIzMDVjMmU2NmY1NDc0ZDI0YmQzZjIifQ"
+        },
+        {
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L45-L77",
+          "version": "repo-lines-v1:sha256:ae683927802343db5a53f4bcc2f97e6a2ce952c75418b41acc1190e6ee23de9e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4MWExMGM1ODVhZTUyZTM0NWJhYjJjMTUzMTJiYWRlMTVhNTU0M2JjMTY0NTFiOWRmZGMyMzI2OWI3MTIxYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkODIwNjdlNTUwYjE4MDhkNmQ1OWE4MjNmYWQ4ODk0YmQ5MjEzYTIxMTcwM2U4NzJkYjhlNDkyNGU3OWUyMTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkYjE4NGI3MDc1NmU0MzNlYjg4ZTlhZTA3YzA5OTAxY2NhNWU4MzA1OWIxZjkyOGI0MDg1YzNkY2Y2NzliZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1MjMzYmE4MGFhN2YyOTdjM2I1ZjFiZGE2YTk4YmRkMmQ5MWUxOTk5MjJhYTNjNTg4NzZmZmFkOGIwYTJkNzEifQ"
         }
       ]
     },
@@ -63,6 +67,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-25T18:33:12.259Z"
+    "at": "2026-12-25T19:11:18.493Z"
   }
 }

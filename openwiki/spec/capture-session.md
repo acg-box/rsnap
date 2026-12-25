@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T18:23:55.131Z
+    at: 2026-12-25T19:11:18.493Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -29,8 +29,6 @@ sources:
     resource: repo://apps/rsnap/src/macos/overlay/canvas.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
-  - id: openwiki-source-b56870552fee6f0ed99ad428
-    resource: repo://apps/rsnap/src/macos/overlay/display_clock.rs
   - id: openwiki-source-1c9c7fe9fed570c091d27ceb
     resource: repo://apps/rsnap/src/macos/overlay/layers.rs
   - id: openwiki-source-872973dd9a88d0c6a9c02b2b
@@ -57,7 +55,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-25T19:11:18.493Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -315,8 +313,8 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
   and advances past its end. Keep the last verified position if the match is uncertain.
 - The Liquid Glass toolbar must show the captured display on first reveal. Keep its backdrop
   current when the page moves, including when a gap prevents the stitcher from adding rows.
-- During a gesture, submit the latest verified viewport, side preview and pixel size
-  together on the next display refresh. Keep the last verified preview during a gap.
+- As soon as a sample confirms the viewport, submit the viewport, side preview and
+  pixel size together. Keep the last verified preview during a gap.
   Do not estimate image growth from wheel distance or wait for the gesture to end.
 - Press **Return** outside text entry or choose **Scroll** again to fix the length.
   Keep the current viewport in review. Subsequent scrolling leaves the length unchanged.

@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T18:23:55.131Z
+    at: 2026-12-25T19:11:18.493Z
 sources:
   - id: openwiki-source-780f5575b9e81cd6c89beaa0
     resource: repo://apps/rsnap/src/macos/editor.rs

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:59498395cf64fc2ca0c04a0bc4191c14f868ae44a113d9a8ef66a2517a365b05",
+  "pageVersion": "sha256:90558e9abee6f99dd30ed7635898ef76759eb87ce559ba15982d50a1e507a14f",
   "claims": [
     {
       "id": "claim_7302f37d3a0c43ecbe49883b4bb709b9",
@@ -26,7 +26,7 @@
       "evidence": [
         {
           "resource": "repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs#L104-L130",
-          "version": "repo-lines-v1:sha256:2b4ba866d76befe8f98cc03df4c83b428e7f056c7e5444ce947ba38fc321afeb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkNzYzMTM0ZTljNWI0Mzk2NjllMzlkMjJhNzMzNzhkOTAzYTJlZDIwN2NjZDY2MGI5YmNjMjJhZjNkZjVmZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhMmEzYjc2ZTEyY2UxNTM3OWQwNWYyODY5ZGM0ODMyZGU3NTg5MDUzYjQ5YmZmMjM3ZTQyNWM3MjM3ODAxNTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjNWM2ZWYzYmZhZmFkY2E3ZmExY2Q1NDdhZmI4MjQ4Y2YxYmZiNjMwZTJkZjk0MDMwNjkzMDIyMmM1MDI4ODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzOGM2ODM0MmU2YmZjOWUwNzk4NGM4YzA4OTNhZjE5ZWM5Njg1ZThjN2I1NzRhOTljNTM3YzRiNTk5MjM4OWIifQ"
+          "version": "repo-lines-v1:sha256:4a42c0133fceb41e9b69de8a0c292990c66aa69360544419630189808ff4f377:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkNzYzMTM0ZTljNWI0Mzk2NjllMzlkMjJhNzMzNzhkOTAzYTJlZDIwN2NjZDY2MGI5YmNjMjJhZjNkZjVmZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhMmEzYjc2ZTEyY2UxNTM3OWQwNWYyODY5ZGM0ODMyZGU3NTg5MDUzYjQ5YmZmMjM3ZTQyNWM3MjM3ODAxNTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjNWM2ZWYzYmZhZmFkY2E3ZmExY2Q1NDdhZmI4MjQ4Y2YxYmZiNjMwZTJkZjk0MDMwNjkzMDIyMmM1MDI4ODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzOGM2ODM0MmU2YmZjOWUwNzk4NGM4YzA4OTNhZjE5ZWM5Njg1ZThjN2I1NzRhOTljNTM3YzRiNTk5MjM4OWIifQ"
         },
         {
           "resource": "repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs#L34-L50",
@@ -113,7 +113,7 @@
       "statement": "The app uses any existing event-posting access for scrolling. It can also accept direct input inside the selection without requesting additional access.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L310-L324",
+          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L314-L328",
           "version": "repo-lines-v1:sha256:066efb3be63eb8a80948ba3c7171ba17d32bc9b2cb3f61c4600f40edbf3c6b8b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxMTcwNTc2MWU5YmJjOWYyMjNkZTcyMjhhMDM5MmEyNmMwOGFhYzczMzA4NDg4ZTUwNGJhNzExMTJhNjllNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0MjE5YjIyMzllNjE5NGY0NmY2ODhkYjVmM2QwNTNiMTJlYzVlN2QzZmNlMGY5MWJlNWMwMTRkNDNjNmM1ZDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4NGJiMmQ5MjU0MTlhMjZkM2IyZTcxYjcwMzczYjliYjQ0YWMyYmI5NjMyZDliYWIwYzA0NzQ3ZDM2MDc5OGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjMDU4M2I5MTk0NDc3MTUwZjgwOTgzZjdiYjI0OGQ2Njc2YTMyZjI4MjRmMDc4ZDk5NjI1NDU5NzQ0NDcwODEifQ"
         },
         {
@@ -158,7 +158,7 @@
       "evidence": [
         {
           "resource": "repo://apps/rsnap/src/macos/settings.rs#L216-L269",
-          "version": "repo-lines-v1:sha256:1efece7e81d7033bd2d7e183ce9f86f4677236e55a57354304f3246d566d7ed4:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5YzA0NTI2YzlhMTdlMTkxNTU2NWRjZDRiMGU3MTM2NTQ3ODFiMTNmYmEzNTJlZGY4OGYyNjg2YmUwZDExNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM2NmU1Yjc5NGNmOTgwNmU2ZjUwODY0MmJiMTdmZjgzMTdmNmFiNTQwMTIxZTU5MjNkNGUxNWFjNjRjNDVjOWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYjJjN2FjN2E1NWMzNzJiZDBjYTJjNGRiMmI3OWEyOTJhMzNkMDUyNjUyZDVmNmZhOWE3NGJhMTQxNDE3MGQifQ"
+          "version": "repo-lines-v1:sha256:20f7775779039605ed4e45cea6bcf0d7c5c8a7a6b57f86a487fa0863a5c72486:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5YzA0NTI2YzlhMTdlMTkxNTU2NWRjZDRiMGU3MTM2NTQ3ODFiMTNmYmEzNTJlZGY4OGYyNjg2YmUwZDExNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM2NmU1Yjc5NGNmOTgwNmU2ZjUwODY0MmJiMTdmZjgzMTdmNmFiNTQwMTIxZTU5MjNkNGUxNWFjNjRjNDVjOWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYjJjN2FjN2E1NWMzNzJiZDBjYTJjNGRiMmI3OWEyOTJhMzNkMDUyNjUyZDVmNmZhOWE3NGJhMTQxNDE3MGQifQ"
         },
         {
           "resource": "repo://apps/rsnap/src/macos/settings.rs#L460-L469",
@@ -173,6 +173,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-25T18:23:55.131Z"
+    "at": "2026-12-25T19:11:18.493Z"
   }
 }

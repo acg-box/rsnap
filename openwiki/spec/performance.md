@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T18:23:55.131Z
+    at: 2026-12-25T19:11:18.493Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -37,7 +37,7 @@ sources:
     resource: repo://scripts/perf/hud-report.ts
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-25T19:11:18.493Z" }
 ---
 # Rsnap Performance Contract
 
@@ -97,7 +97,7 @@ choose the display-link schedule.
 | 60 Hz | 16.67 ms |
 
 Apply this target to the pointer, HUD, loupe, selection, toolbar and animated controls.
-Use the capture screen's display link to combine pending updates. Pause it when there is no
+Use the capture screen's display link to combine pointer updates. Pause it when there is no
 work. NativeShell drives animations for the controls. Preserve the system Reduce Motion
 preference in Settings.
 
@@ -227,9 +227,9 @@ Primary metrics:
 Required behavior:
 - toolbar backdrop sampling targets the display-bound presentation cadence while scroll capture is
   active and must not intentionally fall to seconds-apart updates
-- target the display refresh rate while new positions are available. Present the viewport,
-  preview and size label together. If registration cannot prove the position, hold the last
-  verified geometry until registration succeeds.
+- target the display refresh rate while new positions are available. Submit each confirmed
+  viewport, preview and size label together. Do not wait for an extra display tick.
+  Keep the last verified geometry if the next sample does not confirm the position.
 - wheel input observed in the same target window but outside the selected viewport, for example in a
   right gutter or page margin, must still drive toolbar and stitch sampling for the selected
   viewport
