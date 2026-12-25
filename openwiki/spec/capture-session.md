@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-24T11:19:51.377Z
+    at: 2026-12-25T16:04:29.341Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -17,6 +17,8 @@ sources:
     resource: repo://apps/rsnap/src/macos/capture/windows.rs
   - id: openwiki-source-621b77884dc0e1fff93ed3ce
     resource: repo://apps/rsnap/src/macos/center.rs
+  - id: openwiki-source-780f5575b9e81cd6c89beaa0
+    resource: repo://apps/rsnap/src/macos/editor.rs
   - id: openwiki-source-e58e4b9690575e5ce49c3aac
     resource: repo://apps/rsnap/src/macos/hover.rs
   - id: openwiki-source-aef67f9cc4fbc36c461c5288
@@ -25,21 +27,29 @@ sources:
     resource: repo://apps/rsnap/src/macos/overlay.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-872973dd9a88d0c6a9c02b2b
+    resource: repo://apps/rsnap/src/macos/overlay/review.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
+  - id: openwiki-source-a559d90c4643fd3afae58e3b
+    resource: repo://apps/rsnap/src/macos/selection.rs
   - id: openwiki-source-b190f13019461e62b45c869f
     resource: repo://apps/rsnap/src/macos/stream.rs
   - id: openwiki-source-fa028fce47030fb1da3e5a7d
     resource: repo://packages/rsnap-capture-core/src/auto_center.rs
+  - id: openwiki-source-c4b7a77255b941df436ee763
+    resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export.rs
+  - id: openwiki-source-c48c9be4d5b0e6c476506eb6
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-a4648eab7f1a0a1162e1e600
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-24T11:19:51.377Z" }
+generated: { by: "codex", at: "2026-12-25T16:04:29.341Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -263,7 +273,9 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 
 - Choose **Scroll** or press **S** on an editable region to start capture. Keep the full overlay
   in place and exclude it from the display capture. Use a fresh filtered image for the first
-  viewport before sending wheel input to the source.
+  viewport before sending wheel input to the source. If the selection already has marks,
+  verify that the page is still aligned. On failure, keep the marked selection open.
+  A selection with removed rows cannot start scroll capture.
 - Wait for the original stream to start and supply a usable frame. Do not switch to separate
   screenshots during startup. See [Scroll Capture Architecture](../decisions/scroll-capture-architecture.md).
 - Keep the interface responsive. If the request is still pending after one second, show the
@@ -272,17 +284,24 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - Stop waiting after 60 seconds. Distinguish a timeout from an error while preparing the first
   image or enabling scroll input. Keep the selection and tell the user to press **S** to retry.
 - With Screen Recording alone, scroll inside the selection. Keep the toolbar interactive.
+  With a drawing tool selected, show the **⌥** hint. Hold **⌥** between strokes to
+  scroll, then release it to draw again with the selected tool.
 - If Rsnap can forward events with existing access, route vertical wheel input to the source
   window below the center of the selection while the overlay is visible and key. Keep the
-  pointer in place. If forwarding is unavailable, use direct scrolling without a prompt.
+  pointer in place and allow scrolling during a stroke. If forwarding is unavailable,
+  use direct scrolling without a prompt.
 - If the identified window moves or changes size, stop gathering rows. Keep the image available
   for copy or save.
 - Wheel deltas move the source viewport. Only verified image overlap can extend the stitched image.
 - Pairwise image registration plus overlap proof between adjacent ordered frames is the
   source of truth for downward scroll progress, viewport reacquisition, and append eligibility.
-- Stitching is downward-only:
-  - downward motion may append committed rows
-  - upward rewind may be observed, but must never append stitched growth
+- Only downward motion can append rows to the stored image. Keep its start fixed.
+  A verified rewind shortens the selected range. Scroll down to restore the excluded
+  rows before adding new ones. Keep at least the first viewport and all active marks.
+  Dim excluded rows at the same preview scale and show the excluded pixel count.
+- **Pen**, **Arrow**, **Text**, **Spotlight**, and **Mosaic** must keep capture active.
+  Anchor each mark to its page coordinates. Preserve undo and redo through review.
+  Suspend drawing when the page has no verified position in the image.
 - After an upward rewind, growth stays blocked until trustworthy proof reacquires the last
   committed viewport and then re-advances past the resume frontier.
 - If pairwise proof is weak, ambiguous, stale, or otherwise not trustworthy, the system must fail
@@ -298,11 +317,14 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
   and any exported growth MUST come from committed stitcher state. The user-visible preview should
   update as proof-backed growth is committed instead of buffering all acceptable growth until the
   end of the gesture.
-- Preview, `Space`, and save/export must all render from the same committed stitched canvas.
-  Provisional or preview-only state must never produce a different clipboard or saved result from
-  what the user sees.
-- When scroll capture is active and Rsnap has keyboard focus, **Space** copies, **⌘S** saves,
-  and **Esc** cancels.
+- Press **Return** outside text entry or choose **Scroll** again to fix the length.
+  Keep the current viewport in review. Subsequent scrolling leaves the length unchanged.
+  **X** or the scissors also finish capture and activate row removal.
+- Use the same selected rows and annotations for preview, review, copy, save, and text
+  recognition. Drain pending frames before fixing the range. Preserve edits in review
+  if direct output fails.
+- Outside text entry, **Space** copies, **⌘S** saves, **R** copies text, and **Esc**
+  cancels an active drawing gesture or closes the capture.
 - Run the deterministic stitcher tests and the focused native scroll smoke before a release
   acceptance run with a touchpad.
 
