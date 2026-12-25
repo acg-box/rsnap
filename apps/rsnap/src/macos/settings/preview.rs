@@ -3,23 +3,23 @@ use std::{
 	cell::RefCell,
 	env, fs,
 	path::{Path, PathBuf},
-	process::{self, Command},
+	process::Command,
 	rc::Rc,
 	time::{Duration, Instant},
 };
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
 use global_hotkey::GlobalHotKeyManager;
-use gpui::{AsyncApp, ScrollHandle, WindowHandle};
-use objc2::MainThreadMarker;
+use nsh_core::platform::Appearance;
 use objc2_app_kit::{
 	NSAppearance, NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-	NSApplication, NSApplicationActivationPolicy, NSView, NSWindow, NSWindowStyleMask,
+	NSWindowStyleMask,
 };
-use objc2_service_management::SMAppServiceStatus;
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
+use smol::Timer;
 
 use crate::macos::{
-	platform,
+	host::{self, Host},
 	settings::{
 		self, CAPTURE_KEY, DEFAULT_HOTKEY, Pane, Settings, Shortcuts, dashboard::ScreenAccess,
 	},
@@ -27,8 +27,7 @@ use crate::macos::{
 };
 
 pub(super) struct Layout {
-	pub(super) scroll: ScrollHandle,
-	pub(super) login_status: Option<SMAppServiceStatus>,
+	pub(super) measured: Option<(Pane, f32)>,
 }
 
 pub(in crate::macos) fn run() -> Result<()> {
@@ -41,81 +40,53 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 	fs::create_dir_all(&dir)?;
 
-	gpui_platform::application().run(move |cx| {
-		let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+	host::run_probe(async move {
+		let keys = Rc::new(RefCell::new(Shortcuts {
+			manager: GlobalHotKeyManager::new()?,
+			capture: Shortcuts::parse(&settings::stored(CAPTURE_KEY, DEFAULT_HOTKEY)),
+		}));
+		let (tx, _rx) = async_channel::unbounded();
+		let updater = Updater::load().map_err(Error::msg)?;
+		let login = match login_status {
+			Some(status) => status,
+			None => smol::unblock(|| unsafe { SMAppService::mainAppService().status() }).await,
+		};
+		let handle = settings::open_settings(keys, tx, updater, Pane::Capture, false);
+		let native = &handle.window;
 
-		app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+		eyre::ensure!(
+			native.isOpaque() && !native.styleMask().contains(NSWindowStyleMask::Resizable),
+			"Settings must be opaque and have a fixed size"
+		);
+		eyre::ensure!(
+			native
+				.standardWindowButton(objc2_app_kit::NSWindowButton::ZoomButton)
+				.is_none_or(|b| !b.isEnabled()),
+			"Settings has an enabled zoom button"
+		);
 
-		cx.spawn(async move |cx| {
-			let result: Result<()> = async {
-				let keys = Rc::new(RefCell::new(Shortcuts {
-					manager: GlobalHotKeyManager::new()?,
-					capture: Shortcuts::parse(&settings::stored(CAPTURE_KEY, DEFAULT_HOTKEY)),
-				}));
-				let (tx, _rx) = async_channel::unbounded();
-				let updater = Updater::load().map_err(Error::msg)?;
-				let h = cx
-					.update(|cx| {
-						settings::open_settings(cx, keys, tx, updater, Pane::Capture, false)
-					})
-					.map_err(Error::msg)?;
-				let native = h
-					.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::window))
-					.map_err(Error::msg)?
-					.ok_or_eyre("Missing settings window")?;
+		let frame = native.frame().size;
 
-				eyre::ensure!(
-					native.isOpaque() && !native.styleMask().contains(NSWindowStyleMask::Resizable),
-					"Settings must be opaque and have a fixed size"
-				);
-				eyre::ensure!(
-					native
-						.standardWindowButton(objc2_app_kit::NSWindowButton::ZoomButton)
-						.is_none_or(|b| !b.isEnabled()),
-					"Settings has an enabled zoom button"
-				);
+		handle
+			.call(|view, h| {
+				view.preview_layout = Some(Layout { measured: None });
+				view.state.login = Some(login);
 
-				let frame = native.frame().size;
-				let scroll = ScrollHandle::new();
+				h.changed();
+			})
+			.map_err(Error::msg)?;
 
-				h.update(cx, |view, _, cx| {
-					view.preview_layout = Some(Layout { scroll: scroll.clone(), login_status });
+		println!("Settings window: {} x {} pt", frame.width, frame.height);
 
-					cx.notify();
-				})
-				.map_err(Error::msg)?;
+		native.setIgnoresMouseEvents(true);
+		native.orderBack(None);
 
-				println!("Settings window: {} x {} pt", frame.width, frame.height);
-
-				native.setIgnoresMouseEvents(true);
-				native.orderBack(None);
-
-				capture_pages(h, cx, &native, &scroll, &dir, guide).await
-			}
-			.await;
-
-			if let Err(e) = result {
-				eprintln!("{e:#}");
-
-				process::exit(1);
-			}
-
-			cx.update(|cx| cx.quit());
-		})
-		.detach();
-	});
-
-	Ok(())
+		capture_pages(&handle, &dir, guide).await
+	})
 }
 
-async fn capture_pages(
-	h: WindowHandle<Settings>,
-	cx: &mut AsyncApp,
-	native: &NSWindow,
-	scroll: &ScrollHandle,
-	dir: &Path,
-	guide: bool,
-) -> Result<()> {
+async fn capture_pages(h: &Host<Settings>, dir: &Path, guide: bool) -> Result<()> {
+	let native = &h.window;
 	let captures = if guide {
 		vec![
 			(
@@ -129,34 +100,34 @@ async fn capture_pages(
 		Pane::ALL.into_iter().map(|pane| (pane, None, pane.key().to_ascii_lowercase())).collect()
 	};
 
-	for (theme, name) in
-		[("light", unsafe { NSAppearanceNameAqua }), ("dark", unsafe { NSAppearanceNameDarkAqua })]
-	{
+	for (theme, name, scheme) in [
+		("light", unsafe { NSAppearanceNameAqua }, Appearance::Light),
+		("dark", unsafe { NSAppearanceNameDarkAqua }, Appearance::Dark),
+	] {
 		let appearance = NSAppearance::appearanceNamed(name);
 
 		native.setAppearance(appearance.as_deref());
 
 		for (pane, access, name) in &captures {
-			h.update(cx, |view, _, cx| {
-				if let Some(access) = access {
-					view.show_getting_started(cx);
+			h.call(|view, h| {
+				view.ui.app.set_appearance(scheme);
 
-					view.screen_access = *access;
+				if let Some(access) = access {
+					view.show_getting_started(h);
+
+					view.state.screen_access = *access;
 				} else {
-					view.select_pane(*pane, cx);
+					view.select_pane(*pane, h);
 				}
 			})
 			.map_err(Error::msg)?;
 
-			settle(h, cx, *pane).await?;
+			let height = settle(h, *pane).await?;
+			let viewport = h.view.bounds().size.height as f32;
 
-			let viewport = scroll.bounds().size.height;
-			let content = scroll.bounds_for_item(0).ok_or_eyre("Missing page content")?;
-			let overflow = scroll.max_offset().y;
+			println!("{theme}-{name}: {height} / {viewport} available");
 
-			println!("{theme}-{name}: {} / {viewport} available", content.size.height);
-
-			eyre::ensure!(overflow == gpui::px(0.), "{theme}-{name} can scroll by {overflow}");
+			eyre::ensure!(height <= viewport, "{theme}-{name} can scroll by {}", height - viewport);
 
 			let status = Command::new("/usr/sbin/screencapture")
 				.args(["-x", "-o", "-l", &native.windowNumber().to_string()])
@@ -165,7 +136,8 @@ async fn capture_pages(
 
 			eyre::ensure!(
 				status.success() && !native.isKeyWindow(),
-				"Could not record the background settings window"
+				"Could not record the background settings window (capture {status}, key={})",
+				native.isKeyWindow()
 			);
 		}
 	}
@@ -173,47 +145,27 @@ async fn capture_pages(
 	Ok(())
 }
 
-async fn settle(h: WindowHandle<Settings>, cx: &mut AsyncApp, pane: Pane) -> Result<()> {
-	let exec = cx.background_executor().clone();
-	let layer = h
-		.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::layer))
-		.map_err(Error::msg)?
-		.ok_or_eyre("Missing window surface")?;
-
-	layer.setNeedsDisplay();
-	layer.displayIfNeeded();
-
+async fn settle(h: &Host<Settings>, pane: Pane) -> Result<f32> {
+	// Wait for a layout on the engine and the 160 ms page transition on AppKit.
 	let deadline = Instant::now() + Duration::from_secs(4);
-	let mut presented = false;
+
+	Timer::after(Duration::from_millis(270)).await;
 
 	loop {
-		exec.timer(Duration::from_millis(20)).await;
-
-		let settled = h
-			.update(cx, |s, _, cx| {
-				let ready = !s.motion.moving();
-
-				cx.notify();
-
-				ready
-			})
-			.map_err(Error::msg)?;
-
-		layer.setNeedsDisplay();
-		layer.displayIfNeeded();
-
-		if settled && presented {
-			break;
+		if let Some((actual, height)) =
+			h.call(|s, _| s.preview_layout.as_ref()?.measured).map_err(Error::msg)?
+			&& actual == pane
+			&& height > 0.
+		{
+			return Ok(height);
 		}
 
-		presented = settled;
-
 		eyre::ensure!(
-			std::time::Instant::now() < deadline,
+			Instant::now() < deadline,
 			"Settings preview did not settle on {}",
 			pane.key()
 		);
-	}
 
-	Ok(())
+		Timer::after(Duration::from_millis(20)).await;
+	}
 }

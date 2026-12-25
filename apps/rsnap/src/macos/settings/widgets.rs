@@ -1,23 +1,27 @@
-//! AppKit controls retain their native tracking, keyboard behavior, and animations.
-use std::{
-	cell::{Cell, RefCell},
-	collections::HashMap,
-};
+//! NSH lays out native controls and drives the segmented selection on its display link.
+use std::{cell::Cell, rc::Rc};
 
-use async_channel::Sender;
-use gpui::{Div, ParentElement as _, Styled as _};
-use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, Message as _, rc::Retained};
-use objc2_app_kit::{
-	NSControl, NSControlSize, NSFont, NSMenuItem, NSPopUpButton, NSSegmentedControl, NSSlider,
-	NSSwitch, NSView,
+use nsh_core::{
+	element,
+	prelude::{
+		self, Element as _, Interactive as _, NativeEvent, ParentElement as _, Styled as _, View,
+		view,
+	},
 };
-use objc2_foundation::{NSObject, NSRect, NSSize, NSString};
+use nsh_platform_macos::{AppView, ComponentContext, FocusDirection, NativeComponent};
+use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained};
+use objc2_app_kit::{
+	NSAutoresizingMaskOptions, NSControl, NSControlSize, NSFont, NSMenuItem, NSPopUpButton,
+	NSSegmentedControl, NSSlider, NSSwitch, NSView,
+};
+use objc2_foundation::{NSObject, NSRect, NSString};
+use serde::{Deserialize, Serialize};
 
 use crate::macos::{
-	localization, platform, selection,
+	host, localization,
 	settings::{
-		dashboard::BODY,
-		motion::{Motion, Track},
+		Change,
+		dashboard::{BODY, CONTROL_HEIGHT, Dashboard},
 		segments::Segments,
 	},
 };
@@ -25,30 +29,22 @@ use crate::macos::{
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
 	#[thread_kind=MainThreadOnly]
-	#[ivars=Action]
-	#[name="RsnapPreferenceControlAction"]
+	#[ivars = ComponentContext]
+	#[name = "RsnapPreferenceControlAction"]
 	struct Target;
 	impl Target {
 		#[unsafe(method(rsnapChange:))]
-		fn changed(&self, sender:&NSControl) {
-			let Action {key, kind, tx} = self.ivars();
-			let change = match kind {
-				Value::Choice(options, _) => {
-					let Some(control) = sender.downcast_ref::<NSSegmentedControl>() else { return };
-					let Some(&(value, _)) = options.get(control.selectedSegment() as usize) else { return };
-					Change::Choice(key, value)
-				},
-				Value::Language(_) => {
-					let Some(control) = sender.downcast_ref::<NSPopUpButton>() else { return };
-					Change::Language(control.selectedTag() as usize)
-				},
-				Value::Switch(_) => {
-					let Some(control) = sender.downcast_ref::<NSSwitch>() else { return };
-					Change::Switch(key, control.state() != 0)
-				},
-				Value::Number(_) => Change::Number(key,sender.doubleValue()),
+		fn changed(&self, sender: &NSControl) {
+			let value = if let Some(c) = sender.downcast_ref::<NSSegmentedControl>() {
+				serde_json::json!(c.selectedSegment())
+			} else if let Some(c) = sender.downcast_ref::<NSPopUpButton>() {
+				serde_json::json!(c.selectedTag())
+			} else if let Some(c) = sender.downcast_ref::<NSSwitch>() {
+				serde_json::json!(c.state() != 0)
+			} else {
+				serde_json::json!(sender.doubleValue())
 			};
-			let _ = tx.try_send(change);
+			self.ivars().emit("change", value);
 		}
 	}
 );
@@ -63,11 +59,19 @@ pub(super) enum Value {
 	Switch(bool),
 	Number(f64),
 }
-impl Value {
-	fn control(self, mtm: MainThreadMarker) -> Retained<NSControl> {
+
+#[derive(Deserialize, Serialize)]
+enum Kind {
+	Choice(Vec<String>, usize),
+	Language(usize),
+	Switch(bool),
+	Number(f64),
+}
+impl Kind {
+	fn control(&self, mtm: MainThreadMarker) -> Retained<NSControl> {
 		match self {
 			Self::Choice(options, index) =>
-				Segments::new(options, index, mtm).into_super().into_super(),
+				Segments::new(options, *index, mtm).into_super().into_super(),
 			Self::Language(_) => {
 				let popup = NSPopUpButton::initWithFrame_pullsDown(
 					NSPopUpButton::alloc(mtm),
@@ -102,175 +106,199 @@ impl Value {
 	}
 }
 
-pub(super) enum Change {
-	Refresh,
-	Choice(&'static str, &'static str),
-	Language(usize),
-	Switch(&'static str, bool),
-	Number(&'static str, f64),
-}
-
-pub(super) struct Widgets {
-	tx: Sender<Change>,
-	entries: RefCell<HashMap<&'static str, Widget>>,
-}
-impl Widgets {
-	pub fn new(tx: Sender<Change>) -> Self {
-		Self { tx, entries: RefCell::new(HashMap::new()) }
-	}
-
-	pub fn finish(&self) {
-		self.entries.borrow_mut().retain(|_, w| w.used.replace(false));
-	}
-
-	pub fn clear(&self) {
-		self.entries.borrow_mut().clear();
-	}
-
-	pub fn click_switch(&self, key: &str) {
-		if let Some(widget) = self.entries.borrow().get(key) {
-			unsafe { widget.control.performClick(None) };
-		}
-	}
-
-	pub fn field(
-		&self,
-		key: &'static str,
-		label: &str,
-		value: Value,
-		enabled: bool,
-		motion: &Motion,
-		dark: bool,
-	) -> Div {
-		let mtm = MainThreadMarker::new().expect("settings on main thread");
-		let mut entries = self.entries.borrow_mut();
-		let widget = entries.entry(key).or_insert_with(|| {
-			let control = value.control(mtm);
-			let target: Retained<Target> = unsafe {
-				objc2::msg_send![
-					super(Target::alloc(mtm).set_ivars(Action {
-						key,
-						kind: value,
-						tx: self.tx.clone()
-					})),
-					init
-				]
-			};
-
-			control.setControlSize(match value {
-				Value::Choice(..) | Value::Language(_) => NSControlSize::Small,
-				Value::Switch(_) => NSControlSize::Mini,
-				Value::Number(_) => NSControlSize::Regular,
-			});
-			control.setFont(Some(&NSFont::systemFontOfSize(BODY.into())));
-
-			unsafe {
-				control.setTarget(Some(&target));
-				control.setAction(Some(objc2::sel!(rsnapChange:)));
-
-				let _: () =
-					objc2::msg_send![&*control,setAccessibilityLabel:&*NSString::from_str(label)];
-			}
-
-			Widget { control, _target: target, used: Cell::new(true) }
-		});
-
-		widget.used.set(true);
-
-		let control = &widget.control;
-
-		control.setEnabled(enabled);
-
-		let (w, h) = match value {
-			Value::Choice(_, index) => {
-				let c = control.downcast_ref::<Segments>().expect("segmented preference");
-
-				if c.selectedSegment() != index as isize {
-					c.setSelectedSegment(index as isize);
-				}
-
-				c.update(motion.value(key, Track::Selection, index as f32), dark, enabled)
-			},
-			Value::Language(index) => {
-				let popup = control.downcast_ref::<NSPopUpButton>().expect("language preference");
-
-				if popup.selectedTag() != index as isize {
-					popup.selectItemWithTag(index as isize);
-				}
-
-				(156., 24.)
-			},
-			Value::Switch(on) => {
-				let c = control.downcast_ref::<NSSwitch>().expect("switch preference");
-
-				if (c.state() != 0) != on {
-					c.setState(isize::from(on));
-				}
-
-				// Before attachment AppKit reports the regular switch size for every control size.
-				let size = if c.window().is_some() {
-					c.sizeThatFits(NSSize::new(36., 16.))
-				} else {
-					NSSize::new(36., 16.)
-				};
-
-				(size.width.ceil() as f32, size.height.ceil() as f32)
-			},
-			Value::Number(v) => {
-				if (control.doubleValue() - v).abs() > f64::EPSILON {
-					control.setDoubleValue(v);
-				}
-
-				(135., 22.)
-			},
-		};
-
-		place(control.retain().into_super(), w, h, motion.page())
-	}
-}
-
-struct Action {
-	key: &'static str,
-	kind: Value,
-	tx: Sender<Change>,
+#[derive(Deserialize, Serialize)]
+struct Spec {
+	title: String,
+	enabled: bool,
+	dark: bool,
+	kind: Kind,
 }
 
 struct Widget {
-	control: Retained<NSControl>,
-	_target: Retained<Target>,
-	used: Cell<bool>,
+	container: Retained<NSView>,
+	target: Retained<Target>,
+	control: Option<Retained<NSControl>>,
+	dark: bool,
+	position: Cell<Option<f32>>,
 }
-impl Drop for Widget {
-	fn drop(&mut self) {
-		self.control.removeFromSuperview();
+impl Widget {
+	fn create(&self, spec: &Spec) -> Retained<NSControl> {
+		let control = spec.kind.control(host::main_thread());
+
+		control.setControlSize(match spec.kind {
+			Kind::Choice(..) | Kind::Language(_) => NSControlSize::Small,
+			Kind::Switch(_) => NSControlSize::Mini,
+			Kind::Number(_) => NSControlSize::Regular,
+		});
+		control.setFont(Some(&NSFont::systemFontOfSize(BODY.into())));
+
+		unsafe {
+			control.setTarget(Some(&self.target));
+			control.setAction(Some(objc2::sel!(rsnapChange:)));
+
+			let _: () =
+				objc2::msg_send![&*control,setAccessibilityLabel:&*NSString::from_str(&spec.title)];
+		}
+
+		if let Kind::Choice(..) = spec.kind {
+			self.target.ivars().set_size(control.frame().size.width as f32, CONTROL_HEIGHT);
+		}
+
+		control.setFrame(self.container.bounds());
+		control.setAutoresizingMask(
+			NSAutoresizingMaskOptions::ViewWidthSizable
+				| NSAutoresizingMaskOptions::ViewHeightSizable,
+		);
+		self.container.addSubview(&control);
+
+		control
+	}
+
+	fn apply(&mut self, spec: Spec) {
+		if self.control.is_none() {
+			self.control = Some(self.create(&spec));
+		}
+
+		let Some(control) = self.control.as_ref() else {
+			return;
+		};
+
+		self.dark = spec.dark;
+
+		control.setEnabled(spec.enabled);
+
+		match spec.kind {
+			Kind::Choice(_, index) =>
+				if let Some(c) = control.downcast_ref::<Segments>() {
+					if c.selectedSegment() != index as isize {
+						c.setSelectedSegment(index as isize);
+					}
+
+					c.update(self.position.get().unwrap_or(index as f32), spec.dark, spec.enabled);
+				},
+			Kind::Language(index) => {
+				if let Some(c) = control.downcast_ref::<NSPopUpButton>()
+					&& c.selectedTag() != index as isize
+				{
+					c.selectItemWithTag(index as isize);
+				}
+			},
+			Kind::Switch(on) => {
+				if let Some(c) = control.downcast_ref::<NSSwitch>()
+					&& (c.state() != 0) != on
+				{
+					c.setState(isize::from(on));
+				}
+			},
+			Kind::Number(level) =>
+				if (control.doubleValue() - level).abs() > f64::EPSILON {
+					control.setDoubleValue(level);
+				},
+		}
 	}
 }
 
-pub(super) fn place(view: Retained<NSView>, width: f32, height: f32, alpha: f32) -> Div {
-	gpui::div().w(gpui::px(width)).h(gpui::px(height)).flex_none().child(
-		gpui::canvas(
-			|_, _, _| (),
-			move |b, _, window, _| {
-				let Some(parent) = platform::native_view(window) else { return };
+impl NativeComponent for Widget {
+	fn view(&self) -> Retained<NSView> {
+		self.container.clone()
+	}
 
-				if unsafe { view.superview() }.is_none() {
-					parent.addSubview(&view);
-				}
+	fn set_prop(&mut self, name: &str, value: Option<&serde_json::Value>) {
+		if name == "spec"
+			&& let Some(value) = value
+			&& let Ok(spec) = serde_json::from_value(value.clone())
+		{
+			self.apply(spec);
+		}
+	}
 
-				let x = f64::from(f32::from(b.origin.x));
-				let y = f64::from(f32::from(b.origin.y));
-				let h = f64::from(f32::from(b.size.height));
-				let y = if parent.isFlipped() { y } else { parent.bounds().size.height - y - h };
-				let next = selection::rect(x, y, f64::from(f32::from(b.size.width)), h);
+	fn set_animated_number(&mut self, name: &str, value: f64) {
+		if name != "position" {
+			return;
+		}
 
-				if view.frame() != next {
-					view.setFrame(next);
+		self.position.set(Some(value as f32));
+
+		if let Some(segments) = self.control.as_ref().and_then(|c| c.downcast_ref::<Segments>()) {
+			segments.update(value as f32, self.dark, segments.isEnabled());
+		}
+	}
+
+	fn focus(&mut self, _: FocusDirection) -> bool {
+		self.control
+			.as_ref()
+			.is_some_and(|c| c.window().is_some_and(|w| w.makeFirstResponder(Some(c))))
+	}
+}
+
+impl Dashboard {
+	pub(super) fn field(
+		&self,
+		key: &'static str,
+		title: &str,
+		value: Value,
+		enabled: bool,
+	) -> View {
+		let kind = match value {
+			Value::Choice(options, index) =>
+				Kind::Choice(options.iter().map(|(_, label)| label().to_owned()).collect(), index),
+			Value::Language(index) => Kind::Language(index),
+			Value::Switch(on) => Kind::Switch(on),
+			Value::Number(level) => Kind::Number(level),
+		};
+		let tx = self.actions.clone();
+		let spec = Spec { title: title.to_owned(), enabled, dark: self.dark, kind };
+		let control = element::native("RsnapControl")
+			.key(format!("{key}-{}", localization::selected()))
+			.focusable(enabled)
+			.prop("spec", serde_json::json!(spec))
+			.on_native_event(move |event: &NativeEvent| {
+				let data = &event.data;
+				let change = match value {
+					Value::Choice(options, _) => data
+						.as_u64()
+						.and_then(|index| options.get(index as usize))
+						.map(|(option, _)| Change::Choice(key, option)),
+					Value::Language(_) =>
+						data.as_u64().map(|index| Change::Language(index as usize)),
+					Value::Switch(_) => data.as_bool().map(|on| Change::Switch(key, on)),
+					Value::Number(_) => data.as_f64().map(|level| Change::Number(key, level)),
+				};
+
+				if let Some(change) = change {
+					let _ = tx.try_send(change);
 				}
-				if (view.alphaValue() - f64::from(alpha)).abs() > 0.001 {
-					view.setAlphaValue(alpha.into());
-				}
-			},
-		)
-		.size_full(),
-	)
+			})
+			.flex_none();
+		let control = match value {
+			Value::Choice(_, index) => control
+				.h(prelude::px(CONTROL_HEIGHT))
+				.bind_animated_prop("position", &self.motion.selection(key, index as f32)),
+			Value::Language(_) => control.w(prelude::px(156.)).h(prelude::px(24.)),
+			Value::Number(_) => control.w(prelude::px(135.)).h(prelude::px(22.)),
+			Value::Switch(_) => control.w(prelude::px(36.)).h(prelude::px(16.)),
+		};
+
+		view().flex_none().items_end().child(control)
+	}
+}
+
+pub(super) fn register(app: &AppView) {
+	app.register_component(
+		"RsnapControl",
+		Rc::new(|context| {
+			let mtm = host::main_thread();
+			let container = NSView::initWithFrame(NSView::alloc(mtm), NSRect::ZERO);
+			let target =
+				unsafe { objc2::msg_send![super(Target::alloc(mtm).set_ivars(context)), init] };
+
+			Box::new(Widget {
+				container,
+				target,
+				control: None,
+				dark: false,
+				position: Cell::new(None),
+			})
+		}),
+	);
 }

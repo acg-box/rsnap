@@ -1,4 +1,4 @@
-//! GPUI owns the event loop. macOS delivers system events and capture frames.
+//! AppKit handles the menu bar and system events. NSH hosts the Rust views.
 #[macro_use]
 mod localization;
 mod capture;
@@ -8,6 +8,7 @@ mod export;
 mod foreground;
 mod frame_effect;
 mod hdr;
+mod host;
 mod hover;
 mod identity;
 mod login_item;
@@ -21,6 +22,7 @@ mod selection;
 mod settings;
 mod status;
 mod stream;
+mod surface;
 mod updater;
 
 pub(crate) use identity::production_launch;
@@ -32,20 +34,37 @@ use color_eyre::eyre::{
 	Error, {self},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
-use gpui::{
-	App, AppContext as _, AsyncApp, Bounds, WindowBackgroundAppearance, WindowBounds, WindowHandle,
-	WindowKind, WindowOptions,
+use objc2::{
+	DefinedClass as _, MainThreadMarker, MainThreadOnly,
+	rc::Retained,
+	runtime::{NSObject, NSObjectProtocol, ProtocolObject},
 };
-use objc2::{MainThreadMarker, Message};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWorkspace};
+use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSWorkspace};
 use objc2_core_graphics::CGPreflightScreenCaptureAccess;
 use objc2_foundation::{NSString, NSURL};
 
+use host::Host;
 use ocr::{ARGUMENT, paddle};
 use overlay::{Overlay, Recovery};
 use settings::{Pane, SelectionKeys, Settings, Shortcuts};
 use status::StatusMenu;
 use updater::Updater;
+
+objc2::define_class!(
+	#[unsafe(super(NSObject))]
+	#[thread_kind=MainThreadOnly]
+	#[name = "RsnapAppDelegate"]
+	#[ivars = Sender<Command>]
+	struct AppDelegate;
+	unsafe impl NSObjectProtocol for AppDelegate {}
+	unsafe impl NSApplicationDelegate for AppDelegate {
+		#[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+		fn reopen(&self, _: &NSApplication, _: bool) -> bool {
+			let _ = self.ivars().try_send(Command::Settings(None));
+			false
+		}
+	}
+);
 
 #[derive(Clone, Copy)]
 enum Command {
@@ -56,6 +75,7 @@ enum Command {
 	OpenFolder,
 	ShortcutsChanged,
 	LanguageChanged,
+	ModelsChanged,
 	Update,
 	Quit,
 }
@@ -108,34 +128,24 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 		onboarding::set_pending(true);
 	}
 
-	let app = gpui_platform::application();
+	let app = host::application();
 	let (tx, rx) = async_channel::unbounded();
-	let reopen = tx.clone();
+	let delegate: Retained<AppDelegate> = unsafe {
+		objc2::msg_send![super(AppDelegate::alloc(host::main_thread()).set_ivars(tx.clone())), init]
+	};
 
-	app.on_reopen(move |_| {
-		let _ = reopen.try_send(Command::Settings(None));
-	});
-	app.run(move |cx| {
-		let mtm = MainThreadMarker::new().expect("GPUI runs on the main thread");
-		let app = NSApplication::sharedApplication(mtm);
+	app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
 
-		app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+	status::install_app_menus();
 
-		status::install_app_menus(cx);
+	start(tx, rx)?;
 
-		if let Err(error) = start(cx, tx, rx) {
-			tracing::error!(%error, "Cannot start Rsnap");
-
-			eprintln!("Cannot start Rsnap: {error}");
-
-			cx.quit();
-		}
-	});
+	app.run();
 
 	Ok(())
 }
 
-fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result<()> {
+fn start(tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result<()> {
 	foreground::register_fonts()?;
 
 	let updater = Updater::load().unwrap_or_else(|error| {
@@ -148,23 +158,22 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 
 	listen_for_hotkeys(tx.clone());
 
-	cx.spawn(async move |cx| {
-		let mut overlay: Option<WindowHandle<Overlay>> = None;
-		let mut preferences: Option<WindowHandle<Settings>> = None;
+	host::on_main(async move {
+		let mut overlay: Option<Rc<Host<Overlay>>> = None;
+		let mut preferences: Option<Rc<Host<Settings>>> = None;
 
 		while let Ok(mut command) = rx.recv().await {
 			if let Command::Hotkey(id) = command {
 				if let Some(event) = SelectionKeys::event(id) {
-					if let Some(w) = overlay {
-						let _ = w.update(cx, |overlay, w, cx| overlay.selection_key(event, w, cx));
+					if let Some(w) = &overlay {
+						let _ = w.call(|overlay, host| overlay.selection_key(event, host));
 					}
 
 					continue;
 				}
 
-				if preferences.is_some_and(|w| {
-					w.update(cx, |settings, _, cx| settings.record_registered(id, cx))
-						.unwrap_or(false)
+				if preferences.as_ref().is_some_and(|w| {
+					w.call(|settings, host| settings.record_registered(id, host)).unwrap_or(false)
 				}) {
 					continue;
 				}
@@ -177,7 +186,10 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 			}
 
 			if matches!(command, Command::Capture) {
-				if overlay.is_some_and(|w| w.update(cx, Overlay::resume_capture).unwrap_or(false)) {
+				if overlay
+					.as_ref()
+					.is_some_and(|w| w.call(Overlay::resume_capture).unwrap_or(false))
+				{
 					continue;
 				}
 				if !CGPreflightScreenCaptureAccess() {
@@ -188,12 +200,16 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 			match command {
 				Command::Hotkey(_) => unreachable!(),
 				Command::Quit => {
-					cx.update(|cx| cx.quit());
+					NSApplication::sharedApplication(host::main_thread()).terminate(None);
 
 					break;
 				},
 				Command::ShortcutsChanged => tray.refresh(&shortcuts.borrow()),
-				Command::LanguageChanged => cx.update(|cx| tray.update_language(cx)),
+				Command::LanguageChanged => tray.update_language(),
+				Command::ModelsChanged =>
+					if let Some(settings) = &preferences {
+						let _ = settings.call(|_, h| h.changed());
+					},
 				Command::OpenFolder =>
 					if let Ok(dir) = platform::output_directory() {
 						NSWorkspace::sharedWorkspace().openURL(
@@ -210,19 +226,16 @@ fn start(cx: &mut App, tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre
 				Command::Settings(_) | Command::GettingStarted => {
 					let pane = if let Command::Settings(pane) = command { pane } else { None };
 
-					cx.update(|cx| {
-						settings::show(
-							cx,
-							&mut preferences,
-							pane,
-							matches!(command, Command::GettingStarted),
-							shortcuts.clone(),
-							tx.clone(),
-							updater.clone(),
-						)
-					});
+					settings::show(
+						&mut preferences,
+						pane,
+						matches!(command, Command::GettingStarted),
+						shortcuts.clone(),
+						tx.clone(),
+						updater.clone(),
+					);
 				},
-				Command::Capture => match acquire_overlay(&shortcuts, cx).await {
+				Command::Capture => match acquire_overlay(&shortcuts).await {
 					Ok(w) => {
 						tray.show_capture_error(None);
 
@@ -254,15 +267,7 @@ fn listen_for_hotkeys(tx: Sender<Command>) {
 	}
 }
 
-async fn acquire_overlay(
-	shortcuts: &Rc<RefCell<Shortcuts>>,
-	cx: &mut AsyncApp,
-) -> std::result::Result<WindowHandle<Overlay>, String> {
-	let window_error = |e| {
-		tracing::warn!(%e, "Capture window unavailable");
-
-		t!("Could not open the screenshot window. Try again.").to_owned()
-	};
+async fn acquire_overlay(shortcuts: &Rc<RefCell<Shortcuts>>) -> Result<Rc<Host<Overlay>>, String> {
 	let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
 	let capture_error = |e: String| {
 		tracing::warn!(%e, "Screen capture failed");
@@ -273,74 +278,35 @@ async fn acquire_overlay(
 		MainThreadMarker::new().expect("capture starts on the main thread"),
 	)
 	.map_err(capture_error)?;
-	let handle = cx.update(|cx| {
-		let display = cx
-			.displays()
-			.into_iter()
-			.find(|d| u64::from(d.id()) == u64::from(frame.monitor.id))
-			.ok_or_else(|| t!("The selected display disconnected.").to_owned())?;
-		let bounds = Bounds::new(
-			Default::default(),
-			gpui::size(gpui::px(frame.monitor.width as f32), gpui::px(frame.monitor.height as f32)),
-		);
-		let options = WindowOptions {
-			display_id: Some(display.id()),
-			window_bounds: Some(WindowBounds::Windowed(bounds)),
-			titlebar: None,
-			kind: WindowKind::PopUp,
-			is_movable: false,
-			is_resizable: false,
-			is_minimizable: false,
-			focus: false,
-			show: false,
-			window_background: WindowBackgroundAppearance::Transparent,
-			..Default::default()
-		};
-
-		cx.open_window(options, |w, cx| cx.new(|cx| Overlay::new(frame, previous, w, cx)))
-			.map_err(window_error)
-	})?;
-	let (native, surface) = handle
-		.update(cx, |_, w, _| {
-			let view = platform::native_view(w)?;
-
-			Some((view.window()?, Message::retain(view)))
-		})
-		.map_err(window_error)?
-		.ok_or_else(|| t!("The capture window was closed."))?;
+	let handle = overlay::open(frame, previous)?;
 	// Leave the source app's keyboard and transient menus alone until the still is ready.
-	let prepared = prepare.await.map_err(capture_error).and_then(|frame| {
-		if native.screen().and_then(|s| capture::display_id(&s)) != Some(frame.monitor.id) {
-			return Err(t!("The selected display disconnected.").to_owned());
-		}
+	let prepared = prepare.await.map_err(capture_error)?;
 
-		let keys = SelectionKeys::register(shortcuts)?;
-		let recovery = Recovery::arm().map_err(|e| {
-			tracing::warn!(%e, "Screenshot recovery unavailable");
+	if handle.window.screen().and_then(|screen| capture::display_id(&screen))
+		!= Some(prepared.monitor.id)
+	{
+		return Err(t!("The selected display disconnected.").to_owned());
+	}
 
-			t!("Could not open the screenshot window. Try again.").to_owned()
-		})?;
+	let keys = SelectionKeys::register(shortcuts)?;
+	let recovery = Recovery::arm().map_err(|e| {
+		tracing::warn!(%e,"Screenshot recovery unavailable");
 
-		Ok((frame, keys, recovery))
-	});
-	let (frame, keys, recovery) = prepared.inspect_err(|_| {
-		let _ = handle.update(cx, |_, window, _| window.remove_window());
+		t!("Could not open the screenshot window. Try again.").to_owned()
 	})?;
 
 	handle
-		.update(cx, |overlay, _, _| overlay.prepare_selection(frame, Some((keys, recovery))))
-		.map_err(window_error)?;
+		.call(|overlay, host| {
+			overlay.prepare_selection(prepared, Some((keys, recovery)));
 
-	// AppKit reports a resize and move synchronously. GPUI must be able to receive both.
-	platform::configure_overlay(&native, &surface);
+			platform::configure_overlay(&host.window, &host.view);
 
-	handle
-		.update(cx, |overlay, window, cx| {
-			overlay.present(window, cx);
+			overlay.present(host)?;
+			overlay.listen(host);
 
-			overlay.listen(window, cx)
+			Ok::<_, String>(())
 		})
-		.map_err(window_error)?;
+		.map_err(|_| t!("The capture window was closed.").to_owned())??;
 
 	Ok(handle)
 }

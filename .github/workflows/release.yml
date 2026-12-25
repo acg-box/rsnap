@@ -122,10 +122,6 @@ jobs:
           test "$(uname -m)" = "arm64"
           sw_vers
           xcodebuild -version
-          if ! xcrun --sdk macosx metal --version; then
-            xcodebuild -downloadComponent MetalToolchain
-            xcrun --sdk macosx metal --version
-          fi
 
       - name: Install cargo-make
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3

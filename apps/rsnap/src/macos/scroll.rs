@@ -8,15 +8,15 @@ use std::{
 };
 
 use async_channel::{Receiver, Sender};
-use gpui::{RenderImage, Task, Window};
 use image::RgbaImage;
+use objc2_app_kit::NSView;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
-use smol::{Timer, future};
+use smol::{Task, Timer, future};
 
 use crate::macos::{
 	capture::{self, HdrRegion},
-	editor, hdr,
+	hdr,
 	material::Frame,
 	stream::{Latest, LiveFeed},
 };
@@ -75,6 +75,7 @@ impl ScrollImages {
 }
 
 pub(super) struct ScrollCapture {
+	pub region: RectPoints,
 	pub stitcher: Arc<Mutex<ScrollImages>>,
 	pub preview: Preview,
 	pub hint: Hint,
@@ -89,14 +90,16 @@ impl ScrollCapture {
 	pub fn begin(
 		stitcher: ScrollImages,
 		selection: GlobalRect,
+		region: RectPoints,
 		toolbar: Frame,
 		monitor: MonitorRect,
-		w: &Window,
+		w: &NSView,
 	) -> Result<Self, &'static str> {
-		let preview = Preview::new(&stitcher.sdr);
+		let preview = Preview::new(&stitcher.sdr)?;
 		let input = input::WheelInput::begin(w, selection, toolbar, monitor)?;
 
 		Ok(Self {
+			region,
 			preview,
 			hint: Hint::Quiet,
 			hint_timer: None,
@@ -108,7 +111,7 @@ impl ScrollCapture {
 
 #[derive(Clone)]
 pub(super) struct Preview {
-	pub image: Arc<RenderImage>,
+	pub image: CFRetained<CGImage>,
 	pub dimensions: (u32, u32),
 	pub aligned: bool,
 	pub top: u32,
@@ -121,16 +124,16 @@ impl Preview {
 		(width, (self.top + self.viewport_height).max(annotated_end).min(rows))
 	}
 
-	fn new(stitcher: &ScrollStitchSession) -> Self {
+	fn new(stitcher: &ScrollStitchSession) -> Result<Self, &'static str> {
 		let top = stitcher.current_viewport_top_y() as u32;
 
-		Self {
-			image: editor::render_image(stitcher.preview().clone()),
+		Ok(Self {
+			image: hdr::sdr_layer(stitcher.preview()).map_err(|_| "Invalid scroll preview")?,
 			dimensions: stitcher.export().dimensions(),
 			aligned: stitcher.viewport_aligned(),
 			top,
 			viewport_height: stitcher.viewport_end() - top,
-		}
+		})
 	}
 }
 
@@ -301,8 +304,11 @@ pub(super) async fn observe(
 	let (tx, samples) = async_channel::bounded(depth);
 	let wake = frames.wake.clone();
 	let _reader = smol::spawn(frames.read(crop, tx, updates.clone()));
+	// Image registration can exceed one refresh interval on a Retina display.
+	// Keep the stream reader free to crop the next overlap while it runs.
+	let output = updates.clone();
 
-	register_samples(samples, stitcher, preview, &updates).await;
+	smol::unblock(move || register_samples(samples, stitcher, preview, &output)).await;
 
 	if !wake.is_closed() {
 		let _ = updates.force_send(Update::SourceChanged);
@@ -341,15 +347,13 @@ fn selection_signature(
 	Some(hash)
 }
 
-async fn register_samples(
+fn register_samples(
 	samples: Receiver<Sample>,
 	stitcher: Arc<Mutex<ScrollImages>>,
 	mut preview: Preview,
 	updates: &Sender<Update>,
 ) {
-	let mut published = Instant::now();
-
-	while let Ok(sample) = samples.recv().await {
+	while let Ok(sample) = samples.recv_blocking() {
 		let Ok(mut images) = stitcher.lock() else { break };
 
 		images.register(sample);
@@ -357,14 +361,11 @@ async fn register_samples(
 		let sdr = &images.sdr;
 
 		if preview.dimensions != sdr.export().dimensions() {
-			// Coalesce costly image copies when behind. Rewinding only moves
-			// the crop on the existing texture, so publish every verified shift.
-			if !samples.is_empty() && published.elapsed() < Duration::from_millis(16) {
-				continue;
-			}
+			// Render one immutable thumbnail for the latest registered page.
+			// Scrolling back only changes the visible rows of this image.
+			let Ok(next) = Preview::new(sdr) else { break };
 
-			preview = Preview::new(sdr);
-			published = Instant::now();
+			preview = next;
 		} else if preview.aligned != sdr.viewport_aligned()
 			|| preview.top != sdr.current_viewport_top_y() as u32
 		{
@@ -440,7 +441,7 @@ mod tests {
 		for y in [121, 237, 351, 237, 121, 0, 117, 238, 351, 402] {
 			sdr.observe(frame(y)).unwrap();
 
-			let preview = Preview::new(&sdr);
+			let preview = Preview::new(&sdr).unwrap();
 
 			for mark in [0, 391, 720] {
 				let dimensions = preview.selected_dimensions(mark);
@@ -468,7 +469,7 @@ mod tests {
 		});
 		let viewport = |y| imageops::crop_imm(&page, 0, y, 256, 240).to_image();
 		let sdr = ScrollStitchSession::new(viewport(0), 64).unwrap();
-		let preview = Preview::new(&sdr);
+		let preview = Preview::new(&sdr).unwrap();
 		let stitcher = Arc::new(Mutex::new(ScrollImages { sdr, hdr: None }));
 		let (updates, result) = async_channel::bounded(1);
 		let (tx, samples) = async_channel::bounded(1);
@@ -488,10 +489,11 @@ mod tests {
 			assert!(last.enqueue(&tx, wake.is_closed()).await);
 			assert!(wake.recv().await.is_err());
 		};
+		let images = stitcher.clone();
 
 		smol::block_on(future::zip(
 			reader,
-			scroll::register_samples(samples, stitcher.clone(), preview, &updates),
+			smol::unblock(move || scroll::register_samples(samples, images, preview, &updates)),
 		));
 
 		assert_eq!(stitcher.lock().unwrap().sdr.export_snapshot().as_image(), &page);

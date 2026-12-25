@@ -31,15 +31,16 @@ tracing-subscriber = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 async-channel            = { workspace = true }
+async-task               = { workspace = true }
 block2                   = { workspace = true }
 dispatch2                = { workspace = true }
 global-hotkey            = { workspace = true }
-gpui                     = { workspace = true }
-gpui_platform            = { workspace = true, features = ["font-kit"] }
 image                    = { workspace = true }
 libc                     = { workspace = true }
+nsh-core                 = { workspace = true }
+nsh-platform-macos       = { workspace = true }
 objc2                    = { workspace = true }
-objc2-app-kit            = { workspace = true, features = ["NSAccessibility", "NSActionCell", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSColor", "NSColorPanel", "NSColorSpace", "NSColorWell", "NSControl", "NSCursor", "NSEvent", "NSFont", "NSFontDescriptor", "NSGlassEffectView", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSPopUpButton", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSSegmentedCell", "NSSegmentedControl", "NSSlider", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSSwitch", "NSTextField", "NSTrackingArea", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core", "std"] }
+objc2-app-kit            = { workspace = true, features = ["NSAccessibility", "NSActionCell", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSColor", "NSColorPanel", "NSColorSpace", "NSColorWell", "NSControl", "NSCursor", "NSEvent", "NSFont", "NSFontDescriptor", "NSGlassEffectView", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSPopUpButton", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSSegmentedCell", "NSSegmentedControl", "NSSlider", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSSwitch", "NSTextField", "NSTextInputClient", "NSTextInputContext", "NSTrackingArea", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core", "std"] }
 objc2-core-foundation    = { workspace = true }
 objc2-core-graphics      = { workspace = true }
 objc2-core-image         = { workspace = true, features = ["CIContext", "CIImage", "objc2-core-foundation", "objc2-core-graphics", "std"] }
@@ -53,7 +54,6 @@ objc2-service-management = { workspace = true }
 objc2-vision             = { workspace = true, features = ["VNGenerateForegroundInstanceMaskRequest", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-video", "std"] }
 oslog                    = { workspace = true }
 pure-onnx-ocr            = { workspace = true }
-raw-window-handle        = { workspace = true }
 rayon                    = { workspace = true }
 rsnap-capture-core       = { workspace = true }
 serde_json               = { workspace = true }

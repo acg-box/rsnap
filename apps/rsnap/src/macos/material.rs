@@ -1,4 +1,4 @@
-//! Native views compose the desktop, selection, and glass under GPUI's input surface.
+//! Native views compose the desktop, selection, and glass under the capture canvas.
 #[cfg(any(debug_assertions, feature = "hud-bench"))] pub(super) mod verify;
 #[cfg(any(debug_assertions, feature = "hud-bench"))] pub(super) mod window_test;
 
@@ -8,12 +8,10 @@ mod viewport;
 
 pub(super) use classic::ClassicStyle;
 
-pub(in crate::macos) use live::sampling_halo_rings;
-
 use std::cell::RefCell;
 
-use gpui::{Hsla, Window};
 use image::imageops;
+use nsh_core::color::{self, Hsla};
 use objc2::{
 	AnyThread as _, MainThreadMarker, MainThreadOnly,
 	rc::{Allocated, Retained},
@@ -39,7 +37,7 @@ pub(super) type Frame = (f32, f32, f32, f32);
 pub(super) enum Backdrop<'a> {
 	Live,
 	Frozen(&'a CGImage),
-	Scrolling(&'a CGImage, Option<ScreenPixels>),
+	Scrolling(&'a CGImage, Option<(ScreenPixels, RectPoints)>),
 }
 
 pub(super) struct Material {
@@ -58,21 +56,24 @@ pub(super) struct Material {
 	pub liquid: bool,
 }
 impl Material {
-	pub fn new(window: &Window, sampling_scale: Option<f64>) -> Option<Self> {
-		let metal = platform::native_view(window)?;
-		let parent = unsafe { metal.superview() }?;
+	pub fn new(canvas: &NSView, sampling_scale: Option<f64>) -> Option<Self> {
+		let parent = unsafe { canvas.superview() }?;
 		let mtm = MainThreadMarker::new()?;
-		let backing = NSImageView::initWithFrame(NSImageView::alloc(mtm), metal.frame());
+		let backing = NSImageView::initWithFrame(NSImageView::alloc(mtm), canvas.frame());
 
 		backing.setImageScaling(NSImageScaling::ScaleAxesIndependently);
-		parent.addSubview_positioned_relativeTo(&backing, NSWindowOrderingMode::Below, Some(metal));
+		parent.addSubview_positioned_relativeTo(
+			&backing,
+			NSWindowOrderingMode::Below,
+			Some(canvas),
+		);
 
-		let selection = SelectionView::new(metal.frame(), mtm);
+		let selection = SelectionView::new(canvas.frame(), mtm);
 
 		parent.addSubview_positioned_relativeTo(
 			&selection,
 			NSWindowOrderingMode::Below,
-			Some(metal),
+			Some(canvas),
 		);
 
 		let hover = super::hover::Hover::new(&selection);
@@ -87,25 +88,25 @@ impl Material {
 		);
 		let l = v * (1. - s * 0.5);
 		let sat = if l <= 0. || l >= 1. { 0. } else { (v - l) / l.min(1. - l) };
-		let tint = gpui::hsla(h as f32, sat as f32, l as f32, 1.);
+		let tint = color::hsla(h as f32, sat as f32, l as f32, 1.);
 		let glass = class.filter(|_| enabled).map(|class| {
 			let tint = (t > 0.).then(|| tint_color(t * if clear { 0.38 } else { 0.12 }));
 
-			LiquidGlass::new(class, metal, &parent, clear, tint.as_deref(), mtm)
+			LiquidGlass::new(class, canvas, &parent, clear, tint.as_deref(), mtm)
 		});
 		let classic = (enabled && class.is_none())
-			.then(|| classic::ClassicGlass::new(&parent, metal, ClassicStyle::read()));
+			.then(|| classic::ClassicGlass::new(&parent, canvas, ClassicStyle::read()));
 		let sampling_halo =
 			sampling_scale.map(|scale| (selection.layer().expect("layer-backed selection"), scale));
 		let live_chrome = live::LiveChrome::new(
 			&parent,
-			metal,
+			canvas,
 			mtm,
 			sampling_halo.as_ref().map(|(layer, scale)| (&**layer, *scale)),
 		)?;
 		let foreground = super::foreground::Foreground::new(mtm);
 
-		metal.addSubview(&foreground);
+		canvas.addSubview(&foreground);
 
 		Some(Self {
 			appearance: None,
@@ -124,20 +125,18 @@ impl Material {
 		})
 	}
 
-	pub fn begin_live(&mut self, window: &Window) {
+	pub fn begin_live(&mut self, canvas: &NSView) {
 		let Some(glass) = &self.glass else { return };
 
 		if self.clear {
 			self.appearance = self.backing.window().and_then(PickerAppearance::acquire);
 		}
 
-		let Some(view) = platform::native_view(window).and_then(|metal| {
-			viewport::Viewport::new(
-				metal,
-				self.backing.bounds(),
-				!self.live_chrome.has_sampling_halo(),
-			)
-		}) else {
+		let Some(view) = viewport::Viewport::new(
+			canvas,
+			self.backing.bounds(),
+			!self.live_chrome.has_sampling_halo(),
+		) else {
 			return;
 		};
 
@@ -163,7 +162,7 @@ impl Material {
 		self.appearance.take();
 
 		if let Some(v) = self.viewport.take() {
-			v.metal.addSubview(&self.foreground);
+			v.canvas.addSubview(&self.foreground);
 			// Neither of the other live views is used after the editor freezes.
 			v.view.removeFromSuperview();
 		}
@@ -294,7 +293,7 @@ struct LiquidGlass {
 impl LiquidGlass {
 	fn new(
 		class: &AnyClass,
-		metal: &NSView,
+		canvas: &NSView,
 		parent: &NSView,
 		clear: bool,
 		tint: Option<&NSColor>,
@@ -314,7 +313,7 @@ impl LiquidGlass {
 		parent.addSubview_positioned_relativeTo(
 			&backdrop,
 			NSWindowOrderingMode::Below,
-			Some(metal),
+			Some(canvas),
 		);
 
 		// Batch the two live surfaces in one native backdrop pass. At the default
@@ -330,7 +329,7 @@ impl LiquidGlass {
 		host.setWantsLayer(true);
 		group.setContentView(Some(&content));
 		host.addSubview(&group);
-		parent.addSubview_positioned_relativeTo(&host, NSWindowOrderingMode::Below, Some(metal));
+		parent.addSubview_positioned_relativeTo(&host, NSWindowOrderingMode::Below, Some(canvas));
 
 		let make = || {
 			// Resolve the class at runtime because older supported systems use Classic Glass.
@@ -355,7 +354,11 @@ impl LiquidGlass {
 
 		content.addSubview(&hud);
 		content.addSubview(&loupe);
-		parent.addSubview_positioned_relativeTo(&toolbar, NSWindowOrderingMode::Below, Some(metal));
+		parent.addSubview_positioned_relativeTo(
+			&toolbar,
+			NSWindowOrderingMode::Below,
+			Some(canvas),
+		);
 
 		Self { host, live: group, hud, loupe, toolbar, backdrop, source: RefCell::default() }
 	}
@@ -421,7 +424,7 @@ impl LiquidGlass {
 		frame: NSRect,
 		bounds: NSRect,
 		frozen: &CGImage,
-		pixels: Option<ScreenPixels>,
+		pixels: Option<(ScreenPixels, RectPoints)>,
 	) {
 		let scale = CGImage::width(Some(frozen)) as f64 / bounds.size.width;
 		let crop = RectPoints::new(
@@ -432,7 +435,16 @@ impl LiquidGlass {
 		);
 		// Keep just the toolbar pixels. Holding a display buffer behind the glass
 		// takes a slot away from the stream used for stitching.
-		let live = pixels.and_then(|pixels| pixels.crop(crop));
+		let live = pixels.and_then(|(pixels, region)| {
+			let area = region.scaled(scale as f32);
+
+			pixels.crop(RectPoints::new(
+				crop.x.checked_sub(area.x)?,
+				crop.y.checked_sub(area.y)?,
+				crop.width,
+				crop.height,
+			))
+		});
 
 		if self.backdrop.frame() == frame
 			&& self.backdrop.image().is_some()

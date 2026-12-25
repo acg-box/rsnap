@@ -12,19 +12,20 @@ use std::{
 };
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
-use gpui::{AsyncApp, WindowHandle};
+use nsh_core::element;
 use objc2::runtime::AnyClass;
 use objc2_app_kit::{NSRunningApplication, NSWindow};
 use objc2_quartz_core::CACurrentMediaTime;
+use smol::Timer;
 
 use crate::macos::{
+	host::Host,
 	material::window_test::{
 		WIDTH,
 		bench::{host_cpu, input::Replay, reference, source::Source},
 		record::Recorder,
 	},
 	overlay::{Overlay, Phase, display_clock},
-	platform,
 	stream::{Latest, ScreenPixels},
 };
 use rsnap_capture_core::{HostEvent, RectPoints};
@@ -50,18 +51,11 @@ struct Observers {
 	reference: bool,
 }
 impl Observers {
-	async fn begin(
-		&self,
-		cx: &AsyncApp,
-		posted: f64,
-		dir: &Path,
-		host: &str,
-		expanded: bool,
-	) -> Result<()> {
-		begin_observation(cx, &self.window, posted, dir, host, expanded).await?;
+	async fn begin(&self, posted: f64, dir: &Path, host: &str, expanded: bool) -> Result<()> {
+		begin_observation(&self.window, posted, dir, host, expanded).await?;
 
 		if let Some(witness) = &self.witness {
-			begin_observation(cx, witness, posted, dir, host, expanded).await?;
+			begin_observation(witness, posted, dir, host, expanded).await?;
 		}
 
 		Ok(())
@@ -69,14 +63,12 @@ impl Observers {
 
 	async fn save(
 		&self,
-		cx: &AsyncApp,
 		trial: &str,
 		components: usize,
 		last_post: f64,
 		report: &mut Report,
 	) -> Result<()> {
 		save_frames(
-			cx,
 			&self.window,
 			trial,
 			components,
@@ -87,16 +79,8 @@ impl Observers {
 		.await?;
 
 		if let Some(witness) = &self.witness {
-			save_frames(
-				cx,
-				witness,
-				trial,
-				components,
-				last_post,
-				&mut report.display_pixels,
-				None,
-			)
-			.await?;
+			save_frames(witness, trial, components, last_post, &mut report.display_pixels, None)
+				.await?;
 		}
 
 		save_ticks(&mut report.ticks, trial)
@@ -145,8 +129,7 @@ impl Report {
 }
 
 pub(super) async fn run(
-	cx: &mut AsyncApp,
-	overlay: WindowHandle<Overlay>,
+	overlay: &Host<Overlay>,
 	native: &NSWindow,
 	recorder: &Recorder,
 	pixels: &ScreenPixels,
@@ -158,7 +141,7 @@ pub(super) async fn run(
 
 	fs::create_dir_all(&dir)?;
 
-	overlay.update(cx, |v, _, _| v.benchmark_marks()).map_err(Error::msg)?;
+	overlay.call(|v, _| v.benchmark_marks()).map_err(Error::msg)?;
 
 	let period = trace_period(native, &dir)?;
 	let reference = env::args().skip(4).any(|arg| arg == "--reference");
@@ -199,33 +182,31 @@ pub(super) async fn run(
 		let _live_watcher = if legacy {
 			None
 		} else {
-			overlay.update(cx, |v, w, cx| v.benchmark_live_watcher(w, cx)).map_err(Error::msg)?
+			overlay.call(|v, h| v.benchmark_live_watcher(h)).map_err(Error::msg)?
 		};
 
 		if let Some(swift) = swift {
-			mount_legacy(cx, overlay, swift, pixels)?;
+			mount_legacy(overlay, swift, pixels)?;
 		}
 
 		for &(expanded, components) in capture_modes(quick, expanded_only) {
 			if let Some(swift) = swift {
 				let _: () = unsafe { objc2::msg_send![swift, expanded:expanded] };
 			} else if rust_expanded != expanded {
-				overlay
-					.update(cx, |v, w, cx| v.dispatch(HostEvent::ToggleLoupe, w, cx))
-					.map_err(Error::msg)?;
+				overlay.call(|v, h| v.dispatch(HostEvent::ToggleLoupe, h)).map_err(Error::msg)?;
 
 				rust_expanded = expanded;
 			}
 
-			let drive = |cx: &mut AsyncApp, x| match input {
+			let drive = |x| match input {
 				Some(input) => input.post(f64::from(x) + 0.5, f64::from(TRACE_Y)),
-				None => drive(cx, overlay, swift, source, x),
+				None => drive(overlay, swift, source, x),
 			};
 			let posted = CACurrentMediaTime();
 
-			drive(cx, CALIBRATION_X)?;
+			drive(CALIBRATION_X)?;
 
-			observers.begin(cx, posted, &dir, host, expanded).await?;
+			observers.begin(posted, &dir, host, expanded).await?;
 
 			display_clock::start_trace();
 
@@ -234,18 +215,17 @@ pub(super) async fn run(
 			let last_post = if env::args().any(|a| a == "--independent-input") {
 				let input = input.ok_or_eyre("Independent input requires --appkit-input")?;
 
-				replay_independently(cx, input, period, &trial, &mut report.input).await?
+				replay_independently(input, period, &trial, &mut report.input).await?
 			} else {
-				replay(cx, drive, period, &trial, &mut report.input).await?
+				replay(drive, period, &trial, &mut report.input).await?
 			};
 
 			writeln!(report.cpu, "{trial},{}", host_cpu::idle_percent_since(cpu))?;
 
-			observers.save(cx, &trial, components, last_post, &mut report).await?;
+			observers.save(&trial, components, last_post, &mut report).await?;
 
 			if reference && !legacy && expanded {
-				measure_controls(cx, native, &observers.window, round, &mut report.controls)
-					.await?;
+				measure_controls(native, &observers.window, round, &mut report.controls).await?;
 			}
 
 			eyre::ensure!(
@@ -294,16 +274,11 @@ fn legacy_host() -> Result<(Option<&'static AnyClass>, bool)> {
 	Ok((swift, rust_only))
 }
 
-fn mount_legacy(
-	cx: &mut AsyncApp,
-	overlay: WindowHandle<Overlay>,
-	swift: &AnyClass,
-	pixels: &ScreenPixels,
-) -> Result<()> {
+fn mount_legacy(overlay: &Host<Overlay>, swift: &AnyClass, pixels: &ScreenPixels) -> Result<()> {
 	overlay
-		.update(cx, |_, w, _| {
-			let metal = platform::native_view(w).expect("Metal view");
-			let parent = unsafe { metal.superview() }.expect("native overlay container");
+		.call(|_, h| {
+			let canvas = &h.view;
+			let parent = unsafe { canvas.superview() }.expect("native overlay container");
 			let _: () = unsafe { objc2::msg_send![swift, mount:&*parent, buffer:&*pixels.0] };
 		})
 		.map_err(Error::msg)
@@ -351,8 +326,7 @@ fn observe_window(recorder: &Recorder, reference: bool) -> Arc<Mutex<Observation
 }
 
 fn drive(
-	cx: &mut AsyncApp,
-	overlay: WindowHandle<Overlay>,
+	overlay: &Host<Overlay>,
 	swift: Option<&AnyClass>,
 	source: Option<&Latest>,
 	x: i32,
@@ -360,7 +334,7 @@ fn drive(
 	let x = f64::from(x) + 0.5;
 
 	overlay
-		.update(cx, |v, w, cx| {
+		.call(|v, h| {
 			if let Some(swift) = swift {
 				let current = source.and_then(Latest::snapshot);
 				let buffer = current.as_ref().map(|p| &*p.0);
@@ -368,10 +342,9 @@ fn drive(
 					unsafe { objc2::msg_send![swift,moveX:x,y:f64::from(TRACE_Y),buffer:buffer] };
 			} else {
 				v.pointer_event(
-					gpui::point(gpui::px(x as f32), gpui::px(TRACE_Y)),
+					element::point(element::px(x as f32), element::px(TRACE_Y)),
 					Phase::Move,
-					w,
-					cx,
+					h,
 				);
 			}
 		})
@@ -473,7 +446,6 @@ fn trace_period(native: &NSWindow, dir: &Path) -> Result<Duration> {
 }
 
 async fn begin_observation(
-	cx: &AsyncApp,
 	capture: &Mutex<Observation>,
 	posted: f64,
 	dir: &Path,
@@ -532,12 +504,11 @@ async fn begin_observation(
 			);
 		}
 
-		cx.background_executor().timer(POLL_INTERVAL).await;
+		Timer::after(POLL_INTERVAL).await;
 	}
 }
 
 async fn save_frames(
-	cx: &AsyncApp,
 	capture: &Mutex<Observation>,
 	trial: &str,
 	components: usize,
@@ -572,7 +543,7 @@ async fn save_frames(
 			}
 		}
 
-		cx.background_executor().timer(POLL_INTERVAL).await;
+		Timer::after(POLL_INTERVAL).await;
 	};
 
 	for (pts, [halo, hud, loupe], clock) in samples {
@@ -599,7 +570,6 @@ async fn display_witness(id: u32) -> Result<Option<Recorder>> {
 }
 
 async fn measure_controls(
-	cx: &AsyncApp,
 	native: &NSWindow,
 	capture: &Mutex<Observation>,
 	round: usize,
@@ -607,7 +577,6 @@ async fn measure_controls(
 ) -> Result<()> {
 	let root = native.contentView().ok_or_eyre("Missing window content view")?;
 	let visible: Vec<_> = root.subviews().iter().filter(|v| !v.isHidden()).collect();
-	let executor = cx.background_executor();
 	let bare_first = round.is_multiple_of(2);
 
 	for bare in [bare_first, !bare_first] {
@@ -615,13 +584,13 @@ async fn measure_controls(
 			v.setHidden(bare);
 		}
 
-		executor.timer(Duration::from_millis(75)).await;
+		Timer::after(Duration::from_millis(75)).await;
 
 		*capture.lock().expect("window observer") = Observation::Track([None; 3], Vec::new());
 
 		let start = CACurrentMediaTime();
 
-		executor.timer(Duration::from_millis(360)).await;
+		Timer::after(Duration::from_millis(360)).await;
 
 		let end = CACurrentMediaTime();
 		let data = mem::replace(
@@ -650,42 +619,37 @@ async fn measure_controls(
 
 // Drive the system event queue without waking the application run loop at the input rate.
 async fn replay_independently(
-	cx: &AsyncApp,
 	input: &Replay,
 	period: Duration,
 	trial: &str,
 	report: &mut String,
 ) -> Result<f64> {
 	let send = input.independent_sender();
-	let (last, events) = cx
-		.background_executor()
-		.spawn(async move {
-			let mut events = Vec::with_capacity(STEPS);
-			let start = Instant::now() + Duration::from_millis(12);
-			let mut last = 0.;
+	let (last, events) = smol::unblock(move || {
+		let mut events = Vec::with_capacity(STEPS);
+		let start = Instant::now() + Duration::from_millis(12);
+		let mut last = 0.;
 
-			for step in 0..STEPS {
-				let x = FIRST + (step % POSITIONS) as i32;
+		for step in 0..STEPS {
+			let x = FIRST + (step % POSITIONS) as i32;
 
-				thread::sleep(
-					(start + period * step as u32).saturating_duration_since(Instant::now()),
-				);
+			thread::sleep((start + period * step as u32).saturating_duration_since(Instant::now()));
 
-				let at = Instant::now();
+			let at = Instant::now();
 
-				last = send(x)?;
+			last = send(x)?;
 
-				events.push((
-					x,
-					at.elapsed().as_secs_f64() * 1e6,
-					at.duration_since(start).as_secs_f64() * 1e3,
-					last,
-				));
-			}
+			events.push((
+				x,
+				at.elapsed().as_secs_f64() * 1e6,
+				at.duration_since(start).as_secs_f64() * 1e3,
+				last,
+			));
+		}
 
-			Ok::<_, Error>((last, events))
-		})
-		.await?;
+		Ok::<_, Error>((last, events))
+	})
+	.await?;
 
 	for (step, (x, cost, elapsed, at)) in events.into_iter().enumerate() {
 		writeln!(report, "{trial},{step},{cost:.2},{elapsed:.3},{at:.9},{x}")?;
@@ -695,19 +659,16 @@ async fn replay_independently(
 }
 
 async fn replay(
-	cx: &mut AsyncApp,
-	drive: impl Fn(&mut AsyncApp, i32) -> Result<()>,
+	drive: impl Fn(i32) -> Result<()>,
 	period: Duration,
 	trial: &str,
 	report: &mut String,
 ) -> Result<f64> {
-	let executor = cx.background_executor().clone();
 	let start = Instant::now() + Duration::from_millis(12);
 	let mut last_post = 0.;
 
 	for step in 0..STEPS {
-		executor
-			.timer((start + period * step as u32).saturating_duration_since(Instant::now()))
+		Timer::after((start + period * step as u32).saturating_duration_since(Instant::now()))
 			.await;
 
 		let at = Instant::now();
@@ -716,7 +677,7 @@ async fn replay(
 
 		let x = FIRST + (step % POSITIONS) as i32;
 
-		drive(cx, x)?;
+		drive(x)?;
 
 		writeln!(
 			report,

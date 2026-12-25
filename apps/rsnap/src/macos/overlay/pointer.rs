@@ -1,16 +1,19 @@
 //! Preserve native button order and coalesce adjacent pointer positions.
 use std::{cell::RefCell, collections::VecDeque};
 
-use gpui::{Context, Pixels, Point, Window};
+use nsh_core::element::{Point, Points};
 
-use crate::macos::overlay::{Overlay, Phase, display_clock::Change};
+use crate::macos::{
+	host::Host,
+	overlay::{Overlay, Phase, display_clock::Change},
+};
 use rsnap_capture_core::CaptureMode;
 
 #[derive(Default)]
-pub(super) struct PendingPointer(RefCell<VecDeque<(Point<Pixels>, Phase)>>);
+pub(super) struct PendingPointer(RefCell<VecDeque<(Point<Points>, Phase)>>);
 impl PendingPointer {
 	/// Return true when the new event is the only one left to dispatch.
-	fn push(&self, point: Point<Pixels>, phase: Phase) -> bool {
+	fn push(&self, point: Point<Points>, phase: Phase) -> bool {
 		let mut events = self.0.borrow_mut();
 
 		if phase.is_motion()
@@ -25,7 +28,7 @@ impl PendingPointer {
 		events.len() == 1
 	}
 
-	fn pop(&self) -> Option<(Point<Pixels>, Phase)> {
+	fn pop(&self) -> Option<(Point<Points>, Phase)> {
 		self.0.borrow_mut().pop_front()
 	}
 }
@@ -39,9 +42,8 @@ impl Phase {
 impl Overlay {
 	pub(in crate::macos) fn native_pointer(
 		&self,
-		window: &Window,
-		cx: &mut Context<Self>,
-	) -> impl Fn(Point<Pixels>, Phase) + Clone + use<> {
+		host: &Host<Self>,
+	) -> impl Fn(Point<Points>, Phase) + Clone + use<> {
 		let pending = self.pending_pointer.clone();
 		#[cfg(feature = "hud-bench")]
 		let separate_backdrop = self.bench_backdrop.is_some();
@@ -49,13 +51,12 @@ impl Overlay {
 		let separate_backdrop = false;
 		let live_hover = self.shows_sampler() && self.material.is_some();
 		let clock = self.display_clock.clone();
-		let this = cx.weak_entity();
-		let app = window.to_async(cx);
+		let this = host.listen();
 		let (wake, wakeups) = async_channel::bounded(1);
 
-		cx.spawn_in(window, async move |this, cx| {
+		host.run(async move |this| {
 			while wakeups.recv().await.is_ok() {
-				if this.update_in(cx, Self::present_native_pointer).is_err() {
+				if this.call(Self::present_native_pointer).is_err() {
 					break;
 				}
 			}
@@ -75,10 +76,7 @@ impl Overlay {
 				}
 				// Prepare native hover layers while AppKit still owns the input batch.
 				// A nested event or queued button goes through the ordered drain.
-				if immediate
-					&& only_event
-					&& this.update_in(&mut app.clone(), Self::present_native_pointer).is_ok()
-				{
+				if immediate && only_event && this.call(Self::present_native_pointer).is_ok() {
 					return;
 				}
 			}
@@ -87,20 +85,20 @@ impl Overlay {
 		}
 	}
 
-	fn present_native_pointer(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+	fn present_native_pointer(&mut self, host: &Host<Self>) {
 		#[cfg(feature = "hud-bench")]
 		let began = objc2_quartz_core::CACurrentMediaTime();
 
-		if !self.drain_native_pointer(w, cx) || self.core.scene_model().mode != CaptureMode::Live {
+		if !self.drain_native_pointer(host) || self.core.scene_model().mode != CaptureMode::Live {
 			return;
 		}
 		if self.material.is_none() {
-			self.request_live_frame(Change::Pointer, w, cx);
+			self.request_live_frame(Change::Pointer, host);
 
 			return;
 		}
 
-		self.update_live(w);
+		self.update_live(host);
 
 		#[cfg(feature = "hud-bench")]
 		let ready = objc2_quartz_core::CACurrentMediaTime();
@@ -116,17 +114,13 @@ impl Overlay {
 		);
 	}
 
-	pub(super) fn drain_native_pointer(
-		&mut self,
-		window: &mut Window,
-		cx: &mut Context<Self>,
-	) -> bool {
+	pub(super) fn drain_native_pointer(&mut self, host: &Host<Self>) -> bool {
 		let mut moved = false;
 
 		while let Some((point, phase)) = self.pending_pointer.pop() {
 			// A release can freeze or close the capture in the middle of a batch.
 			if self.core.scene_model().mode == CaptureMode::Live {
-				moved |= self.apply_pointer(point, phase, window, cx);
+				moved |= self.apply_pointer(point, phase, host);
 			}
 		}
 
@@ -136,12 +130,14 @@ impl Overlay {
 
 #[cfg(test)]
 mod tests {
+	use nsh_core::element;
+
 	use crate::macos::overlay::pointer::{PendingPointer, Phase};
 
 	#[test]
 	fn coalesce_motion_and_preserve_button_boundaries() {
 		let pending = PendingPointer::default();
-		let point = |x: f32| gpui::point(gpui::px(x), gpui::px(50.));
+		let point = |x: f32| element::point(element::px(x), element::px(50.));
 
 		for (i, phase) in [
 			Phase::Move,

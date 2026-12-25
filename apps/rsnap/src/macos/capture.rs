@@ -11,8 +11,7 @@ use std::{
 
 use async_channel::Receiver;
 use block2::{DynBlock, RcBlock};
-use gpui::RenderImage;
-use image::{Frame, RgbaImage};
+use image::RgbaImage;
 use objc2::{
 	AnyThread as _, MainThreadMarker,
 	rc::{self, Retained},
@@ -23,7 +22,7 @@ use objc2_core_graphics::{
 	CGBitmapContextCreate, CGColorSpace, CGContext, CGDisplayBounds, CGEvent, CGImage,
 	CGImageAlphaInfo, CGRectContainsPoint, kCGColorSpaceSRGB,
 };
-use objc2_core_media::{CMSampleBuffer, CMTime};
+use objc2_core_media::{CMSampleBuffer, kCMTimeZero};
 use objc2_foundation::{NSArray, NSError, NSNumber};
 use objc2_screen_capture_kit::{
 	SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
@@ -52,7 +51,10 @@ pub(super) enum StreamPurpose {
 	/// A display-local seed, or the current system pointer when the stream opens.
 	#[cfg(feature = "hud-bench")]
 	Pointer(Option<CGPoint>),
-	Scroll(Option<RectPoints>),
+	Scroll {
+		region: RectPoints,
+		hdr_region: Option<RectPoints>,
+	},
 }
 
 #[derive(Clone)]
@@ -60,7 +62,7 @@ pub(super) struct DesktopFrame {
 	pub format: ScreenshotFormat,
 	pub monitor: MonitorRect,
 	pub windows: Vec<WindowRect>,
-	fallback: Arc<OnceLock<Option<Arc<RenderImage>>>>,
+	fallback: Arc<OnceLock<Option<Arc<RgbaImage>>>>,
 	pub native_image: Option<CFRetained<CGImage>>,
 	pub pixels: Option<ScreenPixels>,
 }
@@ -69,7 +71,7 @@ impl DesktopFrame {
 		self.windows.iter().copied().find(|w| w.global_rect().is_some_and(|r| r.contains(point)))
 	}
 
-	pub fn render_image(&self) -> Option<Arc<RenderImage>> {
+	pub fn sampler_bgra(&self) -> Option<Arc<RgbaImage>> {
 		self.fallback
 			.get_or_init(|| {
 				let mut bitmap = draw_rgba(self.native_image.as_deref()?).ok()?;
@@ -78,7 +80,7 @@ impl DesktopFrame {
 					p.0.swap(0, 2);
 				}
 
-				Some(Arc::new(RenderImage::new([Frame::new(bitmap)])))
+				Some(Arc::new(bitmap))
 			})
 			.clone()
 	}
@@ -114,7 +116,7 @@ impl DesktopFrame {
 // image for export and samples the sRGB rendition of that same image.
 pub(super) enum SnapshotSampler {
 	Sdr(ReadPixels),
-	Hdr(Arc<RenderImage>),
+	Hdr(Arc<RgbaImage>),
 }
 impl SnapshotSampler {
 	pub fn new(frame: &DesktopFrame) -> Option<Self> {
@@ -122,22 +124,18 @@ impl SnapshotSampler {
 			return ReadPixels::new(pixels.clone()).map(Self::Sdr);
 		}
 
-		frame.render_image().map(Self::Hdr)
+		frame.sampler_bgra().map(Self::Hdr)
 	}
 
 	pub(super) fn view(&self) -> Option<BgraFrameView<'_>> {
 		match self {
 			Self::Sdr(pixels) => pixels.view(),
-			Self::Hdr(image) => {
-				let size = image.size(0);
-
-				Some(BgraFrameView {
-					width: size.width.0 as u32,
-					height: size.height.0 as u32,
-					bytes_per_row: size.width.0 as usize * 4,
-					bytes: image.as_bytes(0)?,
-				})
-			},
+			Self::Hdr(image) => Some(BgraFrameView {
+				width: image.width(),
+				height: image.height(),
+				bytes_per_row: image.width() as usize * 4,
+				bytes: image.as_raw(),
+			}),
 		}
 	}
 
@@ -371,7 +369,7 @@ pub(super) fn display_id(screen: &NSScreen) -> Option<u32> {
 	Some(number.unsignedIntValue())
 }
 
-/// Prepare the source while GPUI creates the still-hidden capture window.
+/// Prepare the source while AppKit creates the still-hidden capture window.
 pub(super) fn begin_selection(
 	mtm: MainThreadMarker,
 ) -> Result<(DesktopFrame, Task<CaptureResult>), String> {
@@ -483,16 +481,22 @@ fn start_live(
 
 						LiveFeed::start_pointer(&filter, &config, monitor, point)?
 					},
-					StreamPurpose::Scroll(_) => {
+					StreamPurpose::Scroll { region, .. } => {
+						let pixels = region.scaled(monitor.scale_factor());
+
 						unsafe {
-							config.setMinimumFrameInterval(CMTime::new(1, 120));
+							// Capture only the selection and the backdrop for both toolbar heights.
+							config.setSourceRect(hdr::pixel_rect(region));
+							config.setWidth(pixels.width as usize);
+							config.setHeight(pixels.height as usize);
+							config.setMinimumFrameInterval(kCMTimeZero);
 						}
 
 						LiveFeed::start(&filter, &config)?
 					},
 				};
 
-				if let StreamPurpose::Scroll(Some(rect)) = purpose {
+				if let StreamPurpose::Scroll { hdr_region: Some(rect), .. } = purpose {
 					feed.hdr_region = Some(HdrRegion::new(filter, rect, monitor.scale_factor()));
 				}
 
@@ -613,7 +617,7 @@ async fn selection_frame(display: u32, format: ScreenshotFormat) -> CaptureResul
 
 	if format == ScreenshotFormat::Hdr {
 		// Do the one-time color conversion off the UI thread, before the first hover.
-		frame.render_image().ok_or("Could not prepare the HDR color preview.")?;
+		frame.sampler_bgra().ok_or("Could not prepare the HDR color preview.")?;
 	}
 
 	Ok(frame)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise GPUI annotation and scroll controls and compare the exported pixels."""
+"""Exercise NSH annotation and scroll controls and compare the exported pixels."""
 import argparse
 from lib.desktop_session import protect_desktop
 import importlib.util

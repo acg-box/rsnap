@@ -7,9 +7,9 @@ from the repository root. The benchmark generates text in memory. It does not
 read the screen, clipboard or saved captures.
 
 ```sh
-cargo test -p rsnap --features gpui_platform/runtime_shaders --lib -- macos::ocr
-cargo test -p rsnap --features gpui_platform/runtime_shaders --test ocr
-cargo build -p rsnap --release --features gpui_platform/runtime_shaders
+cargo test --locked -p rsnap --lib -- macos::ocr
+cargo test --locked -p rsnap --test ocr
+cargo build --locked -p rsnap --release
 swift scripts/perf/ocr.swift target/release/rsnap Vision
 ```
 

@@ -15,10 +15,10 @@ mod tests {
 	}
 }
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
+#[cfg(feature = "hud-bench")] use std::cell::RefCell;
 #[cfg(feature = "hud-bench")] use std::io::{BufWriter, Write as _};
 
-use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
 use objc2::{
 	DefinedClass as _, MainThreadMarker, MainThreadOnly as _, rc::Retained, runtime::NSObject,
 };
@@ -26,7 +26,11 @@ use objc2_app_kit::NSScreen;
 use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes};
 use objc2_quartz_core::{CADisplayLink, CATransaction};
 
-use crate::macos::{overlay::Overlay, platform};
+use crate::macos::{
+	host::{Host, Listener},
+	overlay::Overlay,
+	platform,
+};
 use rsnap_capture_core::CaptureMode;
 
 objc2::define_class!(
@@ -50,14 +54,23 @@ objc2::define_class!(
 			#[cfg(feature = "hud-bench")]
 			let mut x = -1;
 
-			let _ = state.overlay.update_in(&mut *state.app.borrow_mut(), |overlay, window, cx| {
-				if overlay.drain_native_pointer(window, cx) { change = Change::Pointer; }
-				if overlay.core.scene_model().mode == CaptureMode::Live && !overlay.busy {
+			let _ = state.overlay.call(|overlay, host| {
+				if overlay.drain_native_pointer(host) {
+					change = change.max(Change::Pointer);
+				}
+				if overlay.core.scene_model().mode == CaptureMode::Frozen {
+					if change == Change::Present {
+						overlay.display(host);
+					}
+					return;
+				}
+				if !overlay.busy {
 					match change {
-						Change::Pointer if overlay.material.is_none() => cx.notify(),
-						Change::Pointer => overlay.update_live(window),
+						Change::Present => return,
+						Change::Pointer if overlay.material.is_none() => host.changed(),
+						Change::Pointer => overlay.update_live(host),
 						#[cfg(feature = "hud-bench")]
-						Change::Sample => overlay.refresh_sample(cx),
+						Change::Sample => overlay.refresh_sample(host),
 					}
 					#[cfg(feature = "hud-bench")]
 					{
@@ -105,21 +118,14 @@ pub(super) struct DisplayClock {
 	link: Retained<CADisplayLink>,
 }
 impl DisplayClock {
-	pub fn new(screen: &NSScreen, window: &Window, cx: &Context<Overlay>) -> Self {
-		let frame = Frame {
-			pending: Cell::new(None),
-
-			overlay: cx.weak_entity(),
-			app: RefCell::new(window.to_async(cx)),
-		};
+	pub fn new(screen: &NSScreen, host: &Host<Overlay>) -> Self {
+		let frame = Frame { pending: Cell::new(None), overlay: host.listen() };
 		let alloc = Target::alloc(MainThreadMarker::from(screen)).set_ivars(frame);
 		let target: Retained<Target> = unsafe { objc2::msg_send![super(alloc), init] };
 		let link =
 			unsafe { screen.displayLinkWithTarget_selector(&target, objc2::sel!(displayTick:)) };
 
-		if let Some(mut range) = platform::frame_rate_range(screen) {
-			range.preferred = range.maximum;
-
+		if let Some(range) = platform::frame_rate_range(screen) {
 			link.setPreferredFrameRateRange(range);
 		}
 
@@ -158,8 +164,7 @@ struct Delivery {
 struct Frame {
 	pending: Cell<Option<Change>>,
 
-	overlay: WeakEntity<Overlay>,
-	app: RefCell<AsyncWindowContext>,
+	overlay: Listener<Overlay>,
 }
 
 // Each change includes the work of all preceding variants.
@@ -168,10 +173,11 @@ pub(super) enum Change {
 	#[cfg(feature = "hud-bench")]
 	Sample,
 	Pointer,
+	Present,
 }
 impl Change {
 	pub(super) fn needs_frame(self, busy: bool, dragging: bool) -> bool {
-		self == Self::Pointer || (!busy && !dragging)
+		self >= Self::Pointer || (!busy && !dragging)
 	}
 }
 

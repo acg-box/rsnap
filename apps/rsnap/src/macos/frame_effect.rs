@@ -2,12 +2,10 @@
 use std::{path::PathBuf, sync::Arc};
 
 use color_eyre::eyre::{self, Result};
-use gpui::Window;
 use image::RgbaImage;
-use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{NSWindow, NSWorkspace};
 use objc2_foundation::{NSString, NSUserDefaults};
 
-use crate::macos::platform;
 use rsnap_capture_core::{
 	CaptureFrameBackgroundKind, CaptureFramePlan, CaptureFrameRenderImageRef,
 	CaptureFrameRenderKind, CaptureFrameSourceKind, RgbaExportImage,
@@ -84,7 +82,7 @@ pub(super) struct FrameEffect {
 	wallpaper: Option<PathBuf>,
 }
 impl FrameEffect {
-	pub fn for_export(source: CaptureFrameSourceKind, window: &Window) -> Option<Self> {
+	pub fn for_export(source: CaptureFrameSourceKind, window: &NSWindow) -> Option<Self> {
 		let background = FramePreferences::read().for_source(source)?;
 		let wallpaper = (background == CaptureFrameBackgroundKind::SystemWallpaper)
 			.then(|| Self::wallpaper_path(window))
@@ -102,8 +100,8 @@ impl FrameEffect {
 		}
 	}
 
-	fn wallpaper_path(window: &Window) -> Option<PathBuf> {
-		let screen = platform::native_view(window)?.window()?.screen()?;
+	fn wallpaper_path(window: &NSWindow) -> Option<PathBuf> {
+		let screen = window.screen()?;
 		let path = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?.path()?;
 
 		Some(PathBuf::from(path.to_string()))

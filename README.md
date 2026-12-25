@@ -41,7 +41,9 @@ Rsnap runs on Apple silicon with macOS 14 or later. Liquid Glass requires macOS 
 
 ## Workspace Posture
 
-`apps/rsnap` contains the Rust and GPUI macOS app, its assets, and its Sparkle configuration. `packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
+`apps/rsnap` contains the Rust macOS app, its assets, and the Sparkle configuration. NativeShell (NSH) renders the toolbar and Settings. AppKit hosts the windows, Liquid Glass, and native controls. The capture canvas uses Core Animation layers to update the selection, annotations, and preview together. A display link follows the active screen so that motion can use its available refresh rate. Image registration and export run outside the UI thread.
+
+`packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
 
 ## Usage
 
@@ -103,7 +105,7 @@ Use `cargo make lint` to apply automatic fixes and `cargo make fmt` to format th
 Run `cargo make check-deps` to check Rust dependencies with `cargo-machete` and
 `cargo-deny` and to audit the npm lockfile without running install scripts.
 
-Use Xcode with the Metal toolchain, CMake, and an Apple Development signing identity. Use the Rust, Node.js, and npm versions in `rust-toolchain.toml`, `.node-version`, and `package.json`.
+Use Xcode, CMake, and an Apple Development signing identity for staged builds. Use the Rust, Node.js, and npm versions in `rust-toolchain.toml`, `.node-version`, and `package.json`. Follow the [local installation rules](AGENTS.md#local-macos-installations) for an installed copy.
 
 For `cargo make test-release`, put OpenSSL 3 first on `PATH`. The release tests use it to generate Ed25519 keys.
 

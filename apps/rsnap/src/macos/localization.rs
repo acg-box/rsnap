@@ -58,7 +58,7 @@ const LANGUAGES: [(&str, &str); 9] = [
 static SELECTED: LazyLock<AtomicUsize> =
 	LazyLock::new(|| AtomicUsize::new(index_for(platform::preference(KEY).as_deref())));
 
-// Each call site needs a stable string for GPUI. Resolve each language only once,
+// Keep localized strings stable across NSH surfaces. Resolve each language only once,
 // including when the user switches back and forth during a capture session.
 pub(super) struct Label([OnceLock<String>; LANGUAGES.len()]);
 impl Label {

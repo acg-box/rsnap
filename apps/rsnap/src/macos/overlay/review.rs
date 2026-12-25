@@ -1,14 +1,10 @@
 //! Edit a finished capture without changing the saved preferences.
 
-use gpui::{Context, Div, KeyDownEvent, ParentElement as _, Styled as _, Window};
-
 use crate::macos::{
-	editor::{Editor, Preview, TILE},
+	editor::{Editor, Preview},
+	host::{Host, Shortcut},
 	material::Frame,
-	overlay::{
-		Overlay, Phase,
-		chrome::{self, Button},
-	},
+	overlay::{Overlay, Phase, chrome::Button},
 	settings,
 };
 use rsnap_capture_core::{
@@ -25,7 +21,7 @@ pub(super) enum Finish {
 pub(super) struct Review {
 	pub cutting: bool,
 	start: Option<u32>,
-	draft: Option<RectPoints>,
+	pub(super) draft: Option<RectPoints>,
 }
 impl Review {
 	pub fn reset(&mut self) {
@@ -38,12 +34,12 @@ impl Review {
 }
 
 impl Overlay {
-	pub(super) fn message(&mut self, message: &str, cx: &mut Context<Self>) {
+	pub(super) fn message(&mut self, message: &str, host: &Host<Self>) {
 		self.core.handle_host_report(HostReport::StatusMessage { message: message.into() });
-		cx.notify();
+		host.changed();
 	}
 
-	pub(super) fn finish_scroll(&mut self, action: Finish, w: &Window, cx: &mut Context<Self>) {
+	pub(super) fn finish_scroll(&mut self, action: Finish, host: &Host<Self>) {
 		if self.busy || self.editor.as_ref().is_some_and(Editor::dragging) {
 			return;
 		}
@@ -66,7 +62,7 @@ impl Overlay {
 		let observer = self.scroll_task.take();
 		let stitcher = scroll.stitcher.clone();
 		let job = editor.job(r, self.style.text);
-		let finished = cx.background_executor().spawn(async move {
+		let finished = smol::spawn(async move {
 			if let Some(observer) = observer {
 				observer.await;
 			}
@@ -86,14 +82,14 @@ impl Overlay {
 		});
 
 		self.busy = true;
-		self.scroll_task = Some(cx.spawn_in(w, async move |this, cx| {
+		self.scroll_task = Some(host.run(async move |this| {
 			let result = finished.await;
-			let _ = this.update_in(cx, |this, w, cx| {
+			let _ = this.call(|this, host| {
 				this.busy = false;
 
 				let queued = this.queued_export.take();
 				let Some((image, top, hdr)) = result else {
-					this.message(t!("Could not open the stitched image."), cx);
+					this.message(t!("Could not open the stitched image."), host);
 
 					return;
 				};
@@ -107,20 +103,20 @@ impl Overlay {
 				// second copy is necessary only if the user stays in the editor.
 				match (action, queued) {
 					(Finish::Export(effect), _) | (_, Some(effect)) =>
-						this.submit_export(effect, r, hdr, w, cx),
-					(Finish::Review, None) => this.open_scroll_review(w, cx),
+						this.submit_export(effect, r, hdr, host),
+					(Finish::Review, None) => this.open_scroll_review(host),
 					(Finish::Cut, None) => {
-						this.open_scroll_review(w, cx);
-						this.toggle_cut(w, cx);
+						this.open_scroll_review(host);
+						this.toggle_cut(host);
 					},
 				}
 			});
 		}));
 
-		cx.notify();
+		host.changed();
 	}
 
-	pub(super) fn open_scroll_review(&mut self, w: &Window, cx: &mut Context<Self>) {
+	pub(super) fn open_scroll_review(&mut self, host: &Host<Self>) {
 		self.scroll.take();
 
 		if let Some(editor) = &mut self.editor {
@@ -128,10 +124,10 @@ impl Overlay {
 		}
 
 		self.show_snapshot();
-		self.focus_editor(w, cx);
+		self.focus_editor(host);
 		self.select_pointer();
-		self.refresh_edit(w, cx);
-		cx.notify();
+		self.refresh_edit(host);
+		host.changed();
 	}
 
 	fn select_pointer(&mut self) {
@@ -140,7 +136,7 @@ impl Overlay {
 			.handle_host_event(HostEvent::ToolbarItemInvoked { item: ToolbarItemKind::Pointer });
 	}
 
-	pub(super) fn toggle_cut(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+	pub(super) fn toggle_cut(&mut self, host: &Host<Self>) {
 		if self.busy
 			|| self.scroll.is_some()
 			|| self.transform.is_some()
@@ -152,7 +148,7 @@ impl Overlay {
 		let Some(r) = self.core.scene_model().frozen_selection else { return };
 		let cutting = self.review.cutting;
 
-		self.tool(ToolbarItemKind::Pointer, w, cx);
+		self.tool(ToolbarItemKind::Pointer, host);
 
 		if cutting {
 			return;
@@ -163,37 +159,32 @@ impl Overlay {
 
 		self.review.cutting = self.editor.is_some();
 
-		cx.notify();
+		host.changed();
 	}
 
-	pub(super) fn review_key(
-		&mut self,
-		event: &KeyDownEvent,
-		w: &mut Window,
-		cx: &mut Context<Self>,
-	) -> bool {
-		if event.keystroke.key == "escape"
-			&& !event.keystroke.modifiers.modified()
+	pub(super) fn review_key(&mut self, event: &Shortcut, host: &Host<Self>) -> bool {
+		if event.key == "escape"
+			&& !event.modified()
 			&& self.editor.as_mut().is_some_and(Editor::cancel_drag)
 		{
-			self.refresh_edit(w, cx);
+			self.refresh_edit(host);
 
 			return true;
 		}
 		if self.busy
 			|| self.core.scene_model().frozen_selection.is_none()
 			|| self.editor.as_ref().is_some_and(Editor::interacting)
-			|| event.keystroke.modifiers.modified()
+			|| event.modified()
 		{
 			return false;
 		}
 
-		match event.keystroke.key.as_str() {
-			"x" if !event.is_held && !self.review.pending() =>
-				self.press_button(Button::Cut, w, cx),
-			"enter" if self.scroll.is_some() => self.finish_scroll(Finish::Review, w, cx),
-			"escape" if self.review.cutting && !event.is_held => {
-				self.tool(ToolbarItemKind::Pointer, w, cx);
+		match event.key.as_str() {
+			"x" if !event.repeated && !self.review.pending() =>
+				self.press_button(Button::Cut, host),
+			"enter" if self.scroll.is_some() => self.finish_scroll(Finish::Review, host),
+			"escape" if self.review.cutting && !event.repeated => {
+				self.tool(ToolbarItemKind::Pointer, host);
 			},
 			_ => return false,
 		}
@@ -207,8 +198,7 @@ impl Overlay {
 		x: f64,
 		y: f64,
 		phase: Phase,
-		w: &Window,
-		cx: &mut Context<Self>,
+		host: &Host<Self>,
 	) {
 		if phase == Phase::Move {
 			return;
@@ -248,20 +238,20 @@ impl Overlay {
 					if settings::show_cut_marker() { (14. * scale).round() as u32 } else { 0 };
 
 				if !editor.cut(rect.y..rect.y + rect.height, marker) {
-					self.message(t!("Keep at least one row."), cx);
+					self.message(t!("Keep at least one row."), host);
 
 					return;
 				}
 
 				self.select_pointer();
 				self.redo_frames.clear();
-				self.refresh_edit(w, cx);
+				self.refresh_edit(host);
 			}
 		} else {
 			self.review.draft = Some(rect);
 		}
 
-		cx.notify();
+		host.changed();
 	}
 }
 
@@ -277,71 +267,5 @@ impl Overlay {
 		}
 
 		((r.x - m.origin.x) as f32, (r.y - m.origin.y) as f32, r.width as f32, height)
-	}
-
-	pub(super) fn viewport(&self, r: GlobalRect, editor: &Editor) -> Div {
-		let frame @ (_, _, width, height) = self.selection_frame(r);
-		let mut view = chrome::frame(frame).overflow_hidden();
-		let scale = editor.scale(r);
-		let region = |a: RectPoints| {
-			chrome::frame((
-				a.x as f32 / scale,
-				a.y as f32 / scale - editor.offset,
-				a.width as f32 / scale,
-				a.height as f32 / scale,
-			))
-		};
-
-		match &editor.preview {
-			Preview::Native => {},
-			Preview::Scrolling { region: area, layer, .. } => {
-				if self.scroll.as_ref().is_some_and(|s| !s.aligned()) {
-					return view;
-				}
-
-				// While the next frame renders, translate the last layer with its rows.
-				view = view.child(region(*area).child(gpui::img(layer.clone()).size_full()));
-			},
-			Preview::Tiles(tiles) => {
-				if editor.stitched() {
-					view = view.bg(gpui::rgb(0x212328));
-				}
-
-				for (i, (h, image)) in tiles.iter().enumerate() {
-					let top = (i as u32 * TILE) as f32 / scale - editor.offset;
-					let h = *h as f32 / scale;
-
-					if top < height && top + h > 0. {
-						view = view.child(
-							chrome::frame((0., top, width, h))
-								.child(gpui::img(image.clone()).size_full()),
-						);
-					}
-				}
-			},
-		}
-
-		if let Some(a) = self.review.draft {
-			view = view.child(
-				region(a).bg(gpui::rgba(0x3685f86b)).border_1().border_color(gpui::rgb(0x489cff)),
-			);
-		}
-
-		let full = editor.dimensions().1 as f32 / scale;
-
-		if self.scroll.is_none() && full > height {
-			let thumb = (height * height / full).max(12.).min(height);
-			let top = (height - thumb) * editor.offset / (full - height);
-
-			view = view.child(
-				chrome::frame((width - 6., top, 5., thumb))
-					.rounded_full()
-					.bg(gpui::rgba(0x787878bb))
-					.border_1()
-					.border_color(gpui::rgba(0xffffff99)),
-			);
-		}
-
-		view
 	}
 }

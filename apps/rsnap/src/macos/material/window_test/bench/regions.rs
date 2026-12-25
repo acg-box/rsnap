@@ -1,12 +1,13 @@
 //! Compare live pointer samples with a native-resolution reference, including distant jumps.
 use std::time::{Duration, Instant};
 
+use async_channel::{Receiver, RecvError};
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
-use gpui::{AsyncApp, FutureExt as _};
 use image::RgbaImage;
 use objc2_app_kit::{NSColor, NSWindow};
 use objc2_core_foundation::CGPoint;
 use objc2_quartz_core::{CACurrentMediaTime, CALayer, CATransaction};
+use smol::{Timer, future};
 
 use crate::macos::{
 	material::window_test::bench::source::Source,
@@ -16,7 +17,7 @@ use crate::macos::{
 };
 use rsnap_capture_core::{MonitorRect, Rgb};
 
-pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> Result<()> {
+pub(super) async fn check(source: &Source, window: &NSWindow) -> Result<()> {
 	let frame = source.snapshot().await?;
 	let seed = frame.pixels.ok_or_eyre("Missing reference pixels")?;
 	let bounds = source.window_rect;
@@ -26,12 +27,11 @@ pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> 
 	let point = |x: f32| CGPoint::new(f64::from(x), f64::from(y));
 	let side = Loupe::CELLS;
 
-	fast_sweeps(cx, source, &seed, frame.monitor, side).await?;
+	fast_sweeps(source, &seed, frame.monitor, side).await?;
 
 	let feed = source.pointer_stream(point(left)).await?;
 	let reference = |x| seed.pointer_sample(frame.monitor, x, y, Some(side));
 	let sample = |x| feed.pointer_sample(frame.monitor, x, y, Some(side));
-	let ex = cx.background_executor();
 
 	eyre::ensure!(reference(left).1 != reference(right).1, "Jump endpoints have identical pixels");
 
@@ -50,7 +50,7 @@ pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> 
 
 			let due = start + Duration::from_secs_f64(f64::from(pass * steps + i + 1) / 330.);
 
-			ex.timer(due.saturating_duration_since(Instant::now())).await;
+			Timer::after(due.saturating_duration_since(Instant::now())).await;
 		}
 	}
 
@@ -75,7 +75,7 @@ pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> 
 
 			eyre::ensure!(start.elapsed() < Duration::from_secs(2), "Jump {i} never recovered");
 
-			ex.timer(Duration::from_millis(1)).await;
+			Timer::after(Duration::from_millis(1)).await;
 		}
 
 		delays.push(start.elapsed().as_secs_f64() * 1_000.);
@@ -108,14 +108,14 @@ pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> 
 
 			eyre::ensure!(start.elapsed() < Duration::from_secs(2), "Redirect never recovered");
 
-			ex.timer(Duration::from_millis(1)).await;
+			Timer::after(Duration::from_millis(1)).await;
 		}
 
 		redirects += 1;
 	}
 
-	verify_distant_jumps(cx, &seed, &feed, frame.monitor).await?;
-	verify_changed_source(cx, source, window, &feed, frame.monitor, [left, right], y).await?;
+	verify_distant_jumps(&seed, &feed, frame.monitor).await?;
+	verify_changed_source(source, window, &feed, frame.monitor, [left, right], y).await?;
 
 	println!(
 		"continuous_positions={} grid_side={side} jumps={} pending_samples={pending} jump_p95_ms={:.2} redirected_jumps={redirects} changed_source_jumps=2 stationary_neighbor_changes=2",
@@ -127,13 +127,20 @@ pub(super) async fn check(cx: &AsyncApp, source: &Source, window: &NSWindow) -> 
 	Ok(())
 }
 
+async fn receive<T>(source: &Receiver<T>, limit: Duration) -> Result<Result<T, RecvError>, ()> {
+	future::or(async { Ok(source.recv().await) }, async {
+		Timer::after(limit).await;
+
+		Err(())
+	})
+	.await
+}
+
 async fn verify_distant_jumps(
-	cx: &AsyncApp,
 	seed: &ScreenPixels,
 	feed: &LiveFeed,
 	monitor: MonitorRect,
 ) -> Result<()> {
-	let ex = cx.background_executor();
 	let side = Loupe::CELLS;
 	// A new destination across the display must not inherit pixels from the old crop.
 	let width = monitor.width as f32;
@@ -157,7 +164,7 @@ async fn verify_distant_jumps(
 
 			eyre::ensure!(start.elapsed() < Duration::from_secs(2), "Distant jump never recovered");
 
-			ex.timer(Duration::from_millis(1)).await;
+			Timer::after(Duration::from_millis(1)).await;
 		}
 
 		distant.push(start.elapsed().as_secs_f64() * 1_000.);
@@ -169,7 +176,6 @@ async fn verify_distant_jumps(
 }
 
 async fn verify_changed_source(
-	cx: &AsyncApp,
 	source: &Source,
 	window: &NSWindow,
 	feed: &LiveFeed,
@@ -179,7 +185,6 @@ async fn verify_changed_source(
 ) -> Result<()> {
 	let bounds = source.window_rect;
 	let side = Loupe::CELLS;
-	let ex = cx.background_executor();
 	// Change the whole private source while the pointer stays at the opposite end.
 	// Once that change arrives, a jump must never resurrect a cached old color.
 	let observer = Source::new(window.windowNumber() as u32)
@@ -236,9 +241,7 @@ async fn verify_changed_source(
 		while !feed.pointer_sample(monitor, left, y, Some(side)).1.as_ref().is_some_and(matches) {
 			let remaining = Duration::from_secs(2).saturating_sub(start.elapsed());
 
-			feed.wake
-				.recv()
-				.with_timeout(remaining, ex)
+			receive(&feed.wake, remaining)
 				.await
 				.map_err(|_| eyre::eyre!("A stationary sample did not wake on a color change"))??;
 		}
@@ -247,10 +250,9 @@ async fn verify_changed_source(
 		// Establish the first complete private-window frame with both patches settled.
 		let settled_at = loop {
 			let remaining = Duration::from_secs(2).saturating_sub(start.elapsed());
-			let (displayed, endpoints) =
-				settled.recv().with_timeout(remaining, ex).await.map_err(|_| {
-					eyre::eyre!("Both private source patches did not settle to {rgb:?}")
-				})??;
+			let (displayed, endpoints) = receive(&settled, remaining).await.map_err(|_| {
+				eyre::eyre!("Both private source patches did not settle to {rgb:?}")
+			})??;
 
 			if displayed >= changed_at && endpoints == [Some(rgb); 2] {
 				break displayed;
@@ -276,16 +278,14 @@ async fn verify_changed_source(
 
 			let remaining = Duration::from_secs(2).saturating_sub(start.elapsed());
 
-			timed_frames
-				.recv()
-				.with_timeout(remaining, ex)
+			receive(&timed_frames, remaining)
 				.await
 				.map_err(|_| eyre::eyre!("No regional jump frame at or after {settled_at:.9}"))??;
 		}
 	}
 
 	drop(observer);
-	verify_stationary_neighbors(cx, source, feed, monitor, &fill, right, y).await?;
+	verify_stationary_neighbors(source, feed, monitor, &fill, right, y).await?;
 
 	fill.removeFromSuperlayer();
 
@@ -293,7 +293,6 @@ async fn verify_changed_source(
 }
 
 async fn verify_stationary_neighbors(
-	cx: &AsyncApp,
 	source: &Source,
 	feed: &LiveFeed,
 	monitor: MonitorRect,
@@ -302,7 +301,6 @@ async fn verify_stationary_neighbors(
 	y: f32,
 ) -> Result<()> {
 	let side = Loupe::CELLS;
-	let ex = cx.background_executor();
 	// Keep the cursor still. Change only neighboring cells of the 9 × 9 patch.
 	let neighbor = CALayer::layer();
 
@@ -332,9 +330,7 @@ async fn verify_stationary_neighbors(
 		let start = Instant::now();
 
 		loop {
-			feed.wake
-				.recv()
-				.with_timeout(Duration::from_secs(2).saturating_sub(start.elapsed()), ex)
+			receive(&feed.wake, Duration::from_secs(2).saturating_sub(start.elapsed()))
 				.await
 				.map_err(|_| {
 					eyre::eyre!("A changed loupe cell did not wake the stationary HUD")
@@ -366,7 +362,6 @@ async fn verify_stationary_neighbors(
 // Start each route with a fresh stream, so a preceding sweep cannot prefill its crop.
 // Wall time determines the current point even when a sample timer wakes late.
 async fn fast_sweeps(
-	cx: &AsyncApp,
 	source: &Source,
 	seed: &ScreenPixels,
 	monitor: MonitorRect,
@@ -376,7 +371,6 @@ async fn fast_sweeps(
 	let start = CGPoint::new(rect.origin.x + 20.5, rect.origin.y + 20.5);
 	let width = rect.size.width - 41.;
 	let height = rect.size.height - 41.;
-	let ex = cx.background_executor();
 	let interval = Duration::from_secs_f64(1. / 330.);
 
 	for speed in [3_000., 6_000.] {
@@ -426,7 +420,7 @@ async fn fast_sweeps(
 			let mut next = began + interval;
 
 			loop {
-				ex.timer(next.saturating_duration_since(Instant::now())).await;
+				Timer::after(next.saturating_duration_since(Instant::now())).await;
 
 				let now = Instant::now();
 
@@ -462,7 +456,7 @@ async fn fast_sweeps(
 					"Fast sweep did not recover"
 				);
 
-				ex.timer(Duration::from_millis(1)).await;
+				Timer::after(Duration::from_millis(1)).await;
 			}
 
 			let recovery = missing_since.map_or(Duration::ZERO, |since| {

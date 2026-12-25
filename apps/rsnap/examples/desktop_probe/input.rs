@@ -141,6 +141,12 @@ pub(super) fn watch_hit() -> Result<()> {
 	NSApplication::sharedApplication(mtm)
 		.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
 
+	if env::args().nth(3).as_deref() == Some("--once") {
+		println!("{}", NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(p, 0, mtm));
+
+		return Ok(());
+	}
+
 	let done = Arc::new(AtomicBool::new(false));
 	let stop = done.clone();
 

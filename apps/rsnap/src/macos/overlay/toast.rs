@@ -1,15 +1,15 @@
 //! Give the desktop back immediately while keeping the OCR result visible.
 use std::time::Duration;
 
-use gpui::App;
 use objc2::{MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{
 	NSBackingStoreType, NSColor, NSFont, NSPanel, NSScreen, NSTextField, NSWindow,
 	NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSString};
+use smol::Timer;
 
-use crate::macos::selection;
+use crate::macos::{host, selection};
 
 pub(super) struct Location {
 	screen: Retained<NSScreen>,
@@ -24,11 +24,11 @@ impl Location {
 		Some(location)
 	}
 
-	pub(super) fn show(&self, message: &str, cx: &App) {
+	pub(super) fn show(&self, message: &str) {
 		let toast = self.present(message);
-		let timer = cx.background_executor().timer(Duration::from_millis(2_200));
+		let timer = Timer::after(Duration::from_millis(2_200));
 
-		cx.spawn(async move |_| {
+		host::on_main(async move {
 			timer.await;
 
 			drop(toast);

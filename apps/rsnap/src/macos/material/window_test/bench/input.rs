@@ -10,7 +10,7 @@ use std::{
 
 use block2::RcBlock;
 use color_eyre::eyre::{Error, OptionExt as _, Result};
-use gpui::{AsyncApp, WindowHandle};
+use nsh_core::element;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSApplication, NSEvent, NSEventMask};
 use objc2_core_foundation::{CFRetained, CGPoint};
@@ -18,6 +18,7 @@ use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
 use objc2_quartz_core::CACurrentMediaTime;
 
 use crate::macos::{
+	host::Host,
 	material::window_test::bench::compare::TRACE_Y,
 	overlay::Overlay,
 	platform::{self, hover::Sampler},
@@ -33,27 +34,19 @@ pub(super) struct Replay {
 	_mouse_delivery: platform::UncoalescedMouse,
 }
 impl Replay {
-	pub fn new(
-		cx: &mut AsyncApp,
-		overlay: WindowHandle<Overlay>,
-		monitor: MonitorRect,
-	) -> Result<Self> {
+	pub fn new(overlay: &Host<Overlay>, monitor: MonitorRect) -> Result<Self> {
 		let (submit, hz) = overlay
-			.update(cx, |v, w, cx| {
+			.call(|v, h| {
 				(
-					v.native_pointer(w, cx),
-					platform::native_view(w)
-						.and_then(|v| v.window())
-						.and_then(|w| w.screen())
-						.map(|s| s.maximumFramesPerSecond())
-						.unwrap_or(0),
+					v.native_pointer(h),
+					h.window.screen().map(|s| s.maximumFramesPerSecond()).unwrap_or(0),
 				)
 			})
 			.map_err(Error::msg)?;
 
 		const INITIAL_X: i32 = 14;
 
-		let point = |x: i32| gpui::point(gpui::px(x as f32 + 0.5), gpui::px(TRACE_Y));
+		let point = |x: i32| element::point(element::px(x as f32 + 0.5), element::px(TRACE_Y));
 		let device_x = Arc::new(AtomicI32::new(INITIAL_X));
 		let device = device_x.clone();
 		let sampler = (env::args().nth(2).as_deref() == Some("startup")

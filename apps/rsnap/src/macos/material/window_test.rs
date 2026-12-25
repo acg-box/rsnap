@@ -1,4 +1,4 @@
-//! Exercise production glass views under GPUI's Metal surface in a background window.
+//! Exercise production glass views under an NSH surface in a background window.
 #[cfg(feature = "hud-bench")] pub(in crate::macos) mod bench;
 
 mod observe;
@@ -7,38 +7,38 @@ mod record;
 use std::{
 	env, fs, iter,
 	path::{Path, PathBuf},
-	process, ptr,
+	ptr,
+	rc::Rc,
 	time::{Duration, Instant},
 };
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
-use gpui::{
-	AppContext as _, AsyncApp, Bounds, Context, IntoElement, ParentElement as _, Render,
-	Styled as _, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-	WindowOptions,
-};
 use image::RgbaImage;
+use nsh_core::prelude::{self, Hsla, IntoElement, ParentElement as _, Rgba, Styled};
 use objc2::{AnyThread as _, MainThreadMarker, MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{
-	NSApplication, NSApplicationActivationPolicy, NSColor, NSImage, NSImageScaling, NSImageView,
-	NSNormalWindowLevel, NSRunningApplication, NSView, NSWindow, NSWindowOrderingMode,
-	NSWindowStyleMask,
+	NSBackingStoreType, NSColor, NSImage, NSImageScaling, NSImageView, NSNormalWindowLevel,
+	NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior,
+	NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{
 	CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
 	CGImageAlphaInfo, CGWindowLevelForKey, CGWindowLevelKey,
 };
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use objc2_quartz_core::CATransaction;
+use smol::Timer;
 
 use crate::macos::{
 	capture::DesktopFrame,
-	foreground::{self, Chrome, Content},
+	foreground::{self, Chrome},
+	host::{self, Host},
 	material::{Backdrop, Frame, Material},
-	overlay::chrome,
-	platform,
+	overlay::{chrome, chrome::Loupe},
 	selection::{self, Selection},
 	stream::ScreenPixels,
+	surface::Surface,
 };
 use observe::Report;
 use record::Recorder;
@@ -133,7 +133,32 @@ impl Scene {
 	}
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Controls {
+	tick: usize,
+	panel: Option<(Frame, (Hsla, Rgba, f32))>,
+}
+impl Controls {
+	fn render(self) -> impl IntoElement {
+		let mut out = prelude::view().size_full();
+
+		if let Some((frame, style)) = self.panel {
+			out = out.child(chrome::surface(frame, style));
+		}
+
+		for i in 0..8 {
+			let value = if self.tick & (1 << i) != 0 { 0xffffff } else { 0 };
+
+			out = out
+				.child(chrome::frame((8. + i as f32 * 8., 270., 8., 8.)).bg(prelude::rgb(value)));
+		}
+
+		out
+	}
+}
+
 struct Fixture {
+	ui: Surface<Controls>,
 	quick: Option<DesktopFrame>,
 	tick: usize,
 	material: Option<Material>,
@@ -144,7 +169,7 @@ struct Fixture {
 	pixels: Option<ScreenPixels>,
 }
 impl Fixture {
-	fn present(&mut self, window: &Window) -> Result<()> {
+	fn present(&mut self, window: &NSView) -> Result<()> {
 		let mat = Material::new(window, None).ok_or_eyre("Cannot attach native material")?;
 
 		eyre::ensure!(mat.liquid, "Select Liquid Glass for the fixture");
@@ -180,7 +205,7 @@ impl Fixture {
 			parent.addSubview_positioned_relativeTo(
 				&view,
 				NSWindowOrderingMode::Below,
-				Some(platform::native_view(window).ok_or_eyre("Missing Metal surface")?),
+				Some(window),
 			);
 			self.marks.push(view);
 		}
@@ -190,9 +215,10 @@ impl Fixture {
 
 		Ok(())
 	}
-
-	fn compose(&self) -> (Option<Frame>, Option<chrome::Loupe>) {
-		let Some(mat) = &self.material else { return (None, None) };
+}
+impl host::Content for Fixture {
+	fn sync(&mut self, _: &Host<Self>) {
+		let Some(mat) = &self.material else { return };
 		let tick = self.tick;
 		let scene = Scene::at(tick);
 		let primary = scene.primary_visible().then(|| scene.primary_frame());
@@ -221,14 +247,16 @@ impl Fixture {
 
 				Backdrop::Frozen(&self.pattern)
 			},
-			Scene::Scroll | Scene::Scrolled =>
-				Backdrop::Scrolling(&self.pattern, self.pixels.clone()),
+			Scene::Scroll | Scene::Scrolled => Backdrop::Scrolling(
+				&self.pattern,
+				self.pixels.clone().map(|s| (s, RectPoints::new(0, 0, WIDTH, HEIGHT))),
+			),
 			_ => Backdrop::Live,
 		};
 		let loupe = if scene.loupe() {
 			let sample = self.quick.as_ref().and_then(|quick| reference_grid(quick, tick));
 
-			Some(chrome::Loupe::new(MOVED, (10., 10.), (WIDTH as f32, HEIGHT as f32), sample))
+			Some(Loupe::new(MOVED, (10., 10.), (WIDTH as f32, HEIGHT as f32), sample))
 		} else {
 			None
 		};
@@ -251,7 +279,7 @@ impl Fixture {
 
 		if let Some(frame) = primary {
 			let content = if frozen {
-				Content::Toolbar {
+				crate::macos::foreground::Content::Toolbar {
 					items: vec![
 						("\u{e1dc}", false, true),
 						("\u{e3b4}", true, true),
@@ -260,7 +288,11 @@ impl Fixture {
 					above: true,
 				}
 			} else {
-				Content::Hud { position: (32, 40), rgb: Some(Rgb::new(114, 156, 202)), hint: false }
+				crate::macos::foreground::Content::Hud {
+					position: (32, 40),
+					rgb: Some(Rgb::new(114, 156, 202)),
+					hint: false,
+				}
 			};
 
 			mat.foreground.update(mat.foreground_frame(frame), Chrome { content, dark: false });
@@ -280,49 +312,19 @@ impl Fixture {
 			}
 		}
 
-		let (metal_panel, metal_loupe) = if !frozen && scene.primary_glass() {
+		let panel = if !frozen && scene.primary_glass() {
 			mat.live_chrome.show(mat, primary, loupe, (-100., -100.), false);
 
-			(None, None)
+			None
 		} else {
 			mat.live_chrome.hide();
 
-			(primary, loupe)
+			primary.map(|f| (f, chrome::surface_style(Some(mat), false)))
 		};
 
+		self.ui.publish(Controls { tick, panel });
+
 		CATransaction::commit();
-
-		(metal_panel, metal_loupe)
-	}
-}
-
-impl Render for Fixture {
-	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-		let (primary, loupe) = self.compose();
-		let mut out = gpui::div().size_full().bg(gpui::rgba(0x00000001));
-
-		if let Some(f) = primary {
-			out = out.child(chrome::surface(self.material.as_ref(), f, false));
-		}
-		if let Some(l) = loupe {
-			out = out.child(l.element(self.material.as_ref(), false));
-		}
-
-		for i in 0..8 {
-			let value = if self.tick & (1 << i) != 0 { 0xffffff } else { 0 };
-
-			out = out.child(
-				gpui::div()
-					.absolute()
-					.left(gpui::px(8. + i as f32 * 8.))
-					.top(gpui::px(270.))
-					.w(gpui::px(8.))
-					.h(gpui::px(8.))
-					.bg(gpui::rgb(value)),
-			);
-		}
-
-		out
 	}
 }
 
@@ -334,23 +336,7 @@ pub(in crate::macos) fn run() -> Result<()> {
 
 	fs::create_dir_all(&path)?;
 
-	gpui_platform::application().run(move |cx| {
-		NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"))
-			.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-
-		cx.spawn(async move |cx| {
-			if let Err(e) = exercise(cx, &path).await {
-				eprintln!("Glass window check failed: {e:#}");
-
-				process::exit(1);
-			}
-
-			cx.update(|cx| cx.quit());
-		})
-		.detach();
-	});
-
-	Ok(())
+	host::run_probe(async move { exercise(&path).await })
 }
 
 fn loupe_point(tick: usize) -> (f32, f32) {
@@ -410,7 +396,7 @@ fn reference_grid(snapshot: &DesktopFrame, tick: usize) -> Option<RgbaImage> {
 
 	let (x, y) = loupe_point(tick);
 
-	snapshot.pixels.as_ref()?.pointer_sample(snapshot.monitor, x, y, Some(chrome::Loupe::CELLS)).1
+	snapshot.pixels.as_ref()?.pointer_sample(snapshot.monitor, x, y, Some(Loupe::CELLS)).1
 }
 
 fn set_test_level(native: &NSWindow) {
@@ -421,74 +407,84 @@ fn set_test_level(native: &NSWindow) {
 	}
 }
 
-fn open_fixture(cx: &mut AsyncApp) -> Result<(WindowHandle<Fixture>, Retained<NSWindow>)> {
+fn open_fixture() -> Result<Rc<Host<Fixture>>> {
 	foreground::register_fonts()?;
+
+	let mtm = host::main_thread();
+	let bounds = NSRect::new(NSPoint::new(40., 80.), NSSize::new(WIDTH as f64, HEIGHT as f64));
+	let native = NSPanel::initWithContentRect_styleMask_backing_defer(
+		NSPanel::alloc(mtm),
+		bounds,
+		NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
+		NSBackingStoreType::Buffered,
+		false,
+	);
+	let native = Retained::into_super(native);
+
+	// Compare a frozen image and a stream at identical pixel coordinates.
+	// A window opening animation moves the source stripes between captures.
+	native.setAnimationBehavior(NSWindowAnimationBehavior::None);
+	native.setOpaque(false);
+	native.setBackgroundColor(Some(&NSColor::clearColor()));
+
+	let ui = Surface::new(
+		(WIDTH as i32, HEIGHT as i32),
+		true,
+		Controls::default(),
+		|_| {},
+		|state| {
+			prelude::view()
+				.size_full()
+				.child(prelude::dynamic(move || state.get().render()))
+				.into_element()
+		},
+	);
+	let canvas = ui.view();
+	let content =
+		NSView::initWithFrame(NSView::alloc(mtm), NSRect::new(NSPoint::ZERO, bounds.size));
+
+	content.setWantsLayer(true);
+	canvas.setFrame(content.bounds());
+	content.addSubview(&canvas);
+	native.setContentView(Some(&content));
 
 	let a = pattern(0)?;
 	let b = pattern(1)?;
-	let bounds = Bounds::new(
-		gpui::point(gpui::px(40.), gpui::px(80.)),
-		gpui::size(gpui::px(WIDTH as f32), gpui::px(HEIGHT as f32)),
-	);
-	let handle = cx
-		.open_window(
-			WindowOptions {
-				kind: WindowKind::PopUp,
-				window_bounds: Some(WindowBounds::Windowed(bounds)),
-				titlebar: None,
-				show: false,
-				focus: false,
-				is_resizable: false,
-				window_background: WindowBackgroundAppearance::Transparent,
-				..Default::default()
-			},
-			|_, cx| {
-				cx.new(|_| Fixture {
-					quick: None,
-					material: None,
-					tick: 0,
-					pattern: a,
-					next: b,
-					source: None,
-					marks: Vec::new(),
-					pixels: None,
-				})
-			},
-		)
-		.map_err(Error::msg)?;
-	let native = handle
-		.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::window))
-		.map_err(Error::msg)?
-		.ok_or_eyre("Missing window")?;
-
-	native.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+	let handle = Host::new(native.clone(), canvas, |_| Fixture {
+		ui,
+		quick: None,
+		material: None,
+		tick: 0,
+		pattern: a,
+		next: b,
+		source: None,
+		marks: Vec::new(),
+		pixels: None,
+	});
 
 	set_test_level(&native);
 
 	native.setHasShadow(false);
 	native.setHidesOnDeactivate(false);
 	native.setIgnoresMouseEvents(true);
-
 	handle
-		.update(cx, |view, w, cx| {
-			let r = view.present(w);
+		.call(|view, h| {
+			view.present(&h.view)?;
+			h.changed();
 
-			cx.notify();
-
-			r
+			Ok::<_, Error>(())
 		})
 		.map_err(Error::msg)??;
-
 	native.orderBack(None);
 
-	Ok((handle, native))
+	Ok(handle)
 }
 
-async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
-	let (handle, native) = open_fixture(cx)?;
-	let executor = cx.background_executor().clone();
+async fn exercise(dir: &Path) -> Result<()> {
+	let handle = open_fixture()?;
+	let native = &handle.window;
 
-	executor.timer(Duration::from_millis(90)).await;
+	Timer::after(Duration::from_millis(90)).await;
 
 	let recorder =
 		Recorder::start(native.windowNumber() as u32, false).await.map_err(Error::msg)?;
@@ -503,25 +499,15 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 			.map(move |step| cycle * Scene::ALL.len() + step)
 	})) {
 		handle
-			.update(cx, |v, _, cx| {
+			.call(|v, h| {
 				v.tick = tick;
 				v.pixels =
 					if Scene::at(tick) == Scene::Scroll { original.clone() } else { seed.clone() };
 				v.quick = quick.clone();
 
-				cx.notify();
+				h.changed();
 			})
 			.map_err(Error::msg)?;
-
-		// A fully covered GPUI window has no display-link ticks. Ask its own Metal layer to display
-		// once.
-		let layer = handle
-			.update(cx, |_, w, _| platform::native_view(w).and_then(NSView::layer))
-			.map_err(Error::msg)?
-			.ok_or_eyre("Missing Metal layer")?;
-
-		layer.setNeedsDisplay();
-		layer.displayIfNeeded();
 
 		let start = Instant::now();
 		let mut found = false;
@@ -534,9 +520,9 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 					.ok_or_eyre("Could not decode window pixels")?
 					.into_image();
 				let native_tick = observe::tick(&image, 286);
-				let metal_tick = observe::tick(&image, 274);
+				let control_tick = observe::tick(&image, 274);
 
-				if native_tick == tick && metal_tick == tick {
+				if native_tick == tick && control_tick == tick {
 					found = true;
 
 					if tick == Scene::Bare as usize && original.is_none() {
@@ -548,12 +534,12 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 				}
 				if seed.is_some() {
 					let reference =
-						quick.as_ref().and_then(|snap| reference_grid(snap, metal_tick));
+						quick.as_ref().and_then(|snap| reference_grid(snap, native_tick));
 
-					report.sample(native_tick, metal_tick, &image, reference.as_ref())?;
+					report.sample(native_tick, control_tick, &image, reference.as_ref())?;
 				}
 
-				last = Some((native_tick, metal_tick, image));
+				last = Some((native_tick, control_tick, image));
 			}
 
 			if found && start.elapsed() > Duration::from_millis(40) {
@@ -564,7 +550,7 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 					im.save(dir.join("timeout.png"))?;
 
 					eyre::bail!(
-						"Step {tick} timed out reading native {a}, Metal {b}, frame {:?}",
+						"Step {tick} timed out reading native {a}, NSH {b}, frame {:?}",
 						native.frame()
 					);
 				}
@@ -572,7 +558,7 @@ async fn exercise(cx: &mut AsyncApp, dir: &Path) -> Result<()> {
 				eyre::bail!("Step {tick} did not receive a window image");
 			}
 
-			executor.timer(Duration::from_millis(4)).await;
+			Timer::after(Duration::from_millis(4)).await;
 		}
 
 		report

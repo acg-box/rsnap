@@ -48,12 +48,13 @@ tracing-subscriber = { version = "~0.3", features = ["env-filter"] }
 
 # macOS app dependencies. Framework features are declared by the app.
 async-channel            = { version = "~2.5" }
+async-task               = { version = "~4.7" }
 block2                   = { version = "~0.6" }
 dispatch2                = { version = "~0.3" }
 global-hotkey            = { version = "~0.11" }
-gpui                     = { version = "~0.2", git = "https://github.com/zed-industries/zed", rev = "b4711d491ef1b0e67d3b0a7fe36fb3d9ed5b24df", default-features = false }
-gpui_platform            = { version = "~0.1", git = "https://github.com/zed-industries/zed", rev = "b4711d491ef1b0e67d3b0a7fe36fb3d9ed5b24df", default-features = false }
 libc                     = { version = "~0.2" }
+nsh-core                 = { version = "~0.11", default-features = false }
+nsh-platform-macos       = { version = "~0.11", default-features = false }
 objc2                    = { version = "~0.6" }
 objc2-app-kit            = { version = "~0.3", default-features = false }
 objc2-core-foundation    = { version = "~0.3" }
@@ -68,7 +69,6 @@ objc2-screen-capture-kit = { version = "~0.3", default-features = false }
 objc2-service-management = { version = "~0.3" }
 objc2-vision             = { version = "~0.3", default-features = false }
 oslog                    = { version = "~0.2", default-features = false }
-raw-window-handle        = { version = "~0.6" }
 serde_json               = { version = "~1.0" }
 smol                     = { version = "~2.0" }
 tempfile                 = { version = "~3.27" }
