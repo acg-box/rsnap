@@ -7,12 +7,14 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:04:29.341Z
+    at: 2026-12-25T16:09:13.450Z
 sources:
   - id: openwiki-source-780f5575b9e81cd6c89beaa0
     resource: repo://apps/rsnap/src/macos/editor.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
   - id: openwiki-source-872973dd9a88d0c6a9c02b2b
     resource: repo://apps/rsnap/src/macos/overlay/review.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
@@ -23,7 +25,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:04:29.341Z" }
+generated: { by: "codex", at: "2026-12-25T16:09:13.450Z" }
 ---
 # Scroll-Capture Recovery Plan
 
@@ -50,7 +52,10 @@ Use this runbook to diagnose scroll input, a stalled preview, or an incorrect st
    the mask and **⇧⌘Z** to restore it. The first viewport always stays in the output.
 5. Save and inspect the image. Check the final row and both marks. Repeat with **Return**
    outside text entry to review the image. Scrolling in review must leave the length fixed.
-   Use **X** to finish capture and remove a band of rows.
+6. Start a new scroll capture and point to the scissors. Check that the hint explains
+   how to shorten the image by scrolling up and that cutting ends capture. Press **X**
+   and remove a band of rows. Point to the disabled **Scroll** button. Check that its
+   hint explains how to review the image.
 
 ## Diagnose a slow start
 
