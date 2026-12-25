@@ -7,6 +7,7 @@ use image::RgbaImage;
 use objc2_quartz_core::CATransaction;
 
 use crate::macos::{
+	editor,
 	foreground::{Chrome, Content},
 	material::{self, Backdrop, Frame},
 	overlay::{
@@ -45,8 +46,9 @@ impl Overlay {
 			.track_focus(&self.focus)
 			.on_key_down(cx.listener(Self::key))
 			.on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
-				if let Some(editor) = &mut this.editor
-					&& editor.stitched
+				if !this.busy
+					&& let Some(editor) = &mut this.editor
+					&& editor.stitched()
 					&& let Some(r) = this.core.scene_model().frozen_selection
 				{
 					editor.scroll(r, -f32::from(e.delta.pixel_delta(gpui::px(32.)).y));
@@ -87,8 +89,24 @@ impl Overlay {
 }
 
 impl Overlay {
+	fn selected_scroll_height(&self, preview: &scroll::Preview) -> u32 {
+		let end = match self.editor.as_ref().map(|e| &e.preview) {
+			Some(editor::Preview::Scrolling { annotated_end, .. }) => *annotated_end,
+			_ => 0,
+		};
+
+		preview.selected_height(end)
+	}
+
 	fn minimap(&self, r: GlobalRect, dark: bool) -> Option<Div> {
-		let preview = &self.scroll.as_ref()?.preview;
+		let scroll = self.scroll.as_ref()?;
+		let preview = &scroll.preview;
+		let image = match self.editor.as_ref().map(|e| &e.preview) {
+			Some(editor::Preview::Scrolling { thumbnail, .. }) => thumbnail,
+			_ if self.editor.as_ref().is_some_and(|e| e.rendering || e.preview_failed) =>
+				return None,
+			_ => &preview.image,
+		};
 		let m = self.frame.monitor;
 		let plan = rsnap_capture_core::scroll_minimap_plan(ScrollMinimapInput {
 			selection: DisplayPointRect::new(
@@ -106,7 +124,7 @@ impl Overlay {
 			margin: 10.,
 			image_inset: 0.,
 			viewport_top_pixels: preview.top.into(),
-			viewport_height_pixels: f64::from(r.height) * f64::from(m.scale_factor()),
+			viewport_height_pixels: preview.viewport_height.into(),
 		})?;
 		let f = plan.image_frame;
 		let width = f.width as f32;
@@ -128,18 +146,24 @@ impl Overlay {
 			blur_radius: gpui::px(10.),
 			spread_radius: gpui::px(0.),
 		}])
-		.child(
-			gpui::img(preview.image.clone())
-				.size_full()
-				.rounded(radius)
-				.object_fit(ObjectFit::Fill),
-		)
+		.child(gpui::img(image.clone()).size_full().rounded(radius).object_fit(ObjectFit::Fill))
 		.child(
 			chrome::frame((0., 0., width, height))
 				.rounded(radius)
 				.border(gpui::px(0.5))
 				.border_color(gpui::rgba(if dark { 0xffffff59 } else { 0x00000038 })),
 		);
+		// Keep the scale stable while rewinding. Dim only the rows outside the output.
+		let end =
+			height * self.selected_scroll_height(preview) as f32 / preview.dimensions.1 as f32;
+
+		if end < height {
+			view = view.child(
+				chrome::frame((0., end, width, height - end))
+					.rounded_b(radius)
+					.bg(gpui::rgba(0x13161dc2)),
+			);
+		}
 
 		// The marker is useful only once the page extends beyond one screen.
 		if let Some(marker) = plan.viewport_frame
@@ -232,7 +256,7 @@ impl Overlay {
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
 				Some(image) if self.scroll.is_some() =>
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot())),
-				Some(_) => Backdrop::Frozen,
+				Some(image) => Backdrop::Frozen(image),
 				None => Backdrop::Live,
 			};
 
@@ -268,6 +292,9 @@ impl Overlay {
 					&& self.scroll.is_none()
 					&& self.editor.as_ref().is_none_or(|e| e.is_empty()),
 				inward: self.inward_handles,
+				excluded_rows: self.scroll.as_ref().map_or(0, |s| {
+					s.preview.dimensions.1 - self.selected_scroll_height(&s.preview)
+				}),
 				dimensions: (frozen || dragging).then(|| {
 					self.scroll.as_ref().map_or_else(
 						|| {
@@ -280,7 +307,7 @@ impl Overlay {
 
 							(extent.width, extent.height)
 						},
-						|s| s.preview.dimensions,
+						|s| (s.preview.dimensions.0, self.selected_scroll_height(&s.preview)),
 					)
 				}),
 				scale: m.scale_factor().into(),
@@ -494,7 +521,7 @@ impl Render for Overlay {
 			gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
 		);
 		let (primary, grows_up) = if let Some(selection) = scene.frozen_selection {
-			self.toolbar_layout(selection, self.scroll.is_some())
+			self.toolbar_layout(selection)
 		} else {
 			let hud = self.hud_bounds();
 
@@ -532,7 +559,13 @@ impl Render for Overlay {
 			.and_then(scroll::waiting_message)
 			.or_else(|| scene.status_message.clone())
 			.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
-		{
+			.or_else(|| {
+				self.scroll
+					.as_ref()?
+					.input
+					.needs_scroll_modifier()
+					.then(|| t!("Hold ⌥ to scroll.").to_owned())
+			}) {
 			root = root.child(chrome::status_message(primary, grows_up, m.height as f32, message));
 		}
 

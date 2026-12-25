@@ -21,9 +21,13 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 ## Feature Highlights
 
+### In development
+
+Scroll back up if you capture too much. The side preview dims the rows that you excluded. Scroll down to restore them or keep capturing. You can draw, add text, and cover details as you scroll.
+
 ### What’s new in v0.5.1
 
-1. **Go straight from scrolling to editing.** Pick any editing tool while scrolling to use it on the stitched image. Choose **Pointer** to review it first. You can still press **Space** to copy or **⌘S** to save.
+1. **Edit a scrolling screenshot.** Use the toolbar on the stitched image. Press **Space** to copy or **⌘S** to save.
 2. **Cut out rows with X.** Press **X** or click the scissors. Drag vertically over the rows to remove and release. The image shrinks to fit. Press **⌘Z** to undo.
 3. **Show where you made a cut.** Turn on **Mark cuts in the middle of the image** in **Settings → Capture** to add a divider. This option is off by default. Cuts at the top or bottom always leave a clean edge.
 
@@ -61,12 +65,14 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 | Hide a detail | Click **Mosaic**, select **Solid**, **Pixelate**, or **Blur**, then drag over the area. Drag a mask to move it. Use **Solid** (the default) for confidential information. |
 | Refine the selection | Move or resize a dragged selection after capture. Press **C** to center the subject on each axis where it fits. |
 | Capture a scrolling area | Drag to select the content, then press **S** or click **Scroll**. Scroll down inside the selection. The side preview shows the stitched image. Keep fixed sidebars outside the selection. |
-| Edit while scrolling | Click an editing tool to stop scrolling and use it on the stitched image. Click **Pointer** to review the image first. |
+| Shorten a scrolling screenshot | Scroll up until the last row you want is at the bottom. The side preview dims excluded rows. Scroll down to restore them. Rsnap keeps the first screen and all annotations. |
+| Edit while scrolling | Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** before or during scroll capture. Keep the tool selected as you scroll. Each mark stays on its original content. Press **⌘Z** to undo a mark. |
+| Review a scrolling screenshot | Press **Return** or click **Scroll** again to fix the length. Scroll to review the image. Use **Space**, **⌘S**, or **R** at any time outside text entry. |
 | Trim a screenshot | Press **X** or click the scissors, even while scrolling. Drag over the rows to remove. Release to shorten the image. Press **⌘Z** to undo. |
 | Mark a cut | In **Settings → Capture**, turn on **Mark cuts in the middle of the image**. A divider shows where you removed content. Trimming the top or bottom leaves no divider. The setting is off by default. |
 | Copy or save | Use **Space** or **⌘S**. Press **Esc** to close the capture. |
 
-Scroll capture works with Screen Recording access. If Rsnap already has permission to send scroll events, you can also scroll with the pointer outside the selection.
+Scroll capture works with Screen Recording access. If the toolbar shows **Hold ⌥ to scroll**, hold **⌥** and scroll inside the selection. Release **⌥** to draw again. With permission to send scroll events, you can scroll anywhere, even during a pen stroke.
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
 

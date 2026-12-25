@@ -5,7 +5,7 @@ mod registration;
 use std::{mem, ops::Range, sync::Arc};
 
 use color_eyre::eyre::{self, Result};
-use image::RgbaImage;
+use image::{RgbaImage, imageops};
 
 use self::registration::{Motion, Samples};
 use crate::RgbaExportImage;
@@ -41,6 +41,17 @@ impl ScrollStitchSession {
 		})
 	}
 
+	/// Check the original selection before applying its edits to a fresh first frame.
+	#[must_use]
+	pub fn matches_initial_viewport(&self, original: &RgbaImage) -> bool {
+		self.export.height() == self.viewport_height
+			&& self.export().dimensions() == original.dimensions()
+			&& matches!(
+				self.reference.motion_to(&Samples::new(original), self.export().as_raw(), original),
+				Motion::Stationary
+			)
+	}
+
 	/// Commits only a verified overlap with the current frontier.
 	pub fn observe(&mut self, frame: RgbaImage) -> Result<ScrollStitchObserveOutcome> {
 		eyre::ensure!(
@@ -61,14 +72,16 @@ impl ScrollStitchSession {
 
 		if matches!(motion, Motion::Gap | Motion::Uncertain)
 			&& let Some((back, reference)) = &self.rewind
-			&& let Some(offset) = frontier.checked_sub(*back)
+			&& frontier > 0
 		{
 			// Follow a rewind across several viewports. Only the committed
 			// frontier can authorize an append.
-			motion = match locate(reference, offset) {
-				Motion::Up { rows } if rows <= offset => Motion::Up { rows: back + rows },
-				Motion::Down { rows, .. } if rows < *back => Motion::Up { rows: back - rows },
-				Motion::Stationary => Motion::Up { rows: *back },
+			let back = (*back).min(frontier);
+
+			motion = match locate(reference, frontier - back) {
+				Motion::Up { rows } => Motion::Up { rows: back.saturating_add(rows) },
+				Motion::Down { rows, .. } if rows < back => Motion::Up { rows: back - rows },
+				Motion::Stationary => Motion::Up { rows: back },
 				_ => motion,
 			};
 		}
@@ -82,7 +95,7 @@ impl ScrollStitchSession {
 		let (growth, replace) = match motion {
 			Motion::Down { rows, replace } => (rows, replace),
 			Motion::Up { rows } => {
-				self.rewind = Some((rows, next));
+				self.record_rewind(rows, frontier, next);
 
 				return Ok(ScrollStitchObserveOutcome::UnsupportedDirection);
 			},
@@ -140,9 +153,37 @@ impl ScrollStitchSession {
 		Ok(ScrollStitchObserveOutcome::Committed { growth_rows: growth })
 	}
 
+	fn record_rewind(&mut self, rows: u32, frontier: u32, next: Samples) {
+		// Above the start there is no stored image to compare with the
+		// incoming samples. Keep a reference to the first captured rows.
+		let reference = if rows <= frontier || frontier == 0 {
+			next
+		} else if let Some((_, first)) = self.rewind.take().filter(|(back, _)| *back >= frontier) {
+			first
+		} else {
+			let first =
+				imageops::crop_imm(self.export(), 0, 0, self.export.width(), self.viewport_height);
+
+			Samples::new(&first.to_image())
+		};
+
+		self.rewind = Some((rows, reference));
+	}
+
 	/// Whether a substantially different viewport lacks a verified overlap.
 	pub fn overlap_missing(&self) -> bool {
 		self.overlap_missing
+	}
+
+	/// Whether live screen points can be mapped into the stored page. A bounce
+	/// above the first captured row must not place edits on the first viewport.
+	#[must_use]
+	pub fn viewport_aligned(&self) -> bool {
+		!self.overlap_missing
+			&& self
+				.rewind
+				.as_ref()
+				.is_none_or(|(back, _)| *back <= self.export.height() - self.viewport_height)
 	}
 
 	/// Number of rows replaced at the previous output seam. Native HDR uses the same cut.
@@ -174,13 +215,34 @@ impl ScrollStitchSession {
 		self.export.clone()
 	}
 
+	/// The verified end follows the page, even when the stored image extends past it.
+	#[must_use]
+	pub fn viewport_end(&self) -> u32 {
+		self.export
+			.height()
+			.saturating_sub(self.rewind.as_ref().map_or(0, |(back, _)| *back))
+			.max(self.viewport_height)
+	}
+
+	/// Keep the selected prefix, including all annotated rows. Leave the stored
+	/// image and registration history intact so scrolling down can restore rows.
+	#[must_use]
+	pub fn selected_snapshot(&self, annotated_end: u32) -> Arc<RgbaExportImage> {
+		let height = self.viewport_end().max(annotated_end);
+
+		if height >= self.export.height() {
+			return self.export_snapshot();
+		}
+
+		let prefix = imageops::crop_imm(self.export(), 0, 0, self.export.width(), height);
+
+		Arc::new(RgbaExportImage::from_image(prefix.to_image()))
+	}
+
 	/// Returns the last verified viewport position within the stitched image.
 	#[must_use]
 	pub fn current_viewport_top_y(&self) -> i32 {
-		let frontier = self.export.height() - self.viewport_height;
-
-		i32::try_from(frontier.saturating_sub(self.rewind.as_ref().map_or(0, |(back, _)| *back)))
-			.unwrap_or(i32::MAX)
+		i32::try_from(self.viewport_end() - self.viewport_height).unwrap_or(i32::MAX)
 	}
 
 	/// Reverts the last committed append, when one exists.
@@ -656,18 +718,80 @@ mod tests {
 	}
 
 	#[test]
-	fn preview_tracks_a_verified_rewind_without_shortening_the_export() {
+	fn only_an_aligned_first_viewport_can_inherit_existing_marks() {
+		let doc = page(192, 440);
+		let frame = |y| viewport(&doc, y, 160, 0);
+		let mut stitch = ScrollStitchSession::new(frame(60), 48).unwrap();
+
+		assert!(stitch.matches_initial_viewport(&frame(60)));
+		assert!(!stitch.matches_initial_viewport(&frame(25)));
+		assert!(!stitch.matches_initial_viewport(&frame(115)));
+		assert!(!stitch.matches_initial_viewport(&frame(240)));
+		assert!(!stitch.matches_initial_viewport(&doc));
+
+		stitch.observe(frame(120)).unwrap();
+
+		assert!(!stitch.matches_initial_viewport(&frame(120)));
+	}
+
+	#[test]
+	fn rewinding_selects_a_prefix_and_restores_it_before_extending() {
 		let doc = page(160, 400);
 		let mut stitch = ScrollStitchSession::new(viewport(&doc, 0, 160, 0), 48).unwrap();
 
 		stitch.observe(viewport(&doc, 90, 160, 0)).unwrap();
 
-		for offset in [65, 12, 90] {
+		for offset in [65, 12, 0, 24, 90] {
 			stitch.observe(viewport(&doc, offset, 160, 0)).unwrap();
 
 			assert_eq!(stitch.current_viewport_top_y(), offset as i32);
+			assert_eq!(stitch.viewport_end(), offset + 160);
+			assert!(stitch.selected_snapshot(0).as_image() == &viewport(&doc, 0, offset + 160, 0));
+			assert!(
+				stitch.selected_snapshot(211).as_image()
+					== &viewport(&doc, 0, (offset + 160).max(211), 0)
+			);
 			assert!(stitch.export() == &viewport(&doc, 0, 250, 0));
 		}
+
+		stitch.observe(viewport(&doc, 144, 160, 0)).unwrap();
+
+		assert!(stitch.selected_snapshot(0).as_image() == &viewport(&doc, 0, 304, 0));
+	}
+
+	#[test]
+	fn going_above_the_start_preserves_the_first_viewport_until_realigned() {
+		let doc = page(192, 640);
+		let frame = |offset| viewport(&doc, offset, 160, 0);
+		let mut stitch = ScrollStitchSession::new(frame(40), 48).unwrap();
+
+		for offset in [115, 193, 264, 156, 66, 22] {
+			stitch.observe(frame(offset)).unwrap();
+		}
+
+		assert!(!stitch.viewport_aligned());
+		assert_eq!(stitch.viewport_end(), 160);
+		assert!(stitch.selected_snapshot(0).as_image() == &frame(40));
+
+		stitch.observe(frame(40)).unwrap();
+
+		assert!(stitch.viewport_aligned());
+		assert_eq!(stitch.viewport_end(), 160);
+	}
+
+	#[test]
+	fn a_gap_while_rewound_preserves_the_verified_end() {
+		let doc = page(160, 900);
+		let mut stitch = ScrollStitchSession::new(viewport(&doc, 0, 160, 0), 48).unwrap();
+
+		for offset in [70, 110, 50, 680] {
+			stitch.observe(viewport(&doc, offset, 160, 0)).unwrap();
+		}
+
+		assert!(stitch.overlap_missing());
+		assert_eq!(stitch.viewport_end(), 210);
+		assert!(stitch.selected_snapshot(0).as_image() == &viewport(&doc, 0, 210, 0));
+		assert_eq!(stitch.selected_snapshot(u32::MAX).height(), 270);
 	}
 
 	#[test]

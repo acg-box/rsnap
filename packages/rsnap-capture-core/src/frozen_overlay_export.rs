@@ -119,6 +119,60 @@ impl ExportTransform {
 	}
 }
 
+/// First row below the annotations at the native export scale. Only the spotlight
+/// window contributes to this boundary. Its scrim covers the full page.
+pub fn annotation_end(
+	selection: DisplayPointRect,
+	dimensions: (u32, u32),
+	elements: &[FrozenOverlayExportElement],
+) -> Result<u32> {
+	let transform = ExportTransform::new(selection, dimensions.0, dimensions.1)?;
+	let scale = transform.scalar_scale();
+	let bottom = |element: &FrozenOverlayExportElement| -> Option<f32> {
+		Some(match element {
+			FrozenOverlayExportElement::Mosaic(m) => {
+				let rect = transform.integral_image_rect(m.rect)?;
+
+				(rect.y + rect.height) as f32
+			},
+			FrozenOverlayExportElement::Spotlight(s) => {
+				let rect = transform.float_rect(s.rect)?;
+
+				rect.y + rect.height.max(s.style.border_width_points * scale)
+			},
+			FrozenOverlayExportElement::Pen(p) => {
+				let y = p
+					.points
+					.iter()
+					.filter_map(|point| transform.point_to_pixels(*point))
+					.map(|point| point.y)
+					.reduce(f32::max)?;
+
+				y + (p.style.stroke_width_points * scale * 0.5).max(0.5)
+			},
+			FrozenOverlayExportElement::Arrow(a) => {
+				let start = transform.point_to_pixels(a.start)?;
+				let end = transform.point_to_pixels(a.end)?;
+				let geometry = arrow_geometry(start, end, a.style.stroke_width_points, transform)?;
+
+				start.y.max(end.y).max(geometry.head_left.y).max(geometry.head_right.y)
+					+ (a.style.stroke_width_points * scale * 0.7).max(0.5)
+			},
+			FrozenOverlayExportElement::Text(t) => {
+				let anchor = transform.point_to_pixels(t.anchor)?;
+				let bounds = text_rendering::measure_frozen_overlay_text_bounds(
+					&t.text,
+					(t.style.font_size_points * scale).max(1.),
+				)?;
+
+				anchor.y + bounds.height + scale.max(1.)
+			},
+		})
+	};
+
+	Ok((elements.iter().filter_map(bottom).fold(0., f32::max).ceil() as u32).min(dimensions.1))
+}
+
 /// Composites committed frozen-overlay annotations into a row-major RGBA export image.
 ///
 /// The compositor intentionally mirrors the native host's previous export order:
@@ -515,6 +569,58 @@ mod tests {
 			FrozenOverlayExportText, FrozenOverlayExportTextStyle,
 		},
 	};
+
+	#[test]
+	fn rewind_keeps_text_shadows_stroke_edges_and_arrowheads() {
+		let selection = DisplayPointRect::new(0., -220.5, 150., 320.5);
+		let point = FrozenOverlayExportPoint::new;
+		let style = FrozenOverlayExportStrokeStyle { stroke_width_points: 5., rgba: [255; 4] };
+		let annotations = [
+			FrozenOverlayExportElement::Pen(FrozenOverlayExportPen {
+				points: vec![point(20., 16.), point(48., -104.25), point(60., -24.)],
+				style,
+			}),
+			FrozenOverlayExportElement::Arrow(FrozenOverlayExportArrow {
+				start: point(15., -80.),
+				end: point(102., -80.),
+				style,
+			}),
+			FrozenOverlayExportElement::Text(FrozenOverlayExportText {
+				anchor: point(16., -90.),
+				text: "Row 1\nRow 2".into(),
+				style: FrozenOverlayExportTextStyle { font_size_points: 18., rgba: [255; 4] },
+			}),
+		];
+		let image = RgbaImage::new(300, 641);
+
+		for element in annotations {
+			let elements = [element];
+			let end = super::annotation_end(selection, image.dimensions(), &elements).unwrap();
+			let layer =
+				super::render_frozen_annotation_layer(&image, selection, &elements).unwrap();
+			let last = layer
+				.enumerate_pixels()
+				.filter(|(_, _, pixel)| pixel[3] > 0)
+				.map(|(_, y, _)| y)
+				.max()
+				.unwrap();
+
+			assert!(end > last && end < 510, "{elements:?} ends at {last}, boundary {end}");
+		}
+
+		let spotlight = FrozenOverlayExportElement::Spotlight(FrozenOverlayExportSpotlight {
+			rect: DisplayPointRect::new(8., -71.5, 120., 35.),
+			style: FrozenOverlayExportSpotlightStyle {
+				border_width_points: 3.,
+				border_rgba: [255; 4],
+			},
+		});
+
+		assert_eq!(
+			super::annotation_end(selection, image.dimensions(), &[spotlight]).unwrap(),
+			343
+		);
+	}
 
 	#[test]
 	fn overlapping_filters_cannot_sample_solid_redactions_in_sdr_or_hdr() {

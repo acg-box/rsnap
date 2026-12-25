@@ -8,7 +8,7 @@ use std::{
 };
 
 use async_channel::{Receiver, Sender};
-use gpui::{Task, Window};
+use gpui::{RenderImage, Task, Window};
 use image::RgbaImage;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
@@ -16,7 +16,8 @@ use smol::{Timer, future};
 
 use crate::macos::{
 	capture::{self, HdrRegion},
-	hdr, material,
+	editor, hdr,
+	material::Frame,
 	stream::{Latest, LiveFeed},
 };
 use input::Source;
@@ -81,10 +82,14 @@ pub(super) struct ScrollCapture {
 	pub input: input::WheelInput,
 }
 impl ScrollCapture {
+	pub fn aligned(&self) -> bool {
+		self.preview.aligned && self.hint != Hint::SourceChanged
+	}
+
 	pub fn begin(
 		stitcher: ScrollImages,
 		selection: GlobalRect,
-		toolbar: material::Frame,
+		toolbar: Frame,
 		monitor: MonitorRect,
 		w: &Window,
 	) -> Result<Self, &'static str> {
@@ -103,24 +108,26 @@ impl ScrollCapture {
 
 #[derive(Clone)]
 pub(super) struct Preview {
-	pub image: Arc<gpui::RenderImage>,
+	pub image: Arc<RenderImage>,
 	pub dimensions: (u32, u32),
-	pub gap: bool,
-	pub top: i32,
+	pub aligned: bool,
+	pub top: u32,
+	pub viewport_height: u32,
 }
 impl Preview {
-	fn new(stitcher: &ScrollStitchSession) -> Self {
-		let mut image = stitcher.preview().clone();
+	pub fn selected_height(&self, annotated_end: u32) -> u32 {
+		(self.top + self.viewport_height).max(annotated_end).min(self.dimensions.1)
+	}
 
-		for pixel in image.pixels_mut() {
-			pixel.0.swap(0, 2);
-		}
+	fn new(stitcher: &ScrollStitchSession) -> Self {
+		let top = stitcher.current_viewport_top_y() as u32;
 
 		Self {
-			image: Arc::new(gpui::RenderImage::new([image::Frame::new(image)])),
+			image: editor::render_image(stitcher.preview().clone()),
 			dimensions: stitcher.export().dimensions(),
-			gap: stitcher.overlap_missing(),
-			top: stitcher.current_viewport_top_y(),
+			aligned: stitcher.viewport_aligned(),
+			top,
+			viewport_height: stitcher.viewport_end() - top,
 		}
 	}
 }
@@ -353,11 +360,11 @@ async fn register_samples(
 		}
 		if preview.dimensions != sdr.export().dimensions() {
 			preview = Preview::new(sdr);
-		} else if preview.gap != sdr.overlap_missing()
-			|| preview.top != sdr.current_viewport_top_y()
+		} else if preview.aligned != sdr.viewport_aligned()
+			|| preview.top != sdr.current_viewport_top_y() as u32
 		{
-			preview.gap = sdr.overlap_missing();
-			preview.top = sdr.current_viewport_top_y();
+			preview.aligned = sdr.viewport_aligned();
+			preview.top = sdr.current_viewport_top_y() as u32;
 		} else {
 			continue;
 		}

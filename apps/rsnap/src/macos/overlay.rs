@@ -15,7 +15,7 @@ pub(super) use recovery::Recovery;
 use std::{
 	cell::{Cell, OnceCell},
 	rc::Rc,
-	sync::{Arc, Mutex, atomic::Ordering},
+	sync::{Arc, atomic::Ordering},
 	time::{Duration, Instant},
 };
 
@@ -50,7 +50,7 @@ use crate::macos::{
 	stream::LiveFeed,
 };
 use pointer::PendingPointer;
-use review::Review;
+use review::{Finish, Review};
 use rsnap_capture_core::{
 	CaptureFrameSourceKind, CaptureMode, CaptureSessionCore, DisplayPointRect,
 	FrozenOverlayEditStyle, FrozenSelectionTransformInput, GlobalPoint, GlobalRect, HostEffectKind,
@@ -480,10 +480,12 @@ impl Overlay {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> bool {
-		if self.busy || self.scroll.is_some() {
+		if self.busy {
 			return false;
 		}
 		if self.core.scene_model().mode == CaptureMode::Frozen {
+			self.pointer = pos;
+
 			if let Some((start, value)) = self.size_drag.take()
 				&& matches!(phase, Phase::Drag | Phase::Up)
 			{
@@ -732,7 +734,7 @@ impl Overlay {
 	}
 
 	fn capture_source(&self) -> CaptureFrameSourceKind {
-		if self.scroll.is_some() || self.editor.as_ref().is_some_and(|e| e.stitched) {
+		if self.editor.as_ref().is_some_and(editor::Editor::stitched) || self.scroll.is_some() {
 			CaptureFrameSourceKind::ScrollCapture
 		} else {
 			self.source
@@ -749,6 +751,12 @@ impl Overlay {
 
 	fn export(&mut self, effect: HostEffectKind, window: &mut Window, cx: &mut Context<Self>) {
 		if self.busy {
+			// Return may still be draining the final scroll frame when the user
+			// immediately asks to copy or save. Deliver once the range is fixed.
+			if self.scroll.is_some() && self.editor.as_ref().is_some_and(|e| !e.stitched()) {
+				self.queued_export.get_or_insert(effect);
+			}
+
 			return;
 		}
 
@@ -759,6 +767,11 @@ impl Overlay {
 		}
 		if self.review.pending() {
 			self.message(t!("Finish or cancel the edit first."), cx);
+
+			return;
+		}
+		if self.scroll.is_some() {
+			self.finish_scroll(Finish::Export(effect), window, cx);
 
 			return;
 		}
@@ -777,6 +790,17 @@ impl Overlay {
 			}
 		}
 
+		self.submit_export(effect, rect, None, window, cx);
+	}
+
+	fn submit_export(
+		&mut self,
+		effect: HostEffectKind,
+		rect: GlobalRect,
+		hdr_scroll: Option<Vec<CFRetained<CGImage>>>,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
 		let recognizing = effect == HostEffectKind::RecognizeText;
 		let options = (!recognizing).then(|| self.png_options(window));
 
@@ -784,7 +808,6 @@ impl Overlay {
 
 		// Keep the editor open if recognition fails or returns no text.
 		let notice = if recognizing
-			&& self.scroll.is_none()
 			&& self.editor.as_ref().is_none_or(editor::Editor::is_empty)
 			&& self.undo_frames.is_empty()
 			&& self.redo_frames.is_empty()
@@ -797,7 +820,6 @@ impl Overlay {
 		};
 		let frame = self.frame.clone();
 		let shape = self.window_shape.clone();
-		let scroll = self.scroll.as_ref().map(|s| s.stitcher.clone());
 		let edited = self.editor.as_ref().map(|e| e.job(rect, self.style.text));
 		let task = cx.background_executor().spawn(async move {
 			let mask = if let Some(shape) = &shape { shape.mask().await } else { None };
@@ -805,12 +827,12 @@ impl Overlay {
 			// Never read the desktop crop or the original HDR strips for a flattened edit.
 			if let Some(options) = &options
 				&& frame.format == ScreenshotFormat::Hdr
-				&& !edited.as_ref().is_some_and(RenderJob::flattened)
+				&& (hdr_scroll.is_some() || !edited.as_ref().is_some_and(RenderJob::flattened))
 			{
 				let image = compose_hdr_export(
 					&frame,
 					rect,
-					scroll.as_deref(),
+					hdr_scroll.as_deref(),
 					edited.as_ref(),
 					options.framing.as_ref(),
 					mask,
@@ -819,8 +841,7 @@ impl Overlay {
 				return Export::from_hdr(&image, effect, options.compression, options.scale);
 			}
 
-			let (image, window_shape) =
-				compose_sdr_export(&frame, rect, scroll.as_deref(), edited, mask)?;
+			let (image, window_shape) = compose_sdr_export(&frame, rect, edited, mask)?;
 
 			match options {
 				Some(options) => Export::from_png(options.encode(image, window_shape)?, effect),
@@ -848,6 +869,10 @@ impl Overlay {
 		self.busy = false;
 
 		let result = output.and_then(|export| export.finish(&NSPasteboard::generalPasteboard()));
+
+		if self.scroll.is_some() && !matches!(result, Ok(Delivery::Complete)) {
+			self.open_scroll_review(window, cx);
+		}
 
 		match result {
 			Ok(Delivery::Complete) => {
@@ -895,20 +920,43 @@ impl Overlay {
 		let Some(r) = self.core.scene_model().frozen_selection else { return };
 		let Some(editor) = &mut self.editor else { return };
 
-		editor.scroll(r, 0.);
+		if self.scroll.is_none() {
+			editor.scroll(r, 0.);
+		}
+
 		editor.invalidate_preview();
 
 		if editor.rendering {
 			return;
 		}
 
+		let job = editor.job(r, self.style.text);
+		let scroll = if let Some(scroll) = &self.scroll {
+			if !job.has_annotations() {
+				editor.preview = editor::Preview::Native;
+				editor.preview_failed = false;
+
+				cx.notify();
+
+				return;
+			}
+
+			Some((scroll.stitcher.clone(), scroll.preview.top, scroll.preview.viewport_height))
+		} else {
+			None
+		};
 		let revision = editor.revision;
 
 		editor.rendering = true;
 
-		let job = editor.job(r, self.style.text);
 		let hdr = self.frame.format == ScreenshotFormat::Hdr;
-		let task = cx.background_executor().spawn(async move { job.preview(hdr) });
+		let task = cx.background_executor().spawn(async move {
+			if let Some((stitcher, top, height)) = scroll {
+				job.scroll_preview(&stitcher, top, height)
+			} else {
+				job.preview(hdr)
+			}
+		});
 
 		self.edit_task = Some(cx.spawn_in(window, async move |this, cx| {
 			let result = task.await;
@@ -919,7 +967,7 @@ impl Overlay {
 					if editor.revision != revision {
 						// Show progress under continuous input. Only the latest revision can
 						// finish a queued export or change the preview failure state.
-						if editor.is_drag_preview(revision)
+						if (editor.is_drag_preview(revision) || this.scroll.is_some())
 							&& let Ok(image) = result
 						{
 							editor.preview = image;
@@ -978,13 +1026,7 @@ impl Overlay {
 		// ends at the display edge, below the extra hit-test row in size_overlay.
 		let padding = f32::from(w.viewport_size().height) - m.height as f32;
 		let y = f64::from(f32::from(pos.y) - padding) + f64::from(m.origin.y);
-		let tool = self
-			.core
-			.scene_model()
-			.toolbar_items
-			.iter()
-			.find(|t| t.selected)
-			.map_or(ToolbarItemKind::Pointer, |t| t.kind);
+		let tool = self.style_tool().unwrap_or(ToolbarItemKind::Pointer);
 		let area = DisplayPointRect::new(
 			r.x.into(),
 			(-f64::from(r.y)) - f64::from(r.height),
@@ -999,6 +1041,22 @@ impl Overlay {
 
 			return;
 		}
+
+		if let Some(scroll) = &mut self.scroll
+			&& !scroll.aligned()
+		{
+			if phase == Phase::Down && scroll.hint == Hint::Quiet {
+				scroll.hint = Hint::Gap;
+
+				cx.notify();
+			}
+			if phase == Phase::Up && self.editor.as_mut().is_some_and(|e| e.end(r)) {
+				self.refresh_edit(w, cx);
+			}
+
+			return;
+		}
+
 		if matches!(phase, Phase::Down)
 			&& tool == ToolbarItemKind::Pointer
 			&& self.editable()
@@ -1051,8 +1109,7 @@ impl Overlay {
 			self.ime = text_input::Composition { anchor: pos, ..Default::default() };
 		}
 
-		let edit_y = f64::from(editor.bounds(r).height) - editor.source_y(r, top);
-		let r = editor.bounds(r);
+		let edit_y = f64::from(r.height) - editor.source_y(r, top);
 		let changed = match phase {
 			Phase::Down => {
 				// A press alone does not change the image for these tools.
@@ -1125,7 +1182,7 @@ impl Overlay {
 		if self.busy
 			|| self.scroll.is_some()
 			|| self.transform.is_some()
-			|| self.editor.as_ref().is_some_and(|e| !e.is_empty())
+			|| self.editor.as_ref().is_some_and(|e| !e.can_start_scroll())
 		{
 			return;
 		}
@@ -1138,13 +1195,16 @@ impl Overlay {
 			RectPoints::new((r.x - m.origin.x) as u32, (r.y - m.origin.y) as u32, r.width, r.height)
 		});
 		let window_id = self.window_id;
+		let marked = self.editor.as_ref().and_then(editor::Editor::marked_source);
 		let started = Instant::now();
 		let open = cx.background_executor().spawn(async move {
 			let mut feed =
 				capture::opened_feed(m.id, StreamPurpose::Scroll(hdr_region), window_id).await?;
 			let images = ScrollImages::from_stream(&mut feed, crop).await?;
+			let aligned =
+				marked.is_none_or(|image| images.sdr.matches_initial_viewport(image.as_image()));
 
-			Ok::<_, String>((images, feed))
+			Ok::<_, String>((images, feed, aligned))
 		});
 
 		self.busy = true;
@@ -1164,7 +1224,12 @@ impl Overlay {
 
 				let elapsed_ms = started.elapsed().as_millis() as u64;
 				let (images, feed) = match result {
-					Some(Ok(pair)) => pair,
+					Some(Ok((images, feed, true))) => (images, feed),
+					Some(Ok((_, _, false))) => {
+						this.message(t!("Window changed. Copy or save to finish."), cx);
+
+						return;
+					},
 					Some(Err(error)) => {
 						tracing::warn!(%error, elapsed_ms, "Could not prepare the first scroll frame");
 
@@ -1183,7 +1248,7 @@ impl Overlay {
 						return;
 					},
 				};
-				let (toolbar, _) = this.toolbar_layout(r, true);
+				let (toolbar, _) = this.toolbar_layout(r);
 				let scroll = match scroll::ScrollCapture::begin(images, r, toolbar, m, w) {
 					Ok(scroll) => scroll,
 					Err(error) => {
@@ -1196,7 +1261,8 @@ impl Overlay {
 				};
 				let mode = scroll.input.name();
 
-				this.observe_scroll(feed, scroll, crop, toolbar, cx);
+				scroll.input.set_drawing(this.style_tool().is_some(), toolbar);
+				this.observe_scroll(feed, scroll, crop, toolbar, w, cx);
 
 				platform::capture_event(
 					this.capture_id,
@@ -1218,13 +1284,14 @@ impl Overlay {
 		scroll: scroll::ScrollCapture,
 		crop: RectPoints,
 		toolbar: Frame,
+		w: &Window,
 		cx: &mut Context<Self>,
 	) {
 		let (tx, rx) = async_channel::bounded(1);
 
-		cx.spawn(async move |this, cx| {
+		cx.spawn_in(w, async move |this, cx| {
 			while let Ok(update) = rx.recv().await {
-				if this.update(cx, |this, cx| this.update_scroll(update, cx)).is_err() {
+				if this.update_in(cx, |this, w, cx| this.update_scroll(update, w, cx)).is_err() {
 					break;
 				}
 			}
@@ -1251,11 +1318,24 @@ impl Overlay {
 				tx,
 			)),
 		);
+
+		self.undo_frames.clear();
+		self.redo_frames.clear();
+		self.edit_task.take();
+
+		self.editor =
+			Some(editor::Editor::scrolling(scroll.preview.dimensions, self.editor.take()));
 		self.live = Some(feed);
 		self.scroll = Some(scroll);
+
+		self.refresh_edit(w, cx);
 	}
 
-	fn update_scroll(&mut self, update: scroll::Update, cx: &mut Context<Self>) {
+	fn update_scroll(&mut self, update: scroll::Update, w: &Window, cx: &mut Context<Self>) {
+		if self.busy {
+			return;
+		}
+
 		let Some(scroll) = &mut self.scroll else { return };
 
 		if matches!(update, scroll::Update::Backdrop) {
@@ -1275,14 +1355,15 @@ impl Overlay {
 
 			return;
 		};
-		let changed = preview.gap != scroll.preview.gap;
+		let changed = preview.aligned != scroll.preview.aligned;
+		let moved = preview.top != scroll.preview.top;
 
 		scroll.preview = preview;
 
 		if changed {
 			scroll.hint = Hint::Quiet;
 			scroll.hint_timer =
-				(scroll.preview.gap && scroll.input.recently_scrolled()).then(|| {
+				(!scroll.preview.aligned && scroll.input.recently_scrolled()).then(|| {
 					let timer = cx.background_executor().timer(Duration::from_millis(600));
 
 					cx.spawn(async move |this, cx| {
@@ -1290,7 +1371,7 @@ impl Overlay {
 
 						let _ = this.update(cx, |this, cx| {
 							if let Some(scroll) = &mut this.scroll
-								&& scroll.preview.gap
+								&& !scroll.preview.aligned
 								&& scroll.hint == Hint::Quiet
 							{
 								scroll.hint = Hint::Gap;
@@ -1300,6 +1381,24 @@ impl Overlay {
 						});
 					})
 				});
+		}
+		if moved
+			&& let Some(r) = self.core.scene_model().frozen_selection
+			&& let Some(editor) = &mut self.editor
+		{
+			let previous = editor.offset;
+
+			editor.follow_scroll(r, scroll.preview.dimensions, scroll.preview.top);
+
+			if editor.editing_text() {
+				self.ime.anchor.y += gpui::px(previous - editor.offset);
+			}
+			if editor.dragging() {
+				// Scrolling moves the page under a stationary pen or mask handle.
+				self.edit_pointer(self.pointer, Phase::Drag, w, cx);
+			} else if editor.rendering || !matches!(editor.preview, editor::Preview::Native) {
+				self.refresh_edit(w, cx);
+			}
 		}
 
 		cx.notify();
@@ -1401,7 +1500,7 @@ impl Overlay {
 			return;
 		}
 		if item == ToolbarItemKind::Scroll && self.scroll.is_some() {
-			self.finish_scroll(None, w, cx);
+			self.finish_scroll(Finish::Review, w, cx);
 
 			return;
 		}
@@ -1419,7 +1518,7 @@ impl Overlay {
 
 		let history = matches!(item, ToolbarItemKind::Undo | ToolbarItemKind::Redo);
 
-		if history && (self.review.pending() || self.scroll.is_some() || self.transform.is_some()) {
+		if history && (self.review.pending() || self.transform.is_some()) {
 			return;
 		}
 
@@ -1442,6 +1541,13 @@ impl Overlay {
 		}
 
 		self.dispatch(HostEvent::ToolbarItemInvoked { item }, w, cx);
+
+		if item.is_mode_tool()
+			&& let Some(scroll) = &self.scroll
+			&& let Some(r) = self.core.scene_model().frozen_selection
+		{
+			scroll.input.set_drawing(self.style_tool().is_some(), self.toolbar_layout(r).0);
+		}
 	}
 
 	fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1571,19 +1677,9 @@ pub(super) enum Phase {
 fn compose_sdr_export(
 	frame: &DesktopFrame,
 	rect: GlobalRect,
-	scroll: Option<&Mutex<ScrollImages>>,
 	edited: Option<RenderJob>,
 	mask: Option<&CGImage>,
 ) -> Result<(Arc<RgbaExportImage>, bool)> {
-	if let Some(scroll) = scroll {
-		let image = scroll
-			.lock()
-			.map_err(|_| eyre::eyre!("Scroll capture stopped."))?
-			.sdr
-			.export_snapshot();
-
-		return Ok((image, false));
-	}
 	if let Some(job) = edited {
 		return Ok((job.render_for_export(mask)?, mask.is_some()));
 	}
@@ -1603,21 +1699,16 @@ fn compose_sdr_export(
 fn compose_hdr_export(
 	frame: &DesktopFrame,
 	rect: GlobalRect,
-	scroll: Option<&Mutex<ScrollImages>>,
+	scroll: Option<&[CFRetained<CGImage>]>,
 	edited: Option<&RenderJob>,
 	framing: Option<&FrameEffect>,
 	mask: Option<&CGImage>,
 ) -> Result<CFRetained<CGImage>> {
 	let scale = frame.monitor.scale_factor_x1000;
-	let source = if let Some(scroll) = scroll {
-		let strips = scroll
-			.lock()
-			.map_err(|_| eyre::eyre!("Scroll capture stopped."))?
-			.hdr
-			.clone()
-			.ok_or_else(|| eyre::eyre!("Missing HDR scroll frames."))?;
+	let source = if let Some(strips) = scroll {
+		let height = edited.ok_or_else(|| eyre::eyre!("Missing scroll bounds."))?.height();
 
-		hdr::stitch(&strips)?
+		hdr::stitch(strips, height)?
 	} else {
 		frame
 			.native_crop(rect)

@@ -44,6 +44,7 @@ pub(super) struct Selection {
 	pub handles: bool,
 	pub inward: bool,
 	pub dimensions: Option<(u32, u32)>,
+	pub excluded_rows: u32,
 	pub scale: f64,
 }
 impl Selection {
@@ -112,6 +113,11 @@ impl Selection {
 		let r = self.rect;
 		let mut label = format!("{width}x{height}px");
 
+		// Keep the output size in place. The temporary prefix distinguishes a
+		// shorter capture from browsing the finished image.
+		if self.excluded_rows > 0 {
+			label.insert_str(0, &format!("−{}px · ", self.excluded_rows));
+		}
 		if (self.scale - 1.).abs() > 0.005 {
 			label.push_str(&format!(" @{}x", self.scale));
 		}
@@ -413,6 +419,7 @@ mod tests {
 				handles: true,
 				inward: false,
 				dimensions: Some((880, 1_800)),
+				excluded_rows: 252,
 				scale: 2.,
 			};
 			let badge = selected.badge(screen, (880, 1_800));
@@ -435,6 +442,7 @@ mod tests {
 				handles,
 				inward: false,
 				dimensions: Some((44, 32)),
+				excluded_rows: 0,
 				scale: 2.,
 			};
 
