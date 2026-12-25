@@ -42,6 +42,14 @@ def snapshot(output, name, area):
     subprocess.run(["/usr/sbin/screencapture", "-x", "-R" + area, output / (name + ".png")], check=True)
 
 
+def require_focus(pid):
+    # macOS dims Clear glass when another app takes focus. An inactive
+    # toolbar cannot serve as a reference for the active editor.
+    script = 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier'
+    if int(subprocess.check_output(["osascript", "-l", "JavaScript", "-e", script])) != pid:
+        raise RuntimeError("Rsnap lost focus during the comparison.")
+
+
 def overlays(app, processes, prefs, probe, output):
     display, events, process = edges.start_session(app, processes, prefs, ["scroll-background"], probe)
     mouse(probe, "waypoints", 400, 220)
@@ -54,10 +62,18 @@ def overlays(app, processes, prefs, probe, output):
     edges.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff ")
     mouse(probe, "waypoints", 235, 445)
     snapshot(output, "selection", "260,63,504,410")
-    mouse(probe, "click-point", 389, 404)
+    require_focus(events.host.pid)
+    mouse(probe, "click-point", 376, 404)
     mouse(probe, "waypoints", 235, 445)
     snapshot(output, "annotation", "260,55,504,420")
-    edges.system_events(f"tell {process}\nset frontmost to true\nkey code 53\nend tell")
+    require_focus(events.host.pid)
+    # A click in the gap between tools would compare the same toolbar twice.
+    width, height, channels, rows = png_rgb_rows(output / "annotation.png")
+    palette = rows[round(379 * height / 420)]
+    red = round(240 * width / 504) * channels
+    if palette[red] - palette[red + 1] < 60:
+        raise RuntimeError("The red swatch is missing from the Pen options.")
+    edges.system_events(f"tell {process} to key code 53")
     edges.await_match(events, rf"captureID={cap} event=capture\.teardown ")
     return display
 
@@ -152,10 +168,12 @@ def settings(app, processes, prefs, probe, output, display):
     for section in SECTIONS:
         edges.system_events(f'tell {process} to perform action "AXRaise" of window 1')
         mouse(probe, "click-point", *settings_tab_point(probe, wid, section))
-        mouse(probe, "waypoints", left - 16, 120)
+        # End the hover inside the sidebar. Older hosts can miss a direct exit.
+        mouse(probe, "waypoints", left + 48, 380)
         sleep(0.25)
         path = output / f"settings-{section}.png"
         subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", str(wid), path], check=True)
+        require_focus(host.pid)
         check_sidebar(path, section)
 
 
