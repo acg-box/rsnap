@@ -45,17 +45,17 @@ impl BgraFrameView<'_> {
 		}
 
 		let row_length = (rect.width as usize).checked_mul(4)?;
-		let mut rgba = Vec::with_capacity(row_length.checked_mul(rect.height as usize)?);
+		let mut rgba = Vec::with_capacity((rect.width as usize).checked_mul(rect.height as usize)?);
 
 		for y in rect.y..bottom {
 			let start = y as usize * self.bytes_per_row + rect.x as usize * 4;
+			let (row, _) = self.bytes[start..start + row_length].as_chunks::<4>();
 
-			for &[b, g, r, a] in self.bytes[start..start + row_length].as_chunks::<4>().0 {
-				rgba.extend_from_slice(&[r, g, b, a]);
-			}
+			// Reserve and convert a whole row at once. Flattening keeps the allocation.
+			rgba.extend(row.iter().map(|&[b, g, r, a]| [r, g, b, a]));
 		}
 
-		RgbaExportImage::from_raw(rect.width, rect.height, rgba).ok()
+		RgbaExportImage::from_raw(rect.width, rect.height, rgba.into_flattened()).ok()
 	}
 
 	/// Returns true when the dimensions, stride, and byte storage can contain the frame.
@@ -199,13 +199,13 @@ mod tests {
 	#[test]
 	fn crop_reads_the_last_column_without_row_padding() {
 		let bytes = [
-			1, 2, 3, 255, 4, 5, 6, 255, 99, 99, 99, 99, 7, 8, 9, 255, 10, 11, 12, 255, 99, 99, 99,
+			1, 2, 3, 255, 4, 5, 6, 128, 99, 99, 99, 99, 7, 8, 9, 255, 10, 11, 12, 255, 99, 99, 99,
 			99,
 		];
 		let frame = BgraFrameView { width: 2, height: 2, bytes_per_row: 12, bytes: &bytes };
 		let result = frame.crop_rgba(RectPoints::new(1, 0, 1, 2)).expect("valid crop");
 
-		assert_eq!(result.as_raw(), &[6, 5, 4, 255, 12, 11, 10, 255]);
+		assert_eq!(result.as_raw(), &[6, 5, 4, 128, 12, 11, 10, 255]);
 		assert!(frame.crop_rgba(RectPoints::new(2, 0, 1, 1)).is_none());
 	}
 
