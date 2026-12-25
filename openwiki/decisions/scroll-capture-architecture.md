@@ -8,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:04:29.341Z
+    at: 2026-12-25T16:56:56.118Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -40,7 +40,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:04:29.341Z" }
+generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
 ---
 # Scroll Capture Architecture
 
@@ -84,7 +84,9 @@ or viewport position. If the identified window moves or changes size, Rsnap stop
 and lets the user save the capture so far.
 
 Only verified overlap with the last committed viewport can add rows. The stitcher tracks
-the visible position separately. A second reference follows the page during a long rewind.
+the visible position separately. During a rewind it checks the adjacent viewport first.
+This avoids a second search on most frames. A repeating section near the end of the page
+could otherwise look like a new append while the user scrolls up.
 When the page moves above the first captured row or loses overlap, the overlay suspends
 new marks until the visible rows match the stored image again.
 
@@ -100,8 +102,10 @@ bottom edge stays fixed, with no drag handle or hidden resize action.
   Keep the first viewport and every active mark. The selected end is the lower of the
   verified viewport bottom and the bottom of the last mark. To shorten the image past
   that mark, undo the mark or use the scissors.
-- Keep the scale of the side preview fixed during a rewind. Dim the excluded rows and show
-  their pixel count next to the output size. If overlap fails, keep the last verified range.
+- Fit the side preview to the selected rows. Clip the stored thumbnail on the original
+  sample grid. Show only the output dimensions so the user does not have to subtract a
+  second pixel count. Returning to the same row restores the same preview and size.
+  If overlap fails, keep the last verified range.
 - **Pen**, **Arrow**, **Text**, **Spotlight**, and **Mosaic** keep capture active. The initial
   design stopped capture on tool selection. This prevented users from marking a row and
   continuing down the page. The editor now maps marks and undo history to page coordinates.

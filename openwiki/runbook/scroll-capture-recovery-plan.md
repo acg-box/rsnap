@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:09:13.450Z
+    at: 2026-12-25T16:56:56.118Z
 sources:
   - id: openwiki-source-780f5575b9e81cd6c89beaa0
     resource: repo://apps/rsnap/src/macos/editor.rs
@@ -25,7 +25,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:09:13.450Z" }
+generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
 ---
 # Scroll-Capture Recovery Plan
 
@@ -46,8 +46,9 @@ Use this runbook to diagnose scroll input, a stalled preview, or an incorrect st
    release the mouse button and hold **⌥** to scroll inside the selection. Release **⌥**
    and draw again. Check that no drawing click reaches the source.
 3. Cover a detail on a later row with **Mosaic → Solid**. Scroll down several more rows.
-   Scroll up until the last wanted row is at the bottom. Check the excluded pixel count
-   and the dimmed tail in the side preview. Scroll down partway to restore rows.
+   Note the preview and output dimensions. Scroll past the last wanted row. Scroll back up
+   to the same row and check that the preview and dimensions match the first reading.
+   Scroll down partway to restore rows.
 4. Scroll up past the mask. Check that the output still includes it. Press **⌘Z** to undo
    the mask and **⇧⌘Z** to restore it. The first viewport always stays in the output.
 5. Save and inspect the image. Check the final row and both marks. Repeat with **Return**
@@ -109,6 +110,6 @@ Investigate the first failing stage before changing the stitcher.
 - The capture stream fails to produce usable frames of the selected area.
 - Ordinary scrolling repeatedly loses overlap.
 - The stitcher accepts a false join, discards stored rows during rewind, or creates a seam.
-- A mark moves to another row or the saved image includes a dimmed row.
+- A mark moves to another row, or the saved rows differ from the preview or size label.
 
 Keep the last verified range when overlap is uncertain.

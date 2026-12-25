@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:04:29.341Z
+    at: 2026-12-25T16:56:56.118Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -49,7 +49,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:04:29.341Z" }
+generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -298,7 +298,8 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - Only downward motion can append rows to the stored image. Keep its start fixed.
   A verified rewind shortens the selected range. Scroll down to restore the excluded
   rows before adding new ones. Keep at least the first viewport and all active marks.
-  Dim excluded rows at the same preview scale and show the excluded pixel count.
+  Fit the side preview to the selected rows and show a single output size in pixels.
+  The preview and size must agree at the same verified position in either direction.
 - **Pen**, **Arrow**, **Text**, **Spotlight**, and **Mosaic** must keep capture active.
   Anchor each mark to its page coordinates. Preserve undo and redo through review.
   Suspend drawing when the page has no verified position in the image.
