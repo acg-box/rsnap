@@ -7,8 +7,10 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T19:11:18.493Z
+    at: 2026-12-25T19:23:12.606Z
 sources:
+  - id: openwiki-source-79d9b10438446e2566065c9c
+    resource: repo://apps/rsnap/examples/desktop_probe/input.rs
   - id: openwiki-source-780f5575b9e81cd6c89beaa0
     resource: repo://apps/rsnap/src/macos/editor.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
@@ -27,7 +29,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-25T19:23:12.606Z" }
 ---
 # Scroll-Capture Recovery Plan
 
@@ -104,7 +106,17 @@ python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only
 python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only --scroll-anywhere
 ```
 
-The startup tests simulate a frame after 42 seconds, a timeout at 60 seconds, and immediate success or failure. The desktop test checks pointer ownership, recovery after a gap, preview growth, and the saved pixels against an independent reference. It checks both a cut in the middle and a trim from the bottom point of a Retina image. The optional flag requires wheel forwarding. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
+The startup tests simulate a frame after 42 seconds, a timeout at 60 seconds, and immediate
+success or failure. The desktop test checks pointer ownership, recovery after a gap, preview
+growth, and the saved pixels against an independent reference. It checks both a cut in the
+middle and a trim from the bottom point of a Retina image.
+
+Check the Pen stroke on screen after scrolling, after Undo and after Redo. If both clicks
+fail, the saved image alone cannot reveal the failure. The input probe waits for the
+primary button to be up before it exits.
+
+The optional flag requires wheel forwarding. Use `scripts/smoke/macos.sh` when capture
+edges, annotations, and Liquid Glass also need testing.
 
 For release validation, use a representative scrolling app to check toolbar entry, slow scrolling, a fast flick, upward rewind, and resumed growth after overlap returns. Observe the preview while scrolling and inspect the saved image for missing rows or seams.
 
