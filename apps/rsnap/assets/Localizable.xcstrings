@@ -1169,6 +1169,59 @@
         }
       }
     },
+    "Capture finished. Scroll to review." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme beendet. Zum Prüfen scrollen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture finished. Scroll to review."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura finalizada. Desplázate para revisarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture terminée. Faites défiler pour la vérifier."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影が完了しました。スクロールして確認できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캡처가 끝났습니다. 스크롤하여 확인하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已结束截图，滚动即可查看长图。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已結束截圖，捲動即可檢視長圖。"
+          }
+        }
+      }
+    },
     "Center content" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7002,6 +7055,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "捲動截圖"
+          }
+        }
+      }
+    },
+    "Scroll up to shorten. Cutting ends scroll capture." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Kürzen nach oben scrollen. Schneiden beendet die Scrollaufnahme."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll up to shorten. Cutting ends scroll capture."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desplázate hacia arriba para acortar. Recortar finaliza la captura con desplazamiento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remontez pour raccourcir la capture. La découpe met fin à la capture défilante."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上にスクロールすると短くなります。切り取るとスクロール撮影が終了します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위로 스크롤하면 짧아집니다. 자르면 스크롤 캡처가 끝납니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上滚即可缩短。使用剪刀会结束滚动截图。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向上捲動即可縮短。使用剪刀會結束捲動截圖。"
           }
         }
       }

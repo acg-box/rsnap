@@ -238,6 +238,8 @@ impl Overlay {
 	fn button_hint(&self, button: Button) -> (&'static str, &'static str) {
 		match button {
 			Button::CancelScroll => (t!("Cancel scroll capture"), "Esc"),
+			Button::Cut if self.scroll.is_some() =>
+				(t!("Scroll up to shorten. Cutting ends scroll capture."), "X"),
 			Button::Cut => (t!("Drag across the rows to remove."), "X"),
 			Button::Tool(item) => match item.kind {
 				ToolbarItemKind::Pointer => (t!("Pointer"), ""),
@@ -303,6 +305,9 @@ impl Overlay {
 
 		for button in self.buttons() {
 			let (_, selected, enabled) = self.appearance(button);
+			let finished = matches!(button, Button::Tool(item) if item.kind == ToolbarItemKind::Scroll)
+				&& !self.busy
+				&& self.editor.as_ref().is_some_and(|editor| editor.stitched());
 			let id = match button {
 				Button::Tool(item) => format!("{:?}", item.kind),
 				Button::Cut => "cut-rows".into(),
@@ -334,6 +339,9 @@ impl Overlay {
 							.child(frame((-(gap + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 54)))
 					})
 					.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+					.when(finished, |d| {
+						d.tooltip(hint(t!("Capture finished. Scroll to review."), "", dark))
+					})
 					.when(enabled, |d| {
 						let (label, key) = self.button_hint(button);
 
