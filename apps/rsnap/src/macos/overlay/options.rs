@@ -130,7 +130,7 @@ pub(super) fn style_row(
 	}
 
 	let (size, selected) = paint(tool, style);
-	let palette = prelude::view().flex_row().items_center().gap(prelude::px(BUTTON_GAP)).children(
+	let palette = prelude::view().flex_row().items_center().gap(chrome::button_gap()).children(
 		PALETTE.map(|color| {
 			let selected = color == selected && size > 0.;
 			let swatch = square(13.)

@@ -150,7 +150,7 @@ fn start(tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result
 	foreground::register_fonts()?;
 
 	let updater = Updater::load().unwrap_or_else(|error| {
-		tracing::warn!(%error,"Updater unavailable");
+		tracing::warn!(%error, "Updater unavailable");
 
 		None
 	});
@@ -249,7 +249,7 @@ fn start(tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result
 						overlay = Some(w);
 					},
 					Err(e) => {
-						tracing::warn!(error=%e,"Cannot open the capture overlay");
+						tracing::warn!(error = %e, "Cannot open the capture overlay");
 
 						tray.show_capture_error(Some(&e));
 					},
@@ -297,7 +297,7 @@ async fn acquire_overlay(shortcuts: &Rc<RefCell<Shortcuts>>) -> Result<Rc<Host<O
 
 	let keys = SelectionKeys::register(shortcuts)?;
 	let recovery = Recovery::arm().map_err(|e| {
-		tracing::warn!(%e,"Screenshot recovery unavailable");
+		tracing::warn!(%e, "Screenshot recovery unavailable");
 
 		t!("Could not open the screenshot window. Try again.").to_owned()
 	})?;

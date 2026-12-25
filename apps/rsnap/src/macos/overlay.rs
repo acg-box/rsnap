@@ -329,7 +329,7 @@ impl Overlay {
 						Some(wake)
 					},
 					Err(error) => {
-						tracing::warn!(%error,"Live color stream did not start");
+						tracing::warn!(%error, "Live color stream did not start");
 
 						this.core.handle_host_report(HostReport::StatusMessage {
 							message: t!("Color sampling unavailable. Try again.").into(),

@@ -248,7 +248,7 @@ impl Settings {
 				let changed = s.state.login.replace(status) != Some(status);
 
 				if let Some(error) = error {
-					tracing::warn!(%error,"Could not change login item");
+					tracing::warn!(%error, "Could not change login item");
 
 					if s.state.section == Pane::General {
 						s.state.message = Some(

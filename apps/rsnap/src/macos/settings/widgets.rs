@@ -136,8 +136,7 @@ impl Widget {
 			control.setTarget(Some(&self.target));
 			control.setAction(Some(objc2::sel!(rsnapChange:)));
 
-			let _: () =
-				objc2::msg_send![&*control,setAccessibilityLabel:&*NSString::from_str(&spec.title)];
+			let _: () = objc2::msg_send![&*control, setAccessibilityLabel: &*NSString::from_str(&spec.title)];
 		}
 
 		if let Kind::Choice(..) = spec.kind {

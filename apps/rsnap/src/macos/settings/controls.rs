@@ -141,7 +141,7 @@ impl Prefix {
 		let text = NSTextField::initWithFrame(NSTextField::alloc(mtm), NSRect::ZERO);
 
 		unsafe {
-			let _: () = objc2::msg_send![&*text,setAccessibilityLabel:&*NSString::from_str(t!("Filename prefix"))];
+			let _: () = objc2::msg_send![&*text, setAccessibilityLabel: &*NSString::from_str(t!("Filename prefix"))];
 		}
 
 		text.setBezeled(true);
@@ -196,7 +196,7 @@ impl Tint {
 		well.setColorWellStyle(NSColorWellStyle::Minimal);
 
 		unsafe {
-			let _: () = objc2::msg_send![&**well,setAccessibilityLabel:&*NSString::from_str(t!("Tint color"))];
+			let _: () = objc2::msg_send![&**well, setAccessibilityLabel: &*NSString::from_str(t!("Tint color"))];
 
 			well.setTarget(Some(&actions));
 			well.setAction(Some(objc2::sel!(rsnapTint:)));

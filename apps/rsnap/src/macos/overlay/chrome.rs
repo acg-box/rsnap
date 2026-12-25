@@ -1,16 +1,17 @@
-use std::cell::RefCell;
+use std::{cell::RefCell, ptr};
 
 use async_channel::Sender;
 use image::RgbaImage;
 use nsh_core::{
 	color,
 	prelude::{
-		self, AccessibilityRole, Accessible as _, BoxShadow, FluentBuilder as _, Hsla,
-		Interactive as _, IntoElement as _, ParentElement as _, Rgba, Styled as _, View,
+		self, AccessibilityRole, Accessible as _, FluentBuilder as _, Hsla, Interactive as _,
+		IntoElement as _, ParentElement as _, Points, Rgba, Styled as _, View,
 	},
 };
-use objc2_app_kit::NSAutoresizingMaskOptions;
-use objc2_foundation::NSPoint;
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
+use objc2_core_graphics::CGPath;
+use objc2_foundation::{NSPoint, NSSize};
 
 use crate::macos::{
 	foreground,
@@ -20,7 +21,7 @@ use crate::macos::{
 		Finish, Overlay,
 		options::{self, Change},
 	},
-	platform,
+	platform, selection,
 	surface::Surface,
 };
 use rsnap_capture_core::{
@@ -97,6 +98,34 @@ pub(super) struct Model {
 	style: FrozenOverlayEditStyle,
 }
 impl Model {
+	// A box shadow clips out the interior. Classic Glass also shows the
+	// shadow through its translucent fill, behind the controls.
+	fn place_shadow(&self, view: &NSView) {
+		let Some(layer) = view.layer() else { return };
+		let (_, _, radius) = self.appearance;
+
+		if radius == 0. {
+			layer.setShadowOpacity(0.);
+
+			return;
+		}
+
+		let (x, y, w, h) = self.frame;
+		let bounds = selection::rect(
+			x.into(),
+			view.bounds().size.height - f64::from(y + h),
+			w.into(),
+			h.into(),
+		);
+		let r = 18_f64.min(bounds.size.height * 0.5);
+		let path = unsafe { CGPath::with_rounded_rect(bounds, r, r, ptr::null()) };
+
+		layer.setShadowPath(Some(&path));
+		layer.setShadowRadius(f64::from(radius));
+		layer.setShadowOffset(NSSize::ZERO);
+		layer.setShadowOpacity(34. / 255.);
+	}
+
 	fn controls(self, tx: &Sender<Action>) -> View {
 		let dark = self.dark;
 		let count = self.buttons.len();
@@ -107,9 +136,11 @@ impl Model {
 			.h(prelude::px(TOOLBAR_HEIGHT))
 			.items_center()
 			.justify_center()
-			.gap(prelude::px(BUTTON_GAP))
+			.gap(button_gap())
 			.children(self.buttons.into_iter().map(|item| item.control(dark, tx.clone())));
-		let surface = surface(self.frame, self.appearance).flex_col().justify_center();
+		// Center both rows on the inside edge of the one-point glass rim.
+		let surface =
+			surface(self.frame, self.appearance).flex_col().pr(prelude::px(1.)).justify_center();
 		let Some(tool) = self.tool else { return surface.child(row) };
 		let options = options::style_row(tool, self.style, count, dark, tx);
 
@@ -185,10 +216,19 @@ impl Toolbar {
 			return;
 		}
 
+		let view = self.ui.view();
+
+		if self
+			.current
+			.borrow()
+			.as_ref()
+			.is_none_or(|old| old.frame != model.frame || old.appearance.2 != model.appearance.2)
+		{
+			model.place_shadow(&view);
+		}
+
 		self.current.replace(Some(model.clone()));
 		self.ui.publish(Some(model));
-
-		let view = self.ui.view();
 
 		if view.isHidden() {
 			view.setHidden(false);
@@ -225,8 +265,16 @@ struct Item {
 impl Item {
 	fn control(self, dark: bool, tx: Sender<Action>) -> View {
 		let button = self.button;
-		let separator = matches!(button,Button::Tool(item) if matches!(item.kind,
-   ToolbarItemKind::Mosaic|ToolbarItemKind::AutoCenter|ToolbarItemKind::Undo|ToolbarItemKind::Ocr));
+		let separator = match button {
+			Button::Tool(item) => matches!(
+				item.kind,
+				ToolbarItemKind::Mosaic
+					| ToolbarItemKind::AutoCenter
+					| ToolbarItemKind::Undo
+					| ToolbarItemKind::Ocr
+			),
+			Button::Cut | Button::CancelScroll => false,
+		};
 
 		prelude::view()
 			.w(prelude::px(BUTTON_SIDE))
@@ -239,7 +287,7 @@ impl Item {
 			.disabled(!self.enabled)
 			.when(self.selected && self.enabled, |d| d.bg(selected_background(dark)))
 			.when(separator, |d| {
-				d.child(frame((-(BUTTON_GAP + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 54)))
+				d.child(frame((-(button_gap().0 + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 54)))
 			})
 			.when(self.enabled || self.finished, |d| d.tooltip(hint(self.label, self.key, dark)))
 			.when(self.enabled, |d| {
@@ -436,7 +484,7 @@ impl Overlay {
 			.buttons()
 			.map(|button| {
 				let (_, selected, enabled) = self.appearance(button);
-				let finished = matches!(button,Button::Tool(item) if item.kind==ToolbarItemKind::Scroll)
+				let finished = matches!(button, Button::Tool(item) if item.kind == ToolbarItemKind::Scroll)
 					&& !self.busy
 					&& self.editor.as_ref().is_some_and(|e| e.stitched());
 				let (label, key) = if finished {
@@ -459,6 +507,11 @@ impl Overlay {
 			tool: self.style_tool(),
 		}
 	}
+}
+
+// Match the single, pixel-aligned gap between adjacent controls on each screen.
+pub(super) fn button_gap() -> Points {
+	prelude::round_to_nearest_pixel(prelude::px(BUTTON_GAP))
 }
 
 pub(super) fn hint(label: &str, key: &str, dark: bool) -> View {
@@ -518,20 +571,8 @@ pub(in crate::macos) fn frame((x, y, w, h): Frame) -> View {
 		.h(prelude::px(h))
 }
 
-pub(in crate::macos) fn surface(f: Frame, (fill, border, radius): (Hsla, Rgba, f32)) -> View {
-	frame(f).rounded(prelude::px(18.)).bg(fill).border(prelude::px(1.)).border_color(border).when(
-		radius > 0.,
-		|d| {
-			d.shadow([BoxShadow {
-				inset: false,
-				color: prelude::rgba(0x00000022).into(),
-				offset_x: prelude::px(0.),
-				offset_y: prelude::px(0.),
-				blur: prelude::px(radius),
-				spread: prelude::px(0.),
-			}])
-		},
-	)
+pub(in crate::macos) fn surface(f: Frame, (fill, border, _): (Hsla, Rgba, f32)) -> View {
+	frame(f).rounded(prelude::px(18.)).bg(fill).border(prelude::px(1.)).border_color(border)
 }
 
 pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hsla, Rgba, f32) {

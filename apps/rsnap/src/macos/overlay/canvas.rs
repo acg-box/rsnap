@@ -49,7 +49,7 @@ objc2::define_class!(
 			if self.with(|overlay, _| overlay.toolbar.contains(point, self.bounds().size.height))
 				== Some(true)
 			{
-				return unsafe { objc2::msg_send![super(self),hitTest:point] };
+				return unsafe { objc2::msg_send![super(self), hitTest: point] };
 			}
 			Some(Retained::from(&**self))
 		}
@@ -286,7 +286,14 @@ pub(in crate::macos) fn open(
 	let bounds = NSRect::new(NSPoint::ZERO, screen.frame().size);
 	let mask = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
 	let panel: Retained<Panel> = unsafe {
-		objc2::msg_send![super(Panel::alloc(mtm).set_ivars(())),initWithContentRect:bounds,styleMask:mask,backing:NSBackingStoreType::Buffered,defer:false,screen:&*screen]
+		objc2::msg_send![
+			super(Panel::alloc(mtm).set_ivars(())),
+			initWithContentRect: bounds,
+			styleMask: mask,
+			backing: NSBackingStoreType::Buffered,
+			defer: false,
+			screen: &*screen
+		]
 	};
 
 	panel.setOpaque(false);
@@ -298,7 +305,7 @@ pub(in crate::macos) fn open(
 
 	let content = NSView::initWithFrame(NSView::alloc(mtm), bounds);
 	let canvas: Retained<Canvas> = unsafe {
-		objc2::msg_send![super(Canvas::alloc(mtm).set_ivars(OnceCell::new())),initWithFrame:bounds]
+		objc2::msg_send![super(Canvas::alloc(mtm).set_ivars(OnceCell::new())), initWithFrame: bounds]
 	};
 
 	content.setWantsLayer(true);

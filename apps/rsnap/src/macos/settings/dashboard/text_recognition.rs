@@ -123,7 +123,7 @@ pub(in crate::macos::settings) fn change(action: Action, commands: Sender<Comman
 				Operation::Idle
 			},
 			Err(error) => {
-				tracing::warn!(%error,"Could not change PaddleOCR models");
+				tracing::warn!(%error, "Could not change PaddleOCR models");
 
 				Operation::Failed(action)
 			},
