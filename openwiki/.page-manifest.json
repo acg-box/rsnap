@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/decisions/scroll-capture-architecture.md": {
-      "pageVersion": "sha256:85d5d0d5be0e11d80d2f5532dff6d50433ac7d7c004bb0107839b37df04eafcd",
+      "pageVersion": "sha256:15c8e40427741d2498915df5153a7330056d3be02ad62245c47925aa7a520975",
       "completedBy": "codex",
-      "completedRunId": "c9e545c9-f36d-46e7-a541-e19bee1dbe68",
-      "gitHead": "22da8f75755be108746578f8ddd06bcbb9f84dd1",
-      "sourceFingerprint": "sha256:5ca6a4968c3b1fa4fac8a074d152d2483dc0b28b0df06aa44e71aa4eb1a878ad"
+      "completedRunId": "00094e8a-fbbc-4d4a-a2c9-3354ef059cf1",
+      "gitHead": "eb80e9f39b617217757a64460938a97683a9fb21",
+      "sourceFingerprint": "sha256:14da6db2af4b1cdd48712cd37581c121245dc5c52e33aa74c2374fce4cb8b096"
     },
     "/openwiki/policy.md": {
       "gitHead": "15ce8031b7c8273b7162f90c3247d5ecbaa09fe7",

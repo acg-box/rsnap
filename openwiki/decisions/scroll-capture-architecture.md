@@ -8,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T14:54:12.902Z
+    at: 2026-12-25T15:10:08.653Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -32,7 +32,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T14:54:12.902Z" }
+generated: { by: "codex", at: "2026-12-25T15:10:08.653Z" }
 ---
 # Scroll Capture Architecture
 
@@ -81,17 +81,16 @@ stitched image at the top.
 
 **Accepted on 2026-12-25. Implementation pending.**
 
-Keep the full stitched image for the session. Let the user change the last row to include.
-Scrolling can correct an overshoot of several screens without a new capture. A drag handle
-gives precise control when the last line is already in view.
+Keep the full stitched image for the session. Use scrolling alone to set the end of the
+capture. The user can correct an overshoot with the same gesture that caused it. The
+bottom edge stays fixed, with no drag handle or hidden resize action.
 
 - **Capture.** Keep the start fixed. Scroll up to shorten the selected range. Scroll down
   to restore stored rows before adding new ones. During scrolling, use the verified position
   of the page to move the end. Ignore elastic rebound. If matching fails, keep the last
   verified range and show the recovery hint.
-- **Fine adjustment.** Drag the bottom edge of the capture area to align it with a line of
-  text. Show the boundary at full size. Dim excluded rows in the side preview. Keep the
-  preview scale stable during a rewind so the user can see how much content is available.
+- **Preview.** Dim excluded rows in the side preview. Keep the preview scale stable during
+  a rewind so the user can see how much content is available.
 - **Review and annotate.** Choose **Pointer**, press **Return**, or select an editing tool
   to finish capture at the current position. Keep the same content in view and activate the
   chosen tool immediately. Scrolling now moves through the image and leaves its length
