@@ -293,6 +293,18 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         if mode == "anywhere" and pointer_events:
             raise ValueError(f"The fixture received pointer events during scroll from anywhere: {pointer_events}")
 
+    def scroll_with_tool(point, delta, count=6):
+        before = offsets[-1]
+        if mode == "manual":
+            edge.system_events("key down option")
+        try:
+            wheel(point, delta, count)
+        finally:
+            if mode == "manual":
+                edge.system_events("key up option")
+        if offsets[-1] != before + delta * count:
+            raise ValueError(f"The drawing tool blocked scroll input: {offsets}")
+
     if mode == "manual":
         wheel(start_button, 10)
         if (offsets[-1] if offsets else 0) != initial_offset:
@@ -323,26 +335,52 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     wheel(rewind, -(height + 24), count=1)
     if not last_offset < offsets[-1] < last_offset + height:
         raise ValueError("Fixture did not scroll back into overlap.")
-    wheel(rewind, 10)
-    last_offset = offsets[-1]
     print("PASS glass changed during the gap and the page returned to overlap", flush=True)
 
     # Restrict the visual artifact to the synthetic fixture, including
     # the glass toolbar and the preview alongside the selection.
-    subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-24},{y-50},504,380",
-                    tmp / "scroll-overlay.png"], check=True)
-    _, _, channels, rows = pixels(tmp / "scroll-overlay.png")
+    def overlay_sample(name):
+        path = tmp / f"{name}.png"
+        subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x-24},{y-50},504,380", path], check=True)
+        return pixels(path)
+
+    target_offset = offsets[-1]
+    _, _, channels, target = overlay_sample("scroll-before-overshoot")
+    wheel(rewind, 10)
+    last_offset = offsets[-1]
+    _, _, _, rows = overlay_sample("scroll-overlay")
     # The fixture is bright inside the preview and dimmed everywhere around it.
     # Check above the initial thumbnail, where only a growing preview reaches.
     sample = rows[130 * scale][410 * scale * channels:460 * scale * channels:channels]
     if sum(sample) < len(sample) * 120:
         raise ValueError("The side preview did not grow with the stitched capture.")
     wheel(rewind, -10)
-    if offsets[-1] >= last_offset:
+    if offsets[-1] != target_offset or target_offset >= last_offset:
         raise ValueError(f"Upward wheel input did not rewind the fixture: {offsets}")
+    rewound = offsets[-1]
+    wheel(rewind, -10, count=3)
+    wheel(rewind, 10, count=3)
+    if offsets[-1] != rewound:
+        raise ValueError(f"Could not restore part of the excluded tail: {offsets}")
+    _, _, _, shortened = overlay_sample("scroll-rewind")
+    # The same endpoint must have the same image and label in both directions.
+    # Sample inside the 96-point preview, away from its shadow and rounded corners.
+    for name, left, top, right, bottom in [
+        ("side preview", 410, 90, 476, 250),
+        ("size badge", 120, 18, 384, 46),
+    ]:
+        def patch(image):
+            return [row[left * scale * channels:right * scale * channels]
+                    for row in image[top * scale:bottom * scale]]
+
+        if patch(target) == patch(rows):
+            raise ValueError(f"The {name} did not change during the overshoot")
+        if patch(target) != patch(shortened):
+            raise ValueError(f"The {name} changed after returning to the same row")
+    print("PASS rewind restores the side preview and size badge pixel for pixel", flush=True)
 
     stitched = save(cap, force_focus=False, button=save_button)
-    expected_height = base[1] + round((last_offset - initial_offset) * scale)
+    expected_height = base[1] + round((rewound - initial_offset) * scale)
     if stitched[:2] != (base[0], expected_height):
         raise ValueError(f"Expected {base[0]}x{expected_height} from the fixture, got {stitched[:2]}")
     if stitched[3]!=reference[3][:stitched[1]]:
@@ -359,6 +397,7 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         wheel((center_x, center_y), 10, count=2)
         bottom = round((offsets[-1] - initial_offset) * scale) + base[1]
         original = reference[3][top:bottom]
+        view_top = bottom - top - base[1]
         if len(original) <= base[1]:
             raise ValueError(f"Fixture did not scroll before {tool}")
 
@@ -376,12 +415,125 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
             image = save(cap, force_focus=False)
             if tool == "Cut":
                 # Both endpoints are removed. The two remaining strips meet directly.
-                if image[3] != original[:60*scale] + original[161*scale+1:]:
+                if image[3] != original[:view_top+60*scale] + original[view_top+161*scale+1:]:
                     raise ValueError("The first scissors drag did not remove exactly the selected rows")
             else:
                 _, bounds = difference((base[0], len(original), base[2], original), image)
-                require_stroke("First arrow on the stitched image", bounds)
+                left, upper, right, lower = bounds
+                require_stroke("First arrow on the stitched image", (left, upper-view_top, right, lower-view_top))
         print(f"PASS scroll to {tool}", flush=True)
+
+    # The first mark can precede Scroll. Keep it and its history on the page.
+    cap = freeze()
+    choose("Pen")
+    option(ORANGE_COLUMN)
+    edge.drag(probe, (x+80, y+80), (x+210, y+80))
+    start_scroll()
+    pointer_events.clear()
+    scroll_with_tool((center_x, center_y), 10)
+    choose("Undo")
+    choose("Redo")
+    image = save(cap, force_focus=False)
+    if image[:2] != (width * scale, (height + 60) * scale):
+        raise ValueError(f"The first pen stroke prevented scroll capture: {image[:2]}")
+    require_orange(image, "Pen before scroll capture", (90, 74, 190, 86))
+    print("PASS draw first, then start scroll capture with the same pen", flush=True)
+
+    # Start with a new reference at the current offset. The same pixel rows
+    # must survive drawing, scrolling down, rewinding, undo and redo.
+    reference = save(freeze(height + 140))
+    cap = freeze()
+    start_scroll()
+    pointer_events.clear()
+    choose("Pen")
+    option(ORANGE_COLUMN)
+    start = (x+80, y+80)
+    end = (x+210, y+80)
+    if mode == "anywhere":
+        # Hold the button still. Only the content below the pen moves.
+        phase = tmp / "pen-phase"
+        with subprocess.Popen([probe, "mouse"], env={
+            **os.environ, "PATH_MODE": "drag-region",
+            "PATH_POINTS": f"{start[0]},{start[1]};{end[0]},{end[1]}",
+            "PATH_DURATION_MS": "100", "PATH_HOLD_BEFORE_RELEASE_MS": "1000",
+            "MASK_PROBE_PHASE_PATH": str(phase),
+        }) as drag:
+            while drag.poll() is None and (not phase.exists() or phase.read_text() != "holding"):
+                sleep(0.01)
+            if drag.poll() is not None:
+                raise ValueError("Pen drag finished before scrolling")
+            scroll_with_tool(end, 10)
+        if drag.returncode:
+            raise ValueError("Pen drag failed")
+    else:
+        edge.drag(probe, start, end)
+        scroll_with_tool(end, 10)
+
+    choose("Mosaic")
+    option(2)
+    edge.drag(probe, (x+62, y+151), (x+230, y+210))
+    scroll_with_tool((center_x, center_y), 10)
+    if artifacts:
+        overlay_sample("scroll-mosaic")
+    mask_path = tmp / "live-mask.png"
+    subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x+80},{y+102},124,36", mask_path], check=True)
+    _, _, channels, rows = pixels(mask_path)
+    if any(max(row[c::channels]) > 8 for row in rows for c in range(3)):
+        raise ValueError("The live mask did not stay over the same rows while scrolling")
+    scroll_with_tool((center_x, center_y), -10, count=12)
+    choose("Undo")
+    choose("Redo")
+    if "clicked" in pointer_events:
+        raise ValueError("A drawing click reached the source page")
+    image = save(cap, force_focus=False)
+    channels = image[2]
+    if image[:2] != (width * scale, 270 * scale):
+        raise ValueError(f"Rewind did not stop at the last annotation: {image[:2]}")
+    require_orange(image, "Pen", (90, 74, 190, 86))
+    if mode == "anywhere":
+        require_orange(image, "Pen held while scrolling", (206, 106, 214, 132))
+    for j, (old, new) in enumerate(zip(reference[3], image[3])):
+        if 70*scale <= j < 150*scale:
+            continue
+        if j >= 211*scale:
+            left, right = 62*scale*channels, 230*scale*channels
+            if any(any(new[left+c:right:channels]) for c in range(3)):
+                raise ValueError(f"Solid mask missing at row {j}")
+            old, new = old[:left]+old[right:], new[:left]+new[right:]
+        if old != new:
+            raise ValueError(f"Drawing or stitching changed unrelated pixels at row {j}")
+    print("PASS live pen, mosaic, undo/redo and rewind to the last annotated row", flush=True)
+
+    reference = save(freeze(height + 120))
+    cap = freeze()
+    start_scroll()
+    pointer_events.clear()
+    choose("Text")
+    mouse(probe, "click-point", x+92, y+42)
+    key('keystroke "Rust"')
+    option(ORANGE_COLUMN)
+    scroll_with_tool((center_x, center_y), 10)
+    key("key code 36")
+    choose("Spotlight")
+    option(ORANGE_COLUMN)
+    edge.drag(probe, (x+46, y+60), (x+310, y+194))
+    scroll_with_tool((center_x, center_y), 10)
+    edge.system_events("key code 36")
+    # Entering review must preserve the viewport and the annotation history.
+    choose("Undo")
+    choose("Redo")
+    image = save(cap, force_focus=False)
+    if image[:2] != reference[:2]:
+        raise ValueError(f"Text or spotlight stopped capture early: {image[:2]}")
+    require_orange(image, "Text while scrolling", (86, 38, 168, 78))
+    require_orange(image, "Spotlight while scrolling", (90, 119, 260, 124))
+    middle = 125 * scale * image[2]
+    for row in range(130 * scale, 240 * scale):
+        if image[3][row][middle:middle+3] != reference[3][row][middle:middle+3]:
+            raise ValueError(f"Spotlight moved from the annotated rows at {row}")
+    if image[3][-1] == reference[3][-1]:
+        raise ValueError("Spotlight did not cover rows added after the edit")
+    print("PASS live text and spotlight, then undo/redo in review", flush=True)
 
 
 def main():

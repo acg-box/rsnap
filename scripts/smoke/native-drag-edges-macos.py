@@ -173,11 +173,14 @@ def start_session(app, processes, settings, fixture_args, probe, on_fixture=None
 
     Thread(target=read_events, daemon=True).start()
     process = f"(first application process whose unix id is {host.pid})"
-    system_events(f"""repeat 100 times
-        if exists (first menu bar item of last menu bar of {process} whose subrole is "AXMenuExtra") then return
-        delay 0.05
-    end repeat
-    error "Rsnap status menu did not appear" """)
+    # The host signals after it installs the menu and capture hotkey. macOS
+    # can hide the menu item. Only older builds need the accessibility check.
+    if not ready.wait(timeout=1):
+        system_events(f"""repeat 100 times
+            if exists (first menu bar item of last menu bar of {process} whose subrole is "AXMenuExtra") then return
+            delay 0.05
+        end repeat
+        error "Rsnap status menu did not appear" """)
     milestones = direct if ready.is_set() else events
     milestones.host = host
     return (width, height, scale), milestones, process

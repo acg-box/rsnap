@@ -12,6 +12,17 @@ use crate::{MosaicStyle, RectPoints};
 const BLOCK_POINTS: f32 = 8.;
 const BLUR_SIGMA_POINTS: f32 = 8.;
 
+/// Keep the pixelation grid fixed to the page. Include neighboring blocks so
+/// filtering a moving viewport does not treat its edges as mask boundaries.
+#[must_use]
+pub fn preview_rows(viewport: Range<u32>, height: u32, scale: f32) -> Range<u32> {
+	let size = block_size(scale);
+	let padding = size.saturating_mul(3);
+	let start = viewport.start.saturating_sub(padding);
+
+	(start - start % size)..viewport.end.saturating_add(padding).min(height)
+}
+
 pub(crate) fn render(image: &mut RgbaImage, masks: &[(RectPoints, MosaicStyle)], scale: f32) {
 	let solids =
 		masks.iter().filter_map(|&(rect, style)| (style == MosaicStyle::Solid).then_some(rect));
@@ -24,8 +35,7 @@ pub(crate) fn render(image: &mut RgbaImage, masks: &[(RectPoints, MosaicStyle)],
 		}
 		for &(rect, style) in masks {
 			match style {
-				MosaicStyle::Pixelate =>
-					pixelate(image, rect, (BLOCK_POINTS * scale).round().max(1.) as u32),
+				MosaicStyle::Pixelate => pixelate(image, rect, block_size(scale)),
 				MosaicStyle::Blur => blur(image, rect, BLUR_SIGMA_POINTS * scale),
 				MosaicStyle::Solid => {},
 			}
@@ -35,6 +45,10 @@ pub(crate) fn render(image: &mut RgbaImage, masks: &[(RectPoints, MosaicStyle)],
 	for rect in solids {
 		fill(image, rect, [0, 0, 0, 255]);
 	}
+}
+
+fn block_size(scale: f32) -> u32 {
+	(BLOCK_POINTS * scale).round().max(1.) as u32
 }
 
 fn fill(image: &mut RgbaImage, rect: RectPoints, color: [u8; 4]) {

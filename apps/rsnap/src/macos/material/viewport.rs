@@ -114,7 +114,7 @@ fn viewport_footprint(
 		.map(|halo| CGRectInset(halo, -18., -18.))
 		.into_iter()
 		.chain(panels.into_iter().flatten())
-		.reduce(|left, right| CGRectUnion(left, right))?;
+		.reduce(CGRectUnion)?;
 
 	Some(CGRectIntersection(CGRectInset(bounds, -8., -8.), screen))
 }

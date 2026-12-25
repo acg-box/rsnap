@@ -11,7 +11,7 @@ use block2::RcBlock;
 use gpui::Window;
 use libc::{RTLD_DEFAULT, pid_t};
 use objc2::{MainThreadOnly as _, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSEvent, NSEventMask, NSEventType, NSWindow};
+use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSWindow};
 use objc2_core_foundation::{
 	CFArray, CFDictionary, CFMachPort, CFNumber, CFRetained, CFRunLoop, CFRunLoopSource, CFString,
 	CFType, CGPoint, CGRect, CGSize, kCFRunLoopCommonModes,
@@ -89,18 +89,7 @@ impl WheelInput {
 		{
 			Delivery::Forward { _tap: forward }
 		} else {
-			let (x, y, w, h) = toolbar;
-			let controls = CGRect::new(
-				CGPoint::new(
-					f64::from(monitor.origin.x) + f64::from(x),
-					f64::from(monitor.origin.y) + f64::from(y),
-				),
-				CGSize::new(w.into(), h.into()),
-			);
-
-			Delivery::Direct {
-				_monitors: Direct::begin(overlay, area, controls, last_wheel.clone())?,
-			}
+			Delivery::Direct(Direct::begin(overlay, area, toolbar, monitor, last_wheel.clone())?)
 		};
 
 		Ok(Self { source, delivery: Some(delivery), last_wheel })
@@ -121,6 +110,18 @@ impl WheelInput {
 		self.source
 	}
 
+	pub fn set_drawing(&self, drawing: bool, toolbar: Frame) {
+		if let Some(Delivery::Direct(direct)) = &self.delivery {
+			direct.controls.set((drawing, toolbar));
+
+			(direct.update)(false);
+		}
+	}
+
+	pub fn needs_scroll_modifier(&self) -> bool {
+		matches!(&self.delivery, Some(Delivery::Direct(direct)) if direct.controls.get().0)
+	}
+
 	pub fn stop(&mut self) {
 		self.delivery.take();
 	}
@@ -128,52 +129,79 @@ impl WheelInput {
 
 enum Delivery {
 	Forward { _tap: Forward },
-	Direct { _monitors: Direct },
+	Direct(Direct),
 }
 
 struct Direct {
 	overlay: Retained<NSWindow>,
 	monitors: Vec<Retained<AnyObject>>,
+	controls: Rc<Cell<(bool, Frame)>>,
+	update: Rc<dyn Fn(bool)>,
 }
 impl Direct {
 	fn begin(
 		overlay: Retained<NSWindow>,
 		area: CGRect,
-		controls: CGRect,
+		toolbar: Frame,
+		monitor: MonitorRect,
 		last_wheel: Rc<Cell<Option<Instant>>>,
 	) -> Result<Self, &'static str> {
 		let window = overlay.clone();
 		let top = CGDisplayBounds(CGMainDisplayID()).size.height;
-		let update = move |event: Option<&NSEvent>| {
+		let controls = Rc::new(Cell::new((false, toolbar)));
+		let state = controls.clone();
+		let update = Rc::new(move |wheel: bool| {
 			let mouse = NSEvent::mouseLocation();
 			let point = CGPoint::new(mouse.x, top - mouse.y);
-			let pass = CGRectContainsPoint(area, point) && !CGRectContainsPoint(controls, point);
+			let (drawing, (x, y, w, h)) = state.get();
+			let toolbar = CGRect::new(
+				CGPoint::new(
+					f64::from(monitor.origin.x) + f64::from(x),
+					f64::from(monitor.origin.y) + f64::from(y),
+				),
+				CGSize::new(w.into(), h.into()),
+			);
+			// Direct mode cannot forward a wheel separately from a click. Keep
+			// drawing gestures inside Rsnap. Option briefly gives the page input.
+			let scrolling = !drawing
+				|| (NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Option)
+					&& NSEvent::pressedMouseButtons() == 0);
+			let pass = scrolling
+				&& CGRectContainsPoint(area, point)
+				&& !CGRectContainsPoint(toolbar, point);
 
-			if pass
-				&& event.is_some_and(|e| {
-					e.r#type() == NSEventType::ScrollWheel && e.scrollingDeltaY() != 0.
-				}) {
+			if pass && wheel {
 				last_wheel.set(Some(Instant::now()));
 			}
 			if window.ignoresMouseEvents() != pass {
 				window.setIgnoresMouseEvents(pass);
 			}
-		};
+		});
 		let moved = update.clone();
+		let observe = move |e: NonNull<NSEvent>| {
+			let event = unsafe { e.as_ref() };
+
+			moved(event.r#type() == NSEventType::ScrollWheel && event.scrollingDeltaY() != 0.);
+		};
+		let local_event = observe.clone();
 		let local = RcBlock::new(move |e: NonNull<NSEvent>| {
-			moved(Some(unsafe { e.as_ref() }));
+			local_event(e);
 
 			e.as_ptr()
 		});
-		let moved = update.clone();
-		let global = RcBlock::new(move |e: NonNull<NSEvent>| moved(Some(unsafe { e.as_ref() })));
-		let mut direct = Self { overlay, monitors: Vec::new() };
+		let global = RcBlock::new(observe);
+		let mut direct = Self { overlay, monitors: Vec::new(), controls, update };
 		let mask = NSEventMask::MouseMoved | NSEventMask::ScrollWheel;
 
 		// Local motion enters the selection. Global motion returns to the toolbar.
 		direct.monitors.push(
-			unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) }
-				.ok_or(CANNOT_ROUTE)?,
+			unsafe {
+				NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+					mask | NSEventMask::FlagsChanged,
+					&local,
+				)
+			}
+			.ok_or(CANNOT_ROUTE)?,
 		);
 		direct.monitors.push(
 			NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &global)
@@ -181,7 +209,7 @@ impl Direct {
 		);
 		direct.overlay.setHidesOnDeactivate(false);
 
-		update(None);
+		(direct.update)(false);
 
 		Ok(direct)
 	}

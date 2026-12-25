@@ -162,29 +162,36 @@ pub(super) fn append_scroll(
 	Ok(())
 }
 
-pub(super) fn stitch(strips: &[CFRetained<CGImage>]) -> Result<CFRetained<CGImage>> {
+pub(super) fn stitch(strips: &[CFRetained<CGImage>], rows: u32) -> Result<CFRetained<CGImage>> {
 	let first = strips.first().ok_or_eyre("Missing HDR viewport.")?;
+	let height = rows as usize;
 
-	if strips.len() == 1 {
+	if height == CGImage::height(Some(first)) {
 		return Ok(first.clone());
 	}
 
 	let width = CGImage::width(Some(first));
-	let height: usize = strips.iter().map(|s| CGImage::height(Some(s))).sum();
 	let ctx = canvas(width, height)?;
 	let mut y = height;
 
 	for strip in strips {
 		let rows = CGImage::height(Some(strip));
-
-		y -= rows;
-
-		let rect = CGRect::new(CGPoint::new(0., y as f64), CGSize::new(width as f64, rows as f64));
+		// The canvas clips a partially selected final strip at the bottom.
+		let rect = CGRect::new(
+			CGPoint::new(0., y as f64 - rows as f64),
+			CGSize::new(width as f64, rows as f64),
+		);
 
 		CGContext::draw_image(Some(&ctx), rect, Some(strip));
+
+		if rows >= y {
+			return image(&ctx);
+		}
+
+		y -= rows;
 	}
 
-	image(&ctx)
+	eyre::bail!("Missing HDR scroll rows.")
 }
 
 pub(super) fn sdr_layer(bitmap: &RgbaImage) -> Result<CFRetained<CGImage>> {
@@ -295,6 +302,7 @@ fn image(context: &CGContext) -> Result<CFRetained<CGImage>> {
 mod tests {
 	use std::ptr::NonNull;
 
+	use image::imageops;
 	use objc2_core_image::kCIFormatRGBAf;
 	use objc2_foundation::NSData;
 
@@ -398,7 +406,7 @@ mod tests {
 		let edit = editor.job(selection, Default::default());
 		let edited = hdr::compose(source.clone(), Some(&edit), None, None, 1_000).unwrap();
 		let strip = hdr::bottom_strip(&edited, 32).unwrap();
-		let result = hdr::stitch(&[source, strip]).unwrap();
+		let result = hdr::stitch(&[source, strip], 96).unwrap();
 		let cropped = CGImage::with_image_in_rect(
 			Some(&result),
 			hdr::pixel_rect(RectPoints::new(16, 0, 160, 96)),
@@ -432,9 +440,11 @@ mod tests {
 
 		hdr::append_scroll(&mut strips, &next, 8, 12).unwrap();
 
-		let actual = capture::draw_rgba(&hdr::stitch(&strips).unwrap()).unwrap();
+		let actual = capture::draw_rgba(&hdr::stitch(&strips, 44).unwrap()).unwrap();
+		let rewound = capture::draw_rgba(&hdr::stitch(&strips, 35).unwrap()).unwrap();
 
 		assert_eq!(actual.dimensions(), (8, 44));
+		assert_eq!(rewound, imageops::crop_imm(&actual, 0, 0, 8, 35).to_image());
 
 		for y in 0..44 {
 			let expected = if y < 24 { 12 + y } else { 112 + y - 24 };

@@ -13,6 +13,7 @@ pub(in crate::macos) use live::sampling_halo_rings;
 use std::cell::RefCell;
 
 use gpui::{Hsla, Window};
+use image::imageops;
 use objc2::{
 	AnyThread as _, MainThreadMarker, MainThreadOnly,
 	rc::{Allocated, Retained},
@@ -27,7 +28,7 @@ use objc2_core_graphics::{CGImage, CGRectOffset, CGRectUnion};
 use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 
 use crate::macos::{
-	hdr, platform,
+	capture, hdr, platform,
 	selection::{self, SelectionView},
 	stream::ScreenPixels,
 };
@@ -37,7 +38,7 @@ pub(super) type Frame = (f32, f32, f32, f32);
 
 pub(super) enum Backdrop<'a> {
 	Live,
-	Frozen,
+	Frozen(&'a CGImage),
 	Scrolling(&'a CGImage, Option<ScreenPixels>),
 }
 
@@ -219,7 +220,13 @@ impl Material {
 			classic.place(live, loupe, toolbar, scrolling);
 		}
 		if let Some(glass) = &self.glass {
-			if let (Backdrop::Scrolling(image, pixels), Some(frame)) = (desktop, toolbar) {
+			let source = match desktop {
+				Backdrop::Live => None,
+				Backdrop::Frozen(image) => Some((image, None)),
+				Backdrop::Scrolling(image, pixels) => Some((image, pixels)),
+			};
+
+			if let (Some((image, pixels)), Some(frame)) = (source, toolbar) {
 				glass.update_backdrop(frame, self.backing.bounds(), image, pixels);
 			} else if !glass.backdrop.isHidden() {
 				glass.backdrop.setHidden(true);
@@ -426,15 +433,37 @@ impl LiquidGlass {
 		// Keep just the toolbar pixels. Holding a display buffer behind the glass
 		// takes a slot away from the stream used for stitching.
 		let live = pixels.and_then(|pixels| pixels.crop(crop));
-		let same_frame = self.backdrop.frame() == frame;
-		let patch = match &live {
-			Some(image) if same_frame && self.source.borrow().as_ref() == Some(image) => return,
-			Some(image) => hdr::sdr_layer(image.as_image()).ok(),
-			None if same_frame && self.backdrop.image().is_some() => return,
-			None => CGImage::with_image_in_rect(Some(frozen), hdr::pixel_rect(crop)),
-		};
 
-		if let Some(patch) = patch {
+		if self.backdrop.frame() == frame
+			&& self.backdrop.image().is_some()
+			&& self.source.borrow().as_ref() == live.as_ref()
+		{
+			return;
+		}
+
+		let still;
+		let image = if let Some(image) = &live {
+			image.as_image()
+		} else {
+			let Some(patch) = CGImage::with_image_in_rect(Some(frozen), hdr::pixel_rect(crop))
+			else {
+				return;
+			};
+			let Ok(image) = capture::draw_rgba(&patch) else { return };
+
+			still = image;
+
+			&still
+		};
+		// Keep page colors under the glass, but remove letter-sized details
+		// that compete with icons and style labels in either toolbar state.
+		let sample = imageops::thumbnail(
+			image,
+			(frame.size.width / 6.).ceil() as u32,
+			(frame.size.height / 6.).ceil() as u32,
+		);
+
+		if let Ok(patch) = hdr::sdr_layer(&sample) {
 			let bitmap = NSImage::initWithCGImage_size(NSImage::alloc(), &patch, frame.size);
 
 			self.backdrop.setFrame(frame);

@@ -326,12 +326,13 @@ impl SelectionView {
 
 		let layers = self.ivars();
 		let shade = next.as_ref().map(LiveShade::of);
+		let previous = state.as_ref();
 		let bounds = self.bounds();
 
 		CATransaction::begin();
 		CATransaction::setDisableActions(true);
 
-		if shade != state.as_ref().map(LiveShade::of) {
+		if shade != previous.map(LiveShade::of) {
 			if let Some(shade) = shade {
 				layers.shade.setFrame(bounds);
 				layers.shade.setContentsScale(shade.scale);
@@ -343,10 +344,24 @@ impl SelectionView {
 
 		// Keep the transparent interior out of AppKit's bitmap invalidation during drags.
 		if let Some((s, d)) = next.as_ref().and_then(|s| Some((s, s.dimensions?))) {
-			layers.border.update(bounds, s.scale, Some(&s.border()));
-			layers.handles.update(bounds, s.scale, s.handles.then(|| s.handle_path()).as_deref());
+			// Scrolling changes the output size without moving the selection.
+			if previous.is_none_or(|p| {
+				p.dimensions.is_none()
+					|| p.rect != s.rect
+					|| p.scale != s.scale
+					|| p.handles != s.handles
+					|| p.inward != s.inward
+			}) {
+				layers.border.update(bounds, s.scale, Some(&s.border()));
+				layers.handles.update(
+					bounds,
+					s.scale,
+					s.handles.then(|| s.handle_path()).as_deref(),
+				);
+			}
+
 			layers.badge.update(Some(s.badge(bounds, d)));
-		} else if state.as_ref().is_some_and(|s| s.dimensions.is_some()) {
+		} else if previous.is_some_and(|s| s.dimensions.is_some()) {
 			layers.border.update(bounds, 1., None);
 			layers.handles.update(bounds, 1., None);
 			layers.badge.update(None);
@@ -417,6 +432,7 @@ mod tests {
 			};
 			let badge = selected.badge(screen, (880, 1_800));
 
+			assert_eq!(badge.text.to_string(), "880x1800px @2x");
 			assert!(badge.frame.origin.y > glass.max().y);
 			assert!(objc2_core_graphics::CGRectContainsRect(screen, badge.frame));
 		}

@@ -8,7 +8,7 @@ use std::{
 };
 
 use async_channel::{Receiver, Sender};
-use gpui::{Task, Window};
+use gpui::{RenderImage, Task, Window};
 use image::RgbaImage;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
@@ -16,7 +16,8 @@ use smol::{Timer, future};
 
 use crate::macos::{
 	capture::{self, HdrRegion},
-	hdr, material,
+	editor, hdr,
+	material::Frame,
 	stream::{Latest, LiveFeed},
 };
 use input::Source;
@@ -81,10 +82,14 @@ pub(super) struct ScrollCapture {
 	pub input: input::WheelInput,
 }
 impl ScrollCapture {
+	pub fn aligned(&self) -> bool {
+		self.preview.aligned && self.hint != Hint::SourceChanged
+	}
+
 	pub fn begin(
 		stitcher: ScrollImages,
 		selection: GlobalRect,
-		toolbar: material::Frame,
+		toolbar: Frame,
 		monitor: MonitorRect,
 		w: &Window,
 	) -> Result<Self, &'static str> {
@@ -103,24 +108,28 @@ impl ScrollCapture {
 
 #[derive(Clone)]
 pub(super) struct Preview {
-	pub image: Arc<gpui::RenderImage>,
+	pub image: Arc<RenderImage>,
 	pub dimensions: (u32, u32),
-	pub gap: bool,
-	pub top: i32,
+	pub aligned: bool,
+	pub top: u32,
+	pub viewport_height: u32,
 }
 impl Preview {
-	fn new(stitcher: &ScrollStitchSession) -> Self {
-		let mut image = stitcher.preview().clone();
+	pub fn selected_dimensions(&self, annotated_end: u32) -> (u32, u32) {
+		let (width, rows) = self.dimensions;
 
-		for pixel in image.pixels_mut() {
-			pixel.0.swap(0, 2);
-		}
+		(width, (self.top + self.viewport_height).max(annotated_end).min(rows))
+	}
+
+	fn new(stitcher: &ScrollStitchSession) -> Self {
+		let top = stitcher.current_viewport_top_y() as u32;
 
 		Self {
-			image: Arc::new(gpui::RenderImage::new([image::Frame::new(image)])),
+			image: editor::render_image(stitcher.preview().clone()),
 			dimensions: stitcher.export().dimensions(),
-			gap: stitcher.overlap_missing(),
-			top: stitcher.current_viewport_top_y(),
+			aligned: stitcher.viewport_aligned(),
+			top,
+			viewport_height: stitcher.viewport_end() - top,
 		}
 	}
 }
@@ -347,22 +356,23 @@ async fn register_samples(
 
 		let sdr = &images.sdr;
 
-		// Coalesce thumbnail work when behind, never the last update of a gesture.
-		if !samples.is_empty() && published.elapsed() < Duration::from_millis(33) {
-			continue;
-		}
 		if preview.dimensions != sdr.export().dimensions() {
+			// Coalesce costly image copies when behind. Rewinding only moves
+			// the crop on the existing texture, so publish every verified shift.
+			if !samples.is_empty() && published.elapsed() < Duration::from_millis(16) {
+				continue;
+			}
+
 			preview = Preview::new(sdr);
-		} else if preview.gap != sdr.overlap_missing()
-			|| preview.top != sdr.current_viewport_top_y()
+			published = Instant::now();
+		} else if preview.aligned != sdr.viewport_aligned()
+			|| preview.top != sdr.current_viewport_top_y() as u32
 		{
-			preview.gap = sdr.overlap_missing();
-			preview.top = sdr.current_viewport_top_y();
+			preview.aligned = sdr.viewport_aligned();
+			preview.top = sdr.current_viewport_top_y() as u32;
 		} else {
 			continue;
 		}
-
-		published = Instant::now();
 
 		let _ = updates.force_send(Update::Preview(preview.clone()));
 	}
@@ -379,7 +389,7 @@ mod tests {
 	use smol::future;
 
 	use crate::macos::scroll::{self, Preview, Sample, ScrollImages, Update};
-	use rsnap_capture_core::ScrollStitchSession;
+	use rsnap_capture_core::{ScrollStitchSession, scroll_stitching};
 
 	#[test]
 	fn a_slow_start_waits_for_the_original_stream() {
@@ -416,6 +426,36 @@ mod tests {
 				}));
 
 			assert_eq!(ready, Some(result));
+		}
+	}
+
+	#[test]
+	fn rewind_keeps_the_badge_and_the_preview_on_the_exported_rows() {
+		let page = RgbaImage::from_fn(256, 700, |x, y| {
+			Rgba([(x * 17 + y * 57) as u8, (x ^ y) as u8, (y / 3) as u8, 255])
+		});
+		let frame = |y| imageops::crop_imm(&page, 0, y, 256, 240).to_image();
+		let mut sdr = ScrollStitchSession::new(frame(0), 71).unwrap();
+
+		for y in [121, 237, 351, 237, 121, 0, 117, 238, 351, 402] {
+			sdr.observe(frame(y)).unwrap();
+
+			let preview = Preview::new(&sdr);
+
+			for mark in [0, 391, 720] {
+				let dimensions = preview.selected_dimensions(mark);
+				let image = sdr.selected_snapshot(mark);
+				let direct = ScrollStitchSession::new(image.as_image().clone(), 71).unwrap();
+				let rows = scroll_stitching::preview_height(dimensions.1, 71, dimensions.0);
+
+				assert_eq!(dimensions, image.as_image().dimensions());
+				assert_eq!(dimensions.1, (y + 240).max(mark).min(sdr.export().height()));
+				assert_eq!(rows, direct.preview().height());
+				assert!(
+					imageops::crop_imm(sdr.preview(), 0, 0, 71, rows).to_image()
+						== *direct.preview()
+				);
+			}
 		}
 	}
 

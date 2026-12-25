@@ -219,7 +219,7 @@ impl Fixture {
 			Scene::Toolbar | Scene::Expanded | Scene::Collapsed => {
 				mat.freeze(&self.pattern);
 
-				Backdrop::Frozen
+				Backdrop::Frozen(&self.pattern)
 			},
 			Scene::Scroll | Scene::Scrolled =>
 				Backdrop::Scrolling(&self.pattern, self.pixels.clone()),

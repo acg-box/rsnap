@@ -1,31 +1,46 @@
 ---
 title: "Scroll Capture Architecture"
-description: "Accepted rationale, alternatives, and consequences for Scroll Capture Architecture."
+description: "How Rsnap adjusts the end of a scrolling screenshot and keeps live annotations on the same rows."
 type: "Decision"
+tags: [scroll-capture, stitching, rewind, annotation]
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-24T11:19:51.377Z
+    at: 2026-12-25T16:56:56.118Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
+  - id: openwiki-source-780f5575b9e81cd6c89beaa0
+    resource: repo://apps/rsnap/src/macos/editor.rs
+  - id: openwiki-source-505157388f70290ed260266f
+    resource: repo://apps/rsnap/src/macos/hdr.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-872973dd9a88d0c6a9c02b2b
+    resource: repo://apps/rsnap/src/macos/overlay/review.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
+  - id: openwiki-source-a559d90c4643fd3afae58e3b
+    resource: repo://apps/rsnap/src/macos/selection.rs
   - id: openwiki-source-b190f13019461e62b45c869f
     resource: repo://apps/rsnap/src/macos/stream.rs
+  - id: openwiki-source-c4b7a77255b941df436ee763
+    resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export.rs
+  - id: openwiki-source-ee01d7c3f8b9065fb0fd7e97
+    resource: repo://packages/rsnap-capture-core/src/mosaic.rs
+  - id: openwiki-source-c48c9be4d5b0e6c476506eb6
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-24T11:19:51.377Z" }
+generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
 ---
 # Scroll Capture Architecture
 
@@ -40,12 +55,15 @@ Press **S** or choose **Scroll** on an editable selection. The full overlay stay
 Rsnap looks for the window below the center of the selection. It starts routing wheel input only
 after it has a fresh image for the stitcher.
 
-With Screen Recording alone, macOS delivers input directly to the application under the pointer
-inside the selection. The toolbar keeps its controls. If Rsnap already has access to post events
-and can install the event tap, the pointer can stay anywhere. Rsnap forwards vertical wheel input
+With permission to post events and a working event tap, Rsnap forwards vertical wheel input
 to the source window while the overlay is visible and key. This requires the private Core Graphics
-entry point for the window-relative location. If forwarding is unavailable, Rsnap uses direct input
-without a permission prompt.
+entry point for the window-relative location. The overlay keeps the pointer, so a user can hold
+a pen stroke and scroll at the same time.
+
+If forwarding is unavailable, Rsnap uses direct input without a permission prompt. With
+**Pointer** active, scroll inside the selection. While a drawing tool is active, the overlay
+receives the mouse input. Hold **⌥** between strokes to let the page receive gestures. Release
+**⌥** to use the same tool again. The toolbar stays interactive.
 
 ## Frame sampling and export
 
@@ -65,15 +83,61 @@ SDR frame or samples the HDR region, and updates the preview after a commit or a
 or viewport position. If the identified window moves or changes size, Rsnap stops gathering rows
 and lets the user save the capture so far.
 
-Pixel overlap determines which rows the stitcher can append. The wheel event moves the source
-viewport. The stitcher grows the committed image downward. Moving back up changes the observed
-viewport position and preserves the committed image for copy or save.
+Only verified overlap with the last committed viewport can add rows. The stitcher tracks
+the visible position separately. During a rewind it checks the adjacent viewport first.
+This avoids a second search on most frames. A repeating section near the end of the page
+could otherwise look like a new append while the user scrolls up.
+When the page moves above the first captured row or loses overlap, the overlay suspends
+new marks until the visible rows match the stored image again.
+
+## Adjust the end of a scrolling screenshot
+
+**Accepted and revised on 2026-12-25.**
+
+Keep the full stitched image for the session. Use scrolling alone to set the end of the
+capture. The user can correct an overshoot with the same gesture that caused it. The
+bottom edge stays fixed, with no drag handle or hidden resize action.
+
+- Scroll up to shorten the selected range. Scroll down to restore rows before adding new ones.
+  Keep the first viewport and every active mark. The selected end is the lower of the
+  verified viewport bottom and the bottom of the last mark. To shorten the image past
+  that mark, undo the mark or use the scissors.
+- Fit the side preview to the selected rows. Clip the stored thumbnail on the original
+  sample grid. Show only the output dimensions so the user does not have to subtract a
+  second pixel count. Returning to the same row restores the same preview and size.
+  If overlap fails, keep the last verified range.
+- **Pen**, **Arrow**, **Text**, **Spotlight**, and **Mosaic** keep capture active. The initial
+  design stopped capture on tool selection. This prevented users from marking a row and
+  continuing down the page. The editor now maps marks and undo history to page coordinates.
+  If a user marks the first selection before starting, check alignment against the fresh
+  frame before transferring those marks. On a mismatch, keep the original selection available.
+- Press **Return** outside text entry or choose **Scroll** again to fix the length and
+  review the same rows. Scrolling in review moves through the image. **X** finishes capture
+  and selects the scissors for explicit row removal.
+
+For example, mark line 30 of a log. Capture through line 120 and scroll back until line 100
+is at the bottom. Scroll down to line 110 and save. The image includes the mark on line 30
+and ends at line 110.
+
+## Rendering and delivery
+
+During capture the editor keeps the page dimensions and the visible offset. Sharing a full
+snapshot at each step would force the stitcher to copy earlier rows on each append. A worker
+renders a transparent annotation layer for the visible rows and a separate marked thumbnail.
+Pixelation uses the same grid as export. Filtered masks include adjacent rows so viewport
+edges do not become visible filter boundaries.
+
+Review, copy, save, and text recognition stop input and drain pending frames. Each path uses
+the same selected rows. Direct HDR output without annotations can end partway through the last
+strip. Edited scroll images use the flattened image for PNG and text recognition. If direct
+output fails, the user can continue in review with the edits intact.
 
 ## Validation
 
 Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.md) to build the
-smoke app and run the scoped desktop test. The test checks pointer ownership during startup, preview growth, and
-pixel agreement with an independent reference. Use `--scroll-anywhere` to require forwarding.
+smoke app and run the scoped desktop test. The test checks pointer ownership, reversible
+shortening, live tools, and pixel agreement with an independent reference.
+Use `--scroll-anywhere` to require forwarding.
 
 ## Prior-Art Findings
 

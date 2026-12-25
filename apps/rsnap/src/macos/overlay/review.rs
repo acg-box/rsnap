@@ -11,7 +11,15 @@ use crate::macos::{
 	},
 	settings,
 };
-use rsnap_capture_core::{GlobalRect, HostEvent, HostReport, RectPoints, ToolbarItemKind};
+use rsnap_capture_core::{
+	GlobalRect, HostEffectKind, HostEvent, HostReport, RectPoints, ToolbarItemKind,
+};
+
+pub(super) enum Finish {
+	Review,
+	Cut,
+	Export(HostEffectKind),
+}
 
 #[derive(Default)]
 pub(super) struct Review {
@@ -35,20 +43,19 @@ impl Overlay {
 		cx.notify();
 	}
 
-	pub(super) fn finish_scroll(
-		&mut self,
-		tool: Option<Button>,
-		w: &Window,
-		cx: &mut Context<Self>,
-	) {
-		if self.busy {
+	pub(super) fn finish_scroll(&mut self, action: Finish, w: &Window, cx: &mut Context<Self>) {
+		if self.busy || self.editor.as_ref().is_some_and(Editor::dragging) {
 			return;
 		}
 
+		let Some(r) = self.core.scene_model().frozen_selection else { return };
+		let Some(editor) = &mut self.editor else { return };
 		let Some(scroll) = &mut self.scroll else { return };
 
+		editor.finish_text(self.style.text);
 		scroll.input.stop();
 		scroll.hint_timer.take();
+		self.edit_task.take();
 
 		// Stop new frames, but let the reader consume its last wake and the
 		// stitcher register all pending samples before opening the editor.
@@ -57,56 +64,72 @@ impl Overlay {
 		}
 
 		let observer = self.scroll_task.take();
-
-		self.busy = true;
-		self.scroll_task = Some(cx.spawn_in(w, async move |this, cx| {
+		let stitcher = scroll.stitcher.clone();
+		let job = editor.job(r, self.style.text);
+		let finished = cx.background_executor().spawn(async move {
 			if let Some(observer) = observer {
 				observer.await;
 			}
 
-			let _ = this.update_in(cx, |this, w, cx| this.open_stitched_image(tool, w, cx));
+			let images = stitcher.lock().ok()?;
+			// An annotation cannot extend a full capture. In particular, do not
+			// wait for text layout before opening a full-length image for review.
+			let image = if images.sdr.viewport_end() == images.sdr.export().height() {
+				images.sdr.export_snapshot()
+			} else {
+				images.sdr.selected_snapshot(job.annotated_end())
+			};
+			let top = images.sdr.current_viewport_top_y() as u32;
+			let hdr = if job.has_annotations() { None } else { images.hdr.clone() };
+
+			Some((image, top, hdr))
+		});
+
+		self.busy = true;
+		self.scroll_task = Some(cx.spawn_in(w, async move |this, cx| {
+			let result = finished.await;
+			let _ = this.update_in(cx, |this, w, cx| {
+				this.busy = false;
+
+				let queued = this.queued_export.take();
+				let Some((image, top, hdr)) = result else {
+					this.message(t!("Could not open the stitched image."), cx);
+
+					return;
+				};
+				let Some(editor) = &mut this.editor else { return };
+
+				editor.finish_scroll(r, image, top);
+
+				this.window_shape = None;
+
+				// Keep the viewport on screen during direct output. Rendering a full
+				// second copy is necessary only if the user stays in the editor.
+				match (action, queued) {
+					(Finish::Export(effect), _) | (_, Some(effect)) =>
+						this.submit_export(effect, r, hdr, w, cx),
+					(Finish::Review, None) => this.open_scroll_review(w, cx),
+					(Finish::Cut, None) => {
+						this.open_scroll_review(w, cx);
+						this.toggle_cut(w, cx);
+					},
+				}
+			});
 		}));
 
 		cx.notify();
 	}
 
-	fn open_stitched_image(
-		&mut self,
-		tool: Option<Button>,
-		w: &mut Window,
-		cx: &mut Context<Self>,
-	) {
-		self.busy = false;
-
-		let Some(scroll) = &self.scroll else { return };
-		let Ok(images) = scroll.stitcher.lock() else {
-			self.message(t!("Could not open the stitched image."), cx);
-
-			return;
-		};
-		let image = images.sdr.export_snapshot();
-
-		drop(images);
-
+	pub(super) fn open_scroll_review(&mut self, w: &Window, cx: &mut Context<Self>) {
 		self.scroll.take();
 
-		self.window_shape = None;
-
-		self.undo_frames.clear();
-		self.redo_frames.clear();
-		self.edit_task.take();
-
-		self.editor = Some(Editor::from_image(image, true));
+		if let Some(editor) = &mut self.editor {
+			editor.preview = Preview::Tiles(Vec::new());
+		}
 
 		self.show_snapshot();
 		self.focus_editor(w, cx);
-
-		if let Some(button) = tool {
-			self.apply_button(button, w, cx);
-		} else {
-			self.select_pointer();
-		}
-
+		self.select_pointer();
 		self.refresh_edit(w, cx);
 		cx.notify();
 	}
@@ -168,7 +191,7 @@ impl Overlay {
 		match event.keystroke.key.as_str() {
 			"x" if !event.is_held && !self.review.pending() =>
 				self.press_button(Button::Cut, w, cx),
-			"enter" if self.scroll.is_some() => self.finish_scroll(None, w, cx),
+			"enter" if self.scroll.is_some() => self.finish_scroll(Finish::Review, w, cx),
 			"escape" if self.review.cutting && !event.is_held => {
 				self.tool(ToolbarItemKind::Pointer, w, cx);
 			},
@@ -271,8 +294,16 @@ impl Overlay {
 
 		match &editor.preview {
 			Preview::Native => {},
+			Preview::Scrolling { region: area, layer, .. } => {
+				if self.scroll.as_ref().is_some_and(|s| !s.aligned()) {
+					return view;
+				}
+
+				// While the next frame renders, translate the last layer with its rows.
+				view = view.child(region(*area).child(gpui::img(layer.clone()).size_full()));
+			},
 			Preview::Tiles(tiles) => {
-				if editor.stitched {
+				if editor.stitched() {
 					view = view.bg(gpui::rgb(0x212328));
 				}
 
@@ -298,7 +329,7 @@ impl Overlay {
 
 		let full = editor.dimensions().1 as f32 / scale;
 
-		if full > height {
+		if self.scroll.is_none() && full > height {
 			let thumb = (height * height / full).max(12.).min(height);
 			let top = (height - thumb) * editor.offset / (full - height);
 

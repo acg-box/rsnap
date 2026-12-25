@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/decisions/scroll-capture-architecture.md": {
-      "pageVersion": "sha256:6f68c96b077cb99dc29f5c663e64795fdc535e5a73942d3ede8ee25d51d37935",
+      "pageVersion": "sha256:25a33db457eb37df20dc9d6b6eb48d24591b9f33d5a80f725fafc73afd74931b",
       "completedBy": "codex",
-      "completedRunId": "a2f03bd4-244e-4b86-b717-6d117baa669f",
-      "gitHead": "de31ce746c6f18211ccca4d024d88127e8e798be",
-      "sourceFingerprint": "sha256:3da4c095bd4f760bba9c5fa0f6253d4c82010e91bd3d6d63e0ed62cb3b359863"
+      "completedRunId": "3bddcd80-31ff-4f8e-b220-8f4bccc3aea3",
+      "gitHead": "ed1b378d26becc20968bedacd88a8a6f7a1d836a",
+      "sourceFingerprint": "sha256:f79ff26efe09a8c482d285a86c6dce10c55aa2885f107465b2ebdbcf656206c9"
     },
     "/openwiki/policy.md": {
       "gitHead": "15ce8031b7c8273b7162f90c3247d5ecbaa09fe7",
@@ -58,11 +58,11 @@
       "completedRunId": "fa976b9c-7799-4ff0-a79b-85a8e26cb4e3"
     },
     "/openwiki/runbook/scroll-capture-recovery-plan.md": {
-      "pageVersion": "sha256:fc36fd0cd5e9403036072de889a2baa9fedad995c466c8c5cf5c06f9e685ea5b",
+      "pageVersion": "sha256:35df32e6298c1fc54517d7c6d2fc0c41e09e770c77ac37f8273303bb1a221539",
       "completedBy": "codex",
-      "completedRunId": "a2f03bd4-244e-4b86-b717-6d117baa669f",
-      "gitHead": "de31ce746c6f18211ccca4d024d88127e8e798be",
-      "sourceFingerprint": "sha256:3da4c095bd4f760bba9c5fa0f6253d4c82010e91bd3d6d63e0ed62cb3b359863"
+      "completedRunId": "3bddcd80-31ff-4f8e-b220-8f4bccc3aea3",
+      "gitHead": "ed1b378d26becc20968bedacd88a8a6f7a1d836a",
+      "sourceFingerprint": "sha256:f79ff26efe09a8c482d285a86c6dce10c55aa2885f107465b2ebdbcf656206c9"
     },
     "/openwiki/runbook/telemetry-debugging.md": {
       "gitHead": "15ce8031b7c8273b7162f90c3247d5ecbaa09fe7",
@@ -79,11 +79,11 @@
       "completedRunId": "e149acde-f0c8-4cdc-bd8b-1441092b5078"
     },
     "/openwiki/spec/capture-session.md": {
-      "pageVersion": "sha256:3e916515ddba2f903d1b6540baf643117fbf91c698cf525195a99b9901d35a98",
+      "pageVersion": "sha256:7ea3b4b3b9f0cabb6868d9101d4fe1d42c6b34a8bda13a4683373c3bdd320ed6",
       "completedBy": "codex",
-      "completedRunId": "a2f03bd4-244e-4b86-b717-6d117baa669f",
-      "gitHead": "de31ce746c6f18211ccca4d024d88127e8e798be",
-      "sourceFingerprint": "sha256:3da4c095bd4f760bba9c5fa0f6253d4c82010e91bd3d6d63e0ed62cb3b359863"
+      "completedRunId": "3bddcd80-31ff-4f8e-b220-8f4bccc3aea3",
+      "gitHead": "ed1b378d26becc20968bedacd88a8a6f7a1d836a",
+      "sourceFingerprint": "sha256:f79ff26efe09a8c482d285a86c6dce10c55aa2885f107465b2ebdbcf656206c9"
     },
     "/openwiki/spec/performance.md": {
       "gitHead": "b59abf413db67cbdb7339a7175d0f23c94268499",

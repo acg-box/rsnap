@@ -9,7 +9,7 @@ use image::RgbaImage;
 use crate::macos::{
 	foreground,
 	material::{self, Frame, Material},
-	overlay::Overlay,
+	overlay::{Finish, Overlay},
 	platform,
 };
 use rsnap_capture_core::{GlobalRect, HostEvent, MonitorRect, ToolbarItemKind, ToolbarItemModel};
@@ -33,15 +33,6 @@ pub(super) enum Button {
 	Tool(ToolbarItemModel),
 	Cut,
 	CancelScroll,
-}
-impl Button {
-	fn edits_image(self) -> bool {
-		match self {
-			Self::Tool(item) => item.kind.is_mode_tool(),
-			Self::Cut => true,
-			Self::CancelScroll => false,
-		}
-	}
 }
 
 pub(in crate::macos) struct Loupe {
@@ -142,7 +133,6 @@ impl Overlay {
 			.iter()
 			.find(|i| {
 				i.selected
-					&& self.scroll.is_none()
 					&& matches!(
 						i.kind,
 						ToolbarItemKind::Pen
@@ -166,15 +156,11 @@ impl Overlay {
 		)
 	}
 
-	pub(super) fn toolbar_layout(&self, r: GlobalRect, scrolling: bool) -> (Frame, bool) {
+	pub(super) fn toolbar_layout(&self, r: GlobalRect) -> (Frame, bool) {
 		let m = self.frame.monitor;
 		let count = self.buttons().count() as f32;
 		let width = 20. * SCALE + count * BUTTON_PITCH;
-		let height = if !scrolling && self.style_tool().is_some() {
-			EXPANDED_HEIGHT
-		} else {
-			TOOLBAR_HEIGHT
-		};
+		let height = if self.style_tool().is_some() { EXPANDED_HEIGHT } else { TOOLBAR_HEIGHT };
 		let (left, top, image_width, image_height) = self.selection_frame(r);
 		let (y, grows_up) =
 			toolbar_position(top, top + image_height, height, m.height as f32, self.toolbar_above);
@@ -232,11 +218,8 @@ impl Overlay {
 			Button::Cut => ("\u{eae0}", self.review.cutting, !self.busy),
 			Button::CancelScroll => ("\u{e4f6}", false, true),
 			Button::Tool(item) => {
-				let selected = if scrolling {
-					item.kind == ToolbarItemKind::Scroll
-				} else {
-					!self.review.cutting && item.selected
-				};
+				let selected = (scrolling && item.kind == ToolbarItemKind::Scroll)
+					|| (!self.review.cutting && item.selected);
 
 				(glyph(item.kind), selected, self.enabled(item.kind, item.enabled))
 			},
@@ -244,18 +227,9 @@ impl Overlay {
 	}
 
 	pub(super) fn press_button(&mut self, button: Button, w: &mut Window, cx: &mut Context<Self>) {
-		if self.scroll.is_some() && button.edits_image() {
-			self.finish_scroll(Some(button), w, cx);
-
-			return;
-		}
-
-		self.apply_button(button, w, cx);
-	}
-
-	pub(super) fn apply_button(&mut self, button: Button, w: &mut Window, cx: &mut Context<Self>) {
 		match button {
 			Button::Tool(item) => self.tool(item.kind, w, cx),
+			Button::Cut if self.scroll.is_some() => self.finish_scroll(Finish::Cut, w, cx),
 			Button::Cut => self.toggle_cut(w, cx),
 			Button::CancelScroll => self.dispatch(HostEvent::CancelRequested, w, cx),
 		}
@@ -264,14 +238,15 @@ impl Overlay {
 	fn button_hint(&self, button: Button) -> (&'static str, &'static str) {
 		match button {
 			Button::CancelScroll => (t!("Cancel scroll capture"), "Esc"),
+			Button::Cut if self.scroll.is_some() =>
+				(t!("Scroll up to shorten. Cutting ends scroll capture."), "X"),
 			Button::Cut => (t!("Drag across the rows to remove."), "X"),
 			Button::Tool(item) => match item.kind {
 				ToolbarItemKind::Pointer => (t!("Pointer"), ""),
 				ToolbarItemKind::Pen => (t!("Pen"), ""),
 				ToolbarItemKind::Arrow => (t!("Arrow"), ""),
 				ToolbarItemKind::Text => (t!("Text"), ""),
-				ToolbarItemKind::Mosaic if item.selected && self.scroll.is_none() =>
-					(t!("Drag a mask to move it."), ""),
+				ToolbarItemKind::Mosaic if item.selected => (t!("Drag a mask to move it."), ""),
 				ToolbarItemKind::Mosaic => (t!("Mosaic"), ""),
 				ToolbarItemKind::Spotlight => (t!("Spotlight"), ""),
 				ToolbarItemKind::Undo => (t!("Undo"), "⌘Z"),
@@ -294,24 +269,20 @@ impl Overlay {
 		if self.busy {
 			return false;
 		}
-		if self.scroll.is_some() {
-			default
-				&& !matches!(
-					k,
-					ToolbarItemKind::AutoCenter | ToolbarItemKind::Undo | ToolbarItemKind::Redo
-				)
-		} else {
-			match k {
-				ToolbarItemKind::Undo =>
-					!self.undo_frames.is_empty()
-						|| self.editor.as_ref().is_some_and(|e| e.can_undo()),
-				ToolbarItemKind::Redo =>
-					!self.redo_frames.is_empty()
-						|| self.editor.as_ref().is_some_and(|e| e.can_redo()),
-				ToolbarItemKind::AutoCenter | ToolbarItemKind::Scroll =>
-					default && self.editable() && self.editor.as_ref().is_none_or(|e| e.is_empty()),
-				_ => default,
-			}
+
+		match k {
+			ToolbarItemKind::Undo =>
+				!self.undo_frames.is_empty() || self.editor.as_ref().is_some_and(|e| e.can_undo()),
+			ToolbarItemKind::Redo =>
+				!self.redo_frames.is_empty() || self.editor.as_ref().is_some_and(|e| e.can_redo()),
+			ToolbarItemKind::Scroll if self.scroll.is_some() => true,
+			ToolbarItemKind::Scroll =>
+				default
+					&& self.editable()
+					&& self.editor.as_ref().is_none_or(|e| e.can_start_scroll()),
+			ToolbarItemKind::AutoCenter =>
+				default && self.editable() && self.editor.as_ref().is_none_or(|e| e.is_empty()),
+			_ => default,
 		}
 	}
 
@@ -334,6 +305,9 @@ impl Overlay {
 
 		for button in self.buttons() {
 			let (_, selected, enabled) = self.appearance(button);
+			let finished = matches!(button, Button::Tool(item) if item.kind == ToolbarItemKind::Scroll)
+				&& !self.busy
+				&& self.editor.as_ref().is_some_and(|editor| editor.stitched());
 			let id = match button {
 				Button::Tool(item) => format!("{:?}", item.kind),
 				Button::Cut => "cut-rows".into(),
@@ -365,6 +339,9 @@ impl Overlay {
 							.child(frame((-(gap + 0.5) / 2., 4., 0.5, 12.)).bg(ink(dark, 54)))
 					})
 					.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+					.when(finished, |d| {
+						d.tooltip(hint(t!("Capture finished. Scroll to review."), "", dark))
+					})
 					.when(enabled, |d| {
 						let (label, key) = self.button_hint(button);
 

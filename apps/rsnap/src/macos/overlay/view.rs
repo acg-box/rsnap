@@ -1,12 +1,13 @@
 use gpui::{
-	Context, Div, ElementInputHandler, InteractiveElement as _, IntoElement, MouseButton,
-	MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _, Render,
-	ScrollEvent, Stateful, Styled as _, StyledImage as _, Window, prelude::FluentBuilder as _,
+	Context, Corners, Div, ElementInputHandler, InteractiveElement as _, IntoElement, MouseButton,
+	MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Render, ScrollEvent,
+	Stateful, Styled as _, Window, prelude::FluentBuilder as _,
 };
 use image::RgbaImage;
 use objc2_quartz_core::CATransaction;
 
 use crate::macos::{
+	editor,
 	foreground::{Chrome, Content},
 	material::{self, Backdrop, Frame},
 	overlay::{
@@ -18,7 +19,7 @@ use crate::macos::{
 };
 use rsnap_capture_core::{
 	BgraFrameView, CaptureMode, DisplayPointRect, GlobalRect, HostEvent, RectPoints, Rgb,
-	ScrollMinimapInput,
+	ScrollMinimapInput, scroll_stitching,
 };
 
 impl Overlay {
@@ -45,8 +46,9 @@ impl Overlay {
 			.track_focus(&self.focus)
 			.on_key_down(cx.listener(Self::key))
 			.on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
-				if let Some(editor) = &mut this.editor
-					&& editor.stitched
+				if !this.busy
+					&& let Some(editor) = &mut this.editor
+					&& editor.stitched()
 					&& let Some(r) = this.core.scene_model().frozen_selection
 				{
 					editor.scroll(r, -f32::from(e.delta.pixel_delta(gpui::px(32.)).y));
@@ -87,8 +89,26 @@ impl Overlay {
 }
 
 impl Overlay {
+	fn scroll_dimensions(&self, preview: &scroll::Preview) -> (u32, u32) {
+		let end = match self.editor.as_ref().map(|e| &e.preview) {
+			Some(editor::Preview::Scrolling { annotated_end, .. }) => *annotated_end,
+			_ => 0,
+		};
+
+		preview.selected_dimensions(end)
+	}
+
 	fn minimap(&self, r: GlobalRect, dark: bool) -> Option<Div> {
-		let preview = &self.scroll.as_ref()?.preview;
+		let scroll = self.scroll.as_ref()?;
+		let preview = &scroll.preview;
+		let (output_width, output_height) = self.scroll_dimensions(preview);
+		let image = match self.editor.as_ref().map(|e| &e.preview) {
+			Some(editor::Preview::Scrolling { thumbnail, .. }) => thumbnail,
+			_ if self.editor.as_ref().is_some_and(|e| e.rendering || e.preview_failed) =>
+				return None,
+			_ => &preview.image,
+		}
+		.clone();
 		let m = self.frame.monitor;
 		let plan = rsnap_capture_core::scroll_minimap_plan(ScrollMinimapInput {
 			selection: DisplayPointRect::new(
@@ -98,22 +118,47 @@ impl Overlay {
 				r.height.into(),
 			),
 			bounds: DisplayPointRect::new(0., 0., m.width.into(), m.height.into()),
-			export_width: preview.dimensions.0.into(),
-			export_height: preview.dimensions.1.into(),
+			export_width: output_width.into(),
+			export_height: output_height.into(),
 			preferred_width: 96.,
 			minimum_width: 44.,
 			gap: 10.,
 			margin: 10.,
 			image_inset: 0.,
 			viewport_top_pixels: preview.top.into(),
-			viewport_height_pixels: f64::from(r.height) * f64::from(m.scale_factor()),
+			viewport_height_pixels: preview.viewport_height.into(),
 		})?;
 		let f = plan.image_frame;
 		let width = f.width as f32;
 		let height = f.height as f32;
 		let radius = gpui::px(8_f32.min(width.min(height) / 2.));
-		// The layout fits the entire page. The thumbnail can round up by one
-		// source row, so paint directly into those bounds without a second fit.
+		// Fit only the saved rows. Clip the cached texture at the same sample
+		// boundary as a forward capture, without stretching the excluded tail.
+		let rows = scroll_stitching::preview_height(
+			output_height,
+			image.size(0).width.into(),
+			output_width,
+		);
+		let pending = (u32::from(image.size(0).height) < rows).then(|| preview.image.clone());
+		let thumbnail = gpui::canvas(
+			|_, _, _| (),
+			move |bounds, _, window, _| {
+				// A marked thumbnail can finish one frame behind the live page.
+				// Fill new rows from the current page and keep the marks anchored.
+				for frame in pending.into_iter().chain([image]) {
+					let mut full = bounds;
+
+					full.size.height *= frame.size(0).height.0 as f32 / rows as f32;
+
+					if let Err(error) =
+						window.paint_image(bounds, full, Corners::all(radius), frame, 0, false)
+					{
+						tracing::warn!(%error, "Could not paint scroll preview");
+					}
+				}
+			},
+		)
+		.size_full();
 		let mut view = chrome::frame((
 			f.x as f32,
 			(f64::from(m.height) - f.y - f.height) as f32,
@@ -128,12 +173,7 @@ impl Overlay {
 			blur_radius: gpui::px(10.),
 			spread_radius: gpui::px(0.),
 		}])
-		.child(
-			gpui::img(preview.image.clone())
-				.size_full()
-				.rounded(radius)
-				.object_fit(ObjectFit::Fill),
-		)
+		.child(thumbnail)
 		.child(
 			chrome::frame((0., 0., width, height))
 				.rounded(radius)
@@ -232,7 +272,7 @@ impl Overlay {
 			let desktop = match self.frame.native_image.as_deref().filter(|_| frozen) {
 				Some(image) if self.scroll.is_some() =>
 					Backdrop::Scrolling(image, self.live.as_ref().and_then(|feed| feed.snapshot())),
-				Some(_) => Backdrop::Frozen,
+				Some(image) => Backdrop::Frozen(image),
 				None => Backdrop::Live,
 			};
 
@@ -280,7 +320,7 @@ impl Overlay {
 
 							(extent.width, extent.height)
 						},
-						|s| s.preview.dimensions,
+						|s| self.scroll_dimensions(&s.preview),
 					)
 				}),
 				scale: m.scale_factor().into(),
@@ -494,7 +534,7 @@ impl Render for Overlay {
 			gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
 		);
 		let (primary, grows_up) = if let Some(selection) = scene.frozen_selection {
-			self.toolbar_layout(selection, self.scroll.is_some())
+			self.toolbar_layout(selection)
 		} else {
 			let hud = self.hud_bounds();
 
@@ -532,7 +572,13 @@ impl Render for Overlay {
 			.and_then(scroll::waiting_message)
 			.or_else(|| scene.status_message.clone())
 			.or_else(|| self.scroll.as_ref()?.hint.message().map(str::to_owned))
-		{
+			.or_else(|| {
+				self.scroll
+					.as_ref()?
+					.input
+					.needs_scroll_modifier()
+					.then(|| t!("Hold ⌥ to scroll.").to_owned())
+			}) {
 			root = root.child(chrome::status_message(primary, grows_up, m.height as f32, message));
 		}
 
