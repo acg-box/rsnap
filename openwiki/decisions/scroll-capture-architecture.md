@@ -1,20 +1,25 @@
 ---
 title: "Scroll Capture Architecture"
-description: "Accepted rationale, alternatives, and consequences for Scroll Capture Architecture."
+description: "How Rsnap captures and stitches a scrolling region, and why the selected end should move independently of the stored image."
 type: "Decision"
+tags: [scroll-capture, stitching, rewind, annotation]
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-24T11:19:51.377Z
+    at: 2026-12-25T14:54:12.902Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
+  - id: openwiki-source-780f5575b9e81cd6c89beaa0
+    resource: repo://apps/rsnap/src/macos/editor.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-872973dd9a88d0c6a9c02b2b
+    resource: repo://apps/rsnap/src/macos/overlay/review.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
     resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
@@ -23,9 +28,11 @@ sources:
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
   - id: openwiki-source-b190f13019461e62b45c869f
     resource: repo://apps/rsnap/src/macos/stream.rs
+  - id: openwiki-source-c48c9be4d5b0e6c476506eb6
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-24T11:19:51.377Z" }
+generated: { by: "codex", at: "2026-12-25T14:54:12.902Z" }
 ---
 # Scroll Capture Architecture
 
@@ -65,9 +72,36 @@ SDR frame or samples the HDR region, and updates the preview after a commit or a
 or viewport position. If the identified window moves or changes size, Rsnap stops gathering rows
 and lets the user save the capture so far.
 
-Pixel overlap determines which rows the stitcher can append. The wheel event moves the source
-viewport. The stitcher grows the committed image downward. Moving back up changes the observed
-viewport position and preserves the committed image for copy or save.
+Pixel overlap determines which rows the stitcher can append. The stitcher records the last
+verified viewport position separately from the full image. In v0.5.1, a user who scrolls up
+and saves still gets the full image. Selecting an editing tool stops capture and opens the
+stitched image at the top.
+
+## Adjust the end of a scrolling screenshot
+
+**Accepted on 2026-12-25. Implementation pending.**
+
+Keep the full stitched image for the session. Let the user change the last row to include.
+Scrolling can correct an overshoot of several screens without a new capture. A drag handle
+gives precise control when the last line is already in view.
+
+- **Capture.** Keep the start fixed. Scroll up to shorten the selected range. Scroll down
+  to restore stored rows before adding new ones. During scrolling, use the verified position
+  of the page to move the end. Ignore elastic rebound. If matching fails, keep the last
+  verified range and show the recovery hint.
+- **Fine adjustment.** Drag the bottom edge of the capture area to align it with a line of
+  text. Show the boundary at full size. Dim excluded rows in the side preview. Keep the
+  preview scale stable during a rewind so the user can see how much content is available.
+- **Review and annotate.** Choose **Pointer**, press **Return**, or select an editing tool
+  to finish capture at the current position. Keep the same content in view and activate the
+  chosen tool immediately. Scrolling now moves through the image and leaves its length
+  unchanged. Keep the scissors for explicit row removal, including cuts in the middle.
+- **Output.** Use the same selected rows for the editor, copy, save, and text recognition.
+  Keep **Space** and **⌘S** available during capture without an extra confirmation.
+
+For example, capture through line 120 of a log. Scroll back until line 100 is at the bottom.
+Scrolling down to line 110 restores ten lines. Selecting **Pen** there and scrolling up to
+mark line 30 must leave line 110 as the last line in the saved image.
 
 ## Validation
 
