@@ -8,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:56:56.118Z
+    at: 2026-12-25T18:23:55.131Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -20,6 +20,10 @@ sources:
     resource: repo://apps/rsnap/src/macos/overlay.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-b56870552fee6f0ed99ad428
+    resource: repo://apps/rsnap/src/macos/overlay/display_clock.rs
+  - id: openwiki-source-1c9c7fe9fed570c091d27ceb
+    resource: repo://apps/rsnap/src/macos/overlay/layers.rs
   - id: openwiki-source-872973dd9a88d0c6a9c02b2b
     resource: repo://apps/rsnap/src/macos/overlay/review.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
@@ -38,9 +42,11 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/mosaic.rs
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
+  - id: openwiki-source-792c485732cb4e5e42584bdb
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching/registration.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Scroll Capture Architecture
 
@@ -78,17 +84,22 @@ The 60-second limit allows a slow start to finish and bounds the wait if the req
 Press **Esc** or click **×** to cancel the request and keep the selection. A timeout or an
 error also keeps the selection available for another attempt.
 
-The worker reads the latest frame on each wakeup. It skips duplicate crop signatures, crops the
-SDR frame or samples the HDR region, and updates the preview after a commit or a change in overlap
-or viewport position. If the identified window moves or changes size, Rsnap stops gathering rows
-and lets the user save the capture so far.
+The stream reader skips duplicate crop signatures. It sends cropped SDR frames or HDR samples
+to a separate worker. The reader can collect the next overlap while the worker verifies the
+previous frame. If the source window moves or changes size, Rsnap stops collecting rows and
+lets the user save the capture so far.
+
+The display link submits the latest verified position on the next refresh. One Core Animation
+transaction updates the size label, visible marks and side preview together. Repeated frames
+from the source do not add rows.
 
 Only verified overlap with the last committed viewport can add rows. The stitcher tracks
 the visible position separately. During a rewind it checks the adjacent viewport first.
 This avoids a second search on most frames. A repeating section near the end of the page
 could otherwise look like a new append while the user scrolls up.
-When the page moves above the first captured row or loses overlap, the overlay suspends
-new marks until the visible rows match the stored image again.
+If a fast scroll skips all overlap, Rsnap can still recognize a unique viewport in the stored
+image. This moves the selected end without adding rows. If several positions match, or if the
+page has changed, keep the last verified end. Suspend new marks until the visible rows align.
 
 ## Adjust the end of a scrolling screenshot
 

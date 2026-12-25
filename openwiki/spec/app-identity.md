@@ -6,9 +6,11 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-07T16:43:02.397Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T18:23:55.131Z
 sources:
+  - id: openwiki-source-8037e2358a2c4f9b2c722a11
+    resource: repo://AGENTS.md
   - id: openwiki-source-3ec4a0012465b6f222219516
     resource: repo://apps/rsnap/src/macos/identity.rs
   - id: openwiki-source-c0f71b5577e2b7d9122d0e47
@@ -17,7 +19,7 @@ sources:
     resource: repo://apps/rsnap/src/startup.rs
   - id: openwiki-source-cab15c5ddc9fa1b90859d34e
     resource: repo://scripts/build-macos.ts
-generated: { by: "codex", at: "2026-12-07T16:43:02.397Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Rsnap App Identity Contract
 
@@ -76,7 +78,12 @@ contract:
 
 Local staging, release packaging, and launcher fallback lookup must all use
 `target/rsnap-native-host/Rsnap.app` unless `RSNAP_NATIVE_HOST_STAGE_DIR` overrides only the stage
-directory. The override must still contain `Rsnap.app`, not `rsnap.app`.
+directory. Name the staged app `Rsnap.app`.
+
+A local installation uses the production Developer ID. Keep the same designated requirement
+and check existing screen access after installation. The [local installation rules](../../AGENTS.md#local-macos-installations)
+describe the checks. The smoke bundle has a different identity and cannot confirm access for
+the installed app.
 
 ## Upgrade from the previous identity
 

@@ -6,8 +6,8 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
-  - by: openwiki/0.10.0
-    at: 2026-12-18T15:30:23.716Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T18:23:55.131Z
 sources:
   - id: openwiki-source-5bf61b313e40e57a0303e0dd
     resource: repo://.github/workflows/language.yml
@@ -29,7 +29,7 @@ sources:
     resource: repo://scripts/release/validate-release-artifacts.py
   - id: openwiki-source-c1277fb4732ffe2caee1bf70
     resource: repo://scripts/release/validate-release-source.ts
-generated: { by: "codex", at: "2026-12-18T15:30:23.716Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Release Distribution Contract
 
@@ -56,7 +56,7 @@ Defines:
 
 - Normal CI runs Rust, TOML, TypeScript, and release-contract checks on Ubuntu for pull requests,
   `main`, and merge queues.
-- The app uses Rust and GPUI with macOS frameworks for native operations. The tag workflow runs
+- The Rust app uses NSH controls and macOS frameworks. The tag workflow runs
   the release-mode Rust tests and builds the macOS app before signing and notarization.
 - A formal release starts only when an authorized operator pushes a stable `vX.Y.Z` tag.
 - The repository does not use a release-preparation, dry-run, or manual-dispatch release workflow.
@@ -87,7 +87,7 @@ Defines:
 
 ## macOS package contract
 
-- The package job runs on the `xcode-27` ARM64 runner with Xcode 27.2 and the Metal toolchain.
+- The package job runs on the `xcode-27` ARM64 runner with Xcode 27.2.
 - The job runs the release test surface before it creates release assets.
 - The app bundle name is `Rsnap.app`, and its bundle identifier is `box.acg.rsnap`.
 - The build job runs the release tests and stages the app before the signing step receives credentials.

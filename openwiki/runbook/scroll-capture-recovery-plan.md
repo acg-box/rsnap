@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:56:56.118Z
+    at: 2026-12-25T18:23:55.131Z
 sources:
   - id: openwiki-source-780f5575b9e81cd6c89beaa0
     resource: repo://apps/rsnap/src/macos/editor.rs
@@ -21,11 +21,13 @@ sources:
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
+  - id: openwiki-source-792c485732cb4e5e42584bdb
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching/registration.rs
   - id: openwiki-source-a4648eab7f1a0a1162e1e600
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Scroll-Capture Recovery Plan
 
@@ -84,6 +86,10 @@ Check that an uncertain match preserves the last verified range. A verified rewi
 shortens the output and retains the excluded rows. New growth requires verified downward
 overlap with the last committed viewport. Check that the preview, copy, and save agree.
 
+Scroll up by more than one viewport inside a long capture. A unique match with saved rows
+can restore the visible position. Check a repeating list too. If several positions match,
+the output must stay at the last verified end.
+
 ## Run validation
 
 Run the stitcher tests, then run the scroll smoke on an unlocked macOS desktop.
@@ -98,7 +104,7 @@ python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only
 python3 scripts/smoke/native-edit-scroll-macos.py "$app" --scroll-only --scroll-anywhere
 ```
 
-The startup tests simulate a frame after 42 seconds, a timeout at 60 seconds, and immediate success or failure. The desktop test checks pointer ownership, recovery after a gap, preview growth, and the saved pixels against an independent reference. It also checks the transition to editing. The optional flag requires wheel forwarding. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
+The startup tests simulate a frame after 42 seconds, a timeout at 60 seconds, and immediate success or failure. The desktop test checks pointer ownership, recovery after a gap, preview growth, and the saved pixels against an independent reference. It checks both a cut in the middle and a trim from the bottom point of a Retina image. The optional flag requires wheel forwarding. Use `scripts/smoke/macos.sh` when capture edges, annotations, and Liquid Glass also need testing.
 
 For release validation, use a representative scrolling app to check toolbar entry, slow scrolling, a fast flick, upward rewind, and resumed growth after overlap returns. Observe the preview while scrolling and inspect the saved image for missing rows or seams.
 

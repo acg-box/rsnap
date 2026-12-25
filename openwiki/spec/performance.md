@@ -6,12 +6,38 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-09T02:03:07.426Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T18:23:55.131Z
 sources:
+  - id: openwiki-source-6720d39e4143cffb40ffc6c3
+    resource: repo://apps/rsnap/src/macos.rs
+  - id: openwiki-source-6523a502b466adc3db6ecdba
+    resource: repo://apps/rsnap/src/macos/capture.rs
+  - id: openwiki-source-a199ad02e4615c90ebb788fa
+    resource: repo://apps/rsnap/src/macos/host.rs
+  - id: openwiki-source-9ced39537bb9f4552489be42
+    resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-b56870552fee6f0ed99ad428
+    resource: repo://apps/rsnap/src/macos/overlay/display_clock.rs
+  - id: openwiki-source-c5ee662e0763779cae2555f8
+    resource: repo://apps/rsnap/src/macos/overlay/view.rs
+  - id: openwiki-source-524f05cd36d21b9a28db22b6
+    resource: repo://apps/rsnap/src/macos/platform.rs
+  - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
+    resource: repo://apps/rsnap/src/macos/scroll.rs
+  - id: openwiki-source-160506cb20bac47c4f462304
+    resource: repo://apps/rsnap/src/macos/settings/motion.rs
+  - id: openwiki-source-b190f13019461e62b45c869f
+    resource: repo://apps/rsnap/src/macos/stream.rs
+  - id: openwiki-source-fbe750afe6367c830c89ca8d
+    resource: repo://scripts/compare-hud-macos.ts
+  - id: openwiki-source-a0077d2389ee311b71042b22
+    resource: repo://scripts/perf/hud-report.ts
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Rsnap Performance Contract
 
@@ -55,76 +81,45 @@ or animation.
 
 ## Cadence classes
 
-Rsnap tracks two different cadence classes. They must not be collapsed into one number during
-implementation, telemetry review, or smoke interpretation.
+Measure presentation and source updates separately. A display refresh is an opportunity to
+present a frame. It does not prove that the application displayed new content.
 
-### Display-bound presentation cadence
+### Display presentation
 
-Visible presentation is constrained by the active display. For actively rendered UI and overlay
-paths that the user sees on screen, target cadence is:
+Target the maximum refresh rate of the screen that contains the capture. Calculate the
+frame budget as 1,000 ms divided by that rate. If the rate is unavailable, let macOS
+choose the display-link schedule.
 
-`min(active display maximum refresh rate, 120 Hz)`
-
-Practical meaning:
-
-- On a `120 Hz` or faster display, the target frame budget is `8.33 ms`.
-- On a `60 Hz` display, the target frame budget is `16.67 ms`.
-- If the display refresh rate is unavailable, Rsnap uses the conservative `60 Hz` fallback.
-- A `60 Hz` panel cannot physically display `120` distinct visual updates per second. On that
-  hardware, the visual contract is one responsive update per display frame, not impossible
-  `8.33 ms` presentation.
-
-Target frame budget:
-
-| Target cadence | Target frame budget |
+| Screen | Time per refresh |
 | --- | --- |
-| `120 Hz` | `8.33 ms` |
-| `60 Hz` | `16.67 ms` |
+| 165 Hz | 6.06 ms |
+| 120 Hz | 8.33 ms |
+| 60 Hz | 16.67 ms |
 
-Display-bound surfaces include:
+Apply this target to the pointer, HUD, loupe, selection, toolbar and animated controls.
+Use the capture screen's display link to combine pending updates. Pause it when there is no
+work. NativeShell drives animations for the controls. Preserve the system Reduce Motion
+preference in Settings.
 
-- live overlay, HUD, loupe, and selection chrome presentation
-- frozen toolbar and frozen selection chrome presentation
-- CALayer/AppKit frame-clock metrics such as `live_chrome.frame_tick_gap`,
-  `live_chrome.layer_chrome_render_gap`, and `live_chrome.active_layer_chrome_render_gap`
+### Source updates
 
-### Fixed 120 Hz sampling and state cadence
+The color readout and loupe in a normal capture use the initial image. The performance
+harness can also exercise a live pointer stream. The scroll stream requests the selected
+region plus space for both toolbar positions. Let ScreenCaptureKit deliver available frames.
+A source app can update more slowly than the display.
 
-Sampling and state feeds are not limited by what the display can present. While the relevant live
-surface is active, these paths target `120 Hz` / `8.33 ms` even on a `60 Hz` display:
-
-- live color RGB sampling, including stationary pointer sampling over dynamic backgrounds
-- loupe patch sampling
-- internal sample-feed refresh metrics such as `live_chrome.sample_refresh_gap`
-- input-state ingestion or prediction work where a faster internal feed avoids missed visible
-  frames
-
-The user may only see the latest sampled value on the next display frame, but the backing value
-must still be refreshed at the fixed sampling cadence so dynamic content does not appear stale.
+Keep the stream reader available while a worker matches the cropped image. On each display
+update, show the latest verified position. Do not add rows to meet a frame rate.
 
 ### One-shot handoff latency
 
-Mode transitions are not continuous cadence loops, but they are user-visible. The live-to-frozen
-release handoff must avoid waiting for a future ScreenCaptureKit frame when a freshness-proven
-frozen authority frame is already available. The intended path is:
+Use the original still for the handoff from live to frozen selection. A window click can
+request the native window contour. The visible pixels must stay those of the original
+selection. A region selection must not wait for a second screenshot.
 
-1. use a `post_token` frozen authority frame, a fresh `latest_unchanged` authority frame, or a
-   current `screenshot_manager` capture through the active self-capture-safe ScreenCaptureKit
-   filter for an unchanged/static desktop,
-2. present the frozen frame, toolbar, and scrim in one continuous handoff,
-3. perform cleanup such as secondary-window collapse after the first frozen frame is installed.
-
-The handoff must not use cache-only live-sampler latest-monitor snapshots unless they carry real
-source frame age and sequence metadata. A wrapper that stamps cached pixels with the current call
-time can hide seconds-stale screenshots and is a correctness regression.
-
-The handoff must not show a pending half-frame, remove/re-add the outside-selection scrim, or
-delay toolbar visibility on a static desktop just because ScreenCaptureKit has not emitted a new
-post-latch frame.
-
-The first capture after app launch is part of this contract. Initial stream prewarm may happen in
-the background, but it must not make the first Frozen toolbar appear visibly later than the frozen
-display image.
+Present the selection, toolbar and surrounding scrim together. Check first use as well as
+repeated captures. Measure the time from selection release to the first visible, usable
+toolbar. A submission timestamp alone cannot establish that the controls accepted input.
 
 This cadence contract is normative even when current logs or smoke harnesses use coarser warning
 thresholds.
@@ -158,19 +153,12 @@ Surface:
 Primary metrics:
 - effective active redraw cadence against the display-bound target frame budget
 - phase timings for redraw-related work
-- live sample cadence and apply latency against the fixed `120 Hz` sampling target
+- time from input to the corresponding visible pixels
+- consecutive repeated frames and the time to display the final input
 
-Diagnostic signals:
-- `live_chrome.frame_tick_gap`
-- `live_chrome.layer_render_duration`
-- `live_chrome.layer_chrome_render_duration`
-- `live_chrome.layer_chrome_render_gap`
-- `live_chrome.active_layer_chrome_render_gap`
-- `live_chrome.sample_refresh_gap`
-- `Slow operation detected` entries for redraw-related operations
-
-Current coarse smoke surface:
-- `scripts/smoke/native-hud-follow-macos.sh`
+Run `node scripts/compare-hud-macos.ts OUTPUT --check`. Check Quick Screenshot,
+the live HUD and the expanded loupe separately. The same command checks both Liquid Glass
+styles in test windows.
 
 ### Scenario 2: render-heavy component paths
 
@@ -188,11 +176,9 @@ Required measurement style:
 - dedicated macOS smoke today, with deterministic component baselines added only when they measure
   the native-host path directly
 
-Current coarse smoke surfaces:
-- `scripts/smoke/native-hud-follow-macos.sh` for live HUD/loupe follow cadence
-- `scripts/smoke/native-visual-contract-macos.sh` for live-to-frozen handoff, toolbar visibility
-  and content draw, self-screenshot readiness, no pending-frame/no-scrim-drop flash, and Liquid
-  Glass versus Classic Glass material contract
+Use `scripts/smoke/macos.sh` to exercise the actual app. Compare the appearance of two
+builds with `scripts/smoke/native-appearance-macos.py`. Repeat with `--classic` for both
+builds when the material or window hierarchy changes.
 
 ### Scenario 2a: frozen selection transform drag
 
@@ -241,11 +227,9 @@ Primary metrics:
 Required behavior:
 - toolbar backdrop sampling targets the display-bound presentation cadence while scroll capture is
   active and must not intentionally fall to seconds-apart updates
-- scroll preview targets at least `30 Hz` while committed progress is changing, subject to only
-  displaying proof-backed stitched state
-- smooth-scroll and dense wheel-input paths should continue producing incremental proof-backed
-  preview updates; if proof cannot keep up, Rsnap must fail closed for those frames instead of
-  showing guessed progress or waiting to jump the preview at the end
+- target the display refresh rate while new positions are available. Present the viewport,
+  preview and size label together. If registration cannot prove the position, hold the last
+  verified geometry until registration succeeds.
 - wheel input observed in the same target window but outside the selected viewport, for example in a
   right gutter or page margin, must still drive toolbar and stitch sampling for the selected
   viewport
@@ -256,22 +240,13 @@ Required behavior:
 
 ### Scenario 5: screen-monitoring stream lifecycle
 
-Surface:
-- macOS live screen-monitoring streams used for live RGB/loupe sampling, Frozen handoff, scroll
-  capture, and launch prewarm
+Measure how long streams, windows and their image layers stay alive after use. End live
+sampling when selection freezes. When a scroll finishes, let pending samples drain before
+export. A live feed requests a stop when it is dropped. The app must release the closed
+panel and its captured layers without waiting for the next screenshot.
 
-Primary metrics:
-- time from last active capture need to live/frozen stream release request
-- time from release request to stream stopped telemetry, when the platform exposes it
-- stream reuse/cancel events when a new capture starts during the release grace window
-
-Required behavior:
-- idle screen-monitoring streams are released after the configured `3s` grace window unless a new
-  capture need cancels the pending release
-- resource lifetime must be observable enough to distinguish intentional grace reuse from a leaked
-  stream or a platform stop that is delayed after Rsnap has requested release
-- stream lifecycle tuning must not regress first-capture Frozen toolbar latency or scroll-capture
-  entry responsiveness
+Exercise repeated capture, cancellation and immediate re-entry. A notification for a
+closed window must not discard a newer open window.
 
 Current desktop smoke:
 
@@ -301,65 +276,21 @@ Passing one environment class does not automatically satisfy the other.
 
 ## Current runtime signals and their meaning
 
-The native host and Rust product core expose several useful diagnostic signals:
+The `hud-bench` build records input and observed pixels. The report includes
+`motion.csv`, `replay-load.csv` and `acceptance.csv`. Use the following checks.
 
-- Native-host `live_chrome.pointer_event_gap` reports incoming pointer-event cadence while live
-  capture is active.
-- Native-host `live_chrome.input_summary` reports delivered mouse events and follow-path update
-  counts for HUD/loupe smoke interpretation.
-- Native-host `live_chrome.frame_tick_gap` reports the active live-frame clock interval. It should
-  cluster around the display-bound target budget during live capture.
-- Native-host `live_chrome.layer_render_duration` reports the in-overlay CALayer presentation path
-  for live/frozen preview rendering when live chrome is not moved as separate windows.
-- Native-host `live_chrome.layer_chrome_render_duration` reports the in-overlay HUD/loupe content
-  refresh path after live chrome movement has been split from full overlay preview rendering.
-- Native-host `live_chrome.layer_chrome_render_gap` reports the actual in-overlay HUD/loupe visual
-  update cadence, including lightweight event-driven renders between frame-clock ticks.
-- Native-host `live_chrome.active_layer_chrome_render_gap` reports the same visual cadence only
-  while recent pointer input is active; HUD-follow smoke gates this metric so startup, Tab expand,
-  and close transitions do not mask or invent moving-pointer regressions.
-- Native-host `live_chrome.sample_refresh_gap` reports the color/loupe sampling feed cadence while
-  live capture is active.
-- Native-host `live_chrome.sample_refresh_gap` is gated against the fixed `120 Hz` sampling target,
-  even when the active display target is `60 Hz`.
-- Native-host `scroll_capture.toolbar_backdrop_refresh_gap` reports the active scroll toolbar
-  backdrop scheduling cadence.
-- Native-host `scroll_capture.toolbar_backdrop_refresh_duration` reports the main-thread cost of
-  scheduling or applying active scroll toolbar backdrop updates. It must stay low because slow
-  source capture belongs off the visible update path.
-- Native-host `scroll_capture.toolbar_backdrop_changed_gap` reports the cadence of actual sampled
-  toolbar backdrop image changes during scroll capture. The scroll smoke gates this separately from
-  refresh scheduling so a path that calls the refresh loop but leaves Liquid Glass visually frozen is
-  a regression.
-- Native-host `capture.scroll_preview_refreshed` reports committed stitched-preview exports during
-  scroll capture, including `exportMs` for the preview image generation step.
-- Scroll preview refreshes must use the lightweight preview image path and stay below the smoke
-  `MAX_SCROLL_PREVIEW_EXPORT_MS` gate. Preview generation must not clone or convert the full
-  committed export image during active scroll.
-- Native-host `capture.stream_release_scheduled`, `capture.stream_release_canceled`,
-  `capture.stream_release_requested`, and `capture.stream_release_completed` report the macOS
-  screen-monitoring release lifecycle and whether a new capture reused the pending release grace.
+- Compare observed positions with inputs that had already arrived at presentation time.
+  Count visible changes, including repeated frames when the pointer moved.
+- On a fixed-rate display, require at least 98% of the target frame rate. On a variable-rate
+  display, review a lower rate against actual refresh opportunities. A nominal maximum
+  alone cannot establish a missed frame.
+- Check that the 95th percentile of input-to-pixel latency is below 10 ms and that the
+  trace has fewer than two consecutive repeats. Review incomplete measurements.
+- For a scroll, compare source changes with the preview and the final exported pixels.
+  Record the time from the last source change to its visible effect. Test both directions.
 
-These values are useful for diagnosis, but they are not the full performance contract:
-
-- `24 ms` render warnings are too coarse to prove compliance with the active target budget.
-- a passing live HUD smoke run only shows that the selected path avoided severe regressions under
-  the current harness thresholds.
-- direct cadence-aware benchmarks and phase timing are still required for contract compliance.
-
-## Current cadence implementation status
-
-Implementation status should be judged against the cadence class for the surface being measured:
-
-- visible interaction paths must target `min(active display maximum refresh rate, 120 Hz)`
-- sampling paths must target fixed `120 Hz` while active, including stationary pointers over
-  dynamic backgrounds
-- movement and sampling work may be coalesced to the relevant cadence, but must not be
-  intentionally downsampled below that cadence class
-
-Remaining performance work should focus on measurement coverage, redraw localization, benchmark
-baselines, and keeping display-bound presentation metrics separate from fixed-120Hz sampling
-metrics before claiming contract compliance.
+Use the app's capture events to locate startup, frozen handoff and teardown. They record
+application work. Use the display measurements to establish what the user saw.
 
 ## Minimum artifact set for contract compliance
 

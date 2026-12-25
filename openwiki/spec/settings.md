@@ -6,8 +6,8 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-09T02:03:07.426Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T18:23:55.131Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -19,10 +19,8 @@ sources:
     resource: repo://apps/rsnap/src/macos/material/classic.rs
   - id: openwiki-source-12c4f520be8b536707de26cf
     resource: repo://apps/rsnap/src/macos/onboarding.rs
-  - id: openwiki-source-9ced39537bb9f4552489be42
-    resource: repo://apps/rsnap/src/macos/overlay.rs
-  - id: openwiki-source-c268bdcf1f74a4d1f2221a6c
-    resource: repo://apps/rsnap/src/macos/scroll.rs
+  - id: openwiki-source-c5ee662e0763779cae2555f8
+    resource: repo://apps/rsnap/src/macos/overlay/view.rs
   - id: openwiki-source-a1f6f94b41f43c209200b7dd
     resource: repo://apps/rsnap/src/macos/scroll/input.rs
   - id: openwiki-source-31e122e9e10e37e388e47872
@@ -33,11 +31,13 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/dashboard/getting_started.rs
   - id: openwiki-source-adff3d3c8ad4a14fa699fcf3
     resource: repo://apps/rsnap/src/macos/settings/dashboard/text_recognition.rs
+  - id: openwiki-source-160506cb20bac47c4f462304
+    resource: repo://apps/rsnap/src/macos/settings/motion.rs
   - id: openwiki-source-d0a393a6fd899c5663bad355
     resource: repo://apps/rsnap/src/macos/settings/preview.rs
-  - id: openwiki-source-23775c3de52f3ab95a13cb8b
-    resource: repo://README.md
-generated: { by: "codex", at: "2026-12-09T02:03:07.426Z" }
+  - id: openwiki-source-c421ef106086b833257e7e73
+    resource: repo://apps/rsnap/src/macos/settings/window.rs
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Settings and App Shell Contract
 
@@ -74,8 +74,9 @@ Defines:
   copy, save, or restore focus.
 - Settings must expose an Open at Login control that registers or unregisters Rsnap with macOS
   Login Items.
-- The Open at Login control must reflect system Login Items state, including pending approval or an
-  unavailable packaged-app context, instead of only reflecting a stored user default.
+- Read the current login item status when the window becomes active and after a change.
+  Offload the system query so it cannot delay input or page transitions. Show pending
+  approval or an unavailable app when applicable.
 
 In **Settings > General**, the **App** group places the **Language** row with **Open Rsnap at login**. The in-app selector switches the interface immediately. It offers **Follow System** and eight self-named languages. The languages are English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, and Deutsch. **Follow System** is the default. It uses the first supported language in the macOS language list. Rsnap stores an explicit language choice separately from macOS preferences. Switching languages preserves existing preferences and shortcut identifiers.
 
@@ -94,7 +95,10 @@ In **Settings > General**, the **App** group places the **Language** row with **
 
 ## Settings Window
 
-- Settings must be an ordinary top-level platform window, not only an overlay surface.
+- Use a standard AppKit window with NativeShell controls. Keep the animation state for
+  the lifetime of the window so a page change can interrupt a transition. Fade the new
+  page from 62% to full opacity over 160 ms with cubic easing. Apply the final state
+  immediately when Reduce Motion is active.
 - Settings uses one fixed 690 × 430 pt window. The sidebar lists General, Appearance, Capture,
   Files, and About in that order. It opens General until the user selects a different page.
 - Settings must be selectable by system screenshot/window-picking tools and by Rsnap's own window
@@ -167,9 +171,10 @@ In **Settings > General**, the **App** group places the **Language** row with **
 - Settings must include a Permissions section.
 - Screen Recording permission is required for the current native macOS capture host.
 - Settings must present Screen Recording as required for native capture and Scroll Capture.
-- **Scroll in Original Window** uses the existing Screen Recording permission. Rsnap requests
-  permission to send wheel events only when the user chooses **Scroll from Anywhere**. If macOS
-  denies access, the chooser keeps the original-window option available.
+- Use existing access for scroll capture. When the system permits event posting and the
+  source window can receive the events, forward vertical scrolling from the key overlay.
+  Otherwise, let the user scroll inside the selection. With a drawing tool selected, hold
+  **Option** between strokes for direct scrolling. Never request extra access to scroll.
 - Quick Screenshot may use a platform event tap for no-focus shortcut and selection input. If the
   platform refuses that event tap, Quick Screenshot must fail closed and emit diagnostic telemetry;
   Settings must not present event-tap access as a required capture permission unless a dedicated
