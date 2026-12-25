@@ -389,12 +389,12 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     print(f"PASS scroll {base[0]}x{base[1]} -> {stitched[0]}x{stitched[1]}, every pixel matches the independent reference",flush=True)
 
     # Reuse the six wheel steps we rewound. Each capture stays inside the reference.
-    for tool in ("Cut", "Arrow", "Return"):
+    for tool in ("Cut", "Trim", "Arrow", "Return"):
         cap = freeze()
         start_scroll()
         pointer_events.clear()
         top = round((offsets[-1] - initial_offset) * scale)
-        wheel((center_x, center_y), 10, count=2)
+        wheel((center_x, center_y), 10, count=1 if tool in ("Cut", "Trim") else 2)
         bottom = round((offsets[-1] - initial_offset) * scale) + base[1]
         original = reference[3][top:bottom]
         view_top = bottom - top - base[1]
@@ -406,6 +406,11 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
             wheel((center_x, center_y), 10, count=2)
             if save(cap, force_focus=False)[3] != original:
                 raise ValueError("Return did not stop scrolling and preserve the stitched image")
+        elif tool == "Trim":
+            edge.system_events("key code 7")
+            edge.drag(probe, (center_x, y+height-1), (center_x, y+height-48))
+            if save(cap, force_focus=False)[3] != original[:-48*scale]:
+                raise ValueError("Trimming from the bottom point left extra pixel rows")
         else:
             if tool == "Cut" and scroll_only:
                 edge.system_events("key code 7")  # X stops scrolling and selects the scissors.

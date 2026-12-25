@@ -208,7 +208,7 @@ impl Overlay {
 		let scale = f64::from(editor.scale(r));
 		let (width, height) = editor.dimensions();
 		let py = (y + f64::from(editor.offset)) * scale;
-		let row = (py as u32).min(height - 1);
+		let row = cut_row(py, height, scale);
 
 		if phase == Phase::Down {
 			if x < 0.
@@ -267,5 +267,36 @@ impl Overlay {
 		}
 
 		((r.x - m.origin.x) as f32, (r.y - m.origin.y) as f32, r.width as f32, height)
+	}
+}
+
+// A drag can start on the last addressable point of a Retina image. Include
+// its outermost pixel so a trim cannot leave a one-pixel strip at the seam.
+fn cut_row(pixel: f64, height: u32, scale: f64) -> u32 {
+	if pixel < scale {
+		0
+	} else if pixel >= f64::from(height) - scale {
+		height - 1
+	} else {
+		pixel as u32
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use crate::macos::overlay::review;
+
+	#[test]
+	fn scissors_reach_the_outer_pixel_from_the_last_display_point() {
+		for scale in [1., 2., 3.] {
+			assert_eq!(review::cut_row(0., 1_728, scale), 0);
+			assert_eq!(review::cut_row(scale - 1., 1_728, scale), 0);
+			assert_eq!(review::cut_row(1_728. - scale, 1_728, scale), 1_727);
+			assert_eq!(review::cut_row(1_800., 1_728, scale), 1_727);
+			assert_eq!(review::cut_row(1_440., 1_728, scale), 1_440);
+		}
+
+		assert_eq!(review::cut_row(1_725.5, 1_728, 2.), 1_725);
+		assert_eq!(review::cut_row(1_726., 1_728, 1.), 1_726);
 	}
 }
