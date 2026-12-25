@@ -426,7 +426,6 @@ impl Overlay {
 			clock.request(change);
 		} else {
 			match change {
-				display_clock::Change::Present => host.changed(),
 				display_clock::Change::Pointer if self.material.is_none() => host.changed(),
 				display_clock::Change::Pointer => self.update_live(host),
 				#[cfg(feature = "hud-bench")]

@@ -59,14 +59,10 @@ objc2::define_class!(
 					change = change.max(Change::Pointer);
 				}
 				if overlay.core.scene_model().mode == CaptureMode::Frozen {
-					if change == Change::Present {
-						overlay.display(host);
-					}
 					return;
 				}
 				if !overlay.busy {
 					match change {
-						Change::Present => return,
 						Change::Pointer if overlay.material.is_none() => host.changed(),
 						Change::Pointer => overlay.update_live(host),
 						#[cfg(feature = "hud-bench")]
@@ -173,11 +169,10 @@ pub(super) enum Change {
 	#[cfg(feature = "hud-bench")]
 	Sample,
 	Pointer,
-	Present,
 }
 impl Change {
 	pub(super) fn needs_frame(self, busy: bool, dragging: bool) -> bool {
-		self >= Self::Pointer || (!busy && !dragging)
+		self == Self::Pointer || (!busy && !dragging)
 	}
 }
 

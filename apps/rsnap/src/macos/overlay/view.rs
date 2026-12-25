@@ -9,7 +9,6 @@ use crate::macos::{
 	overlay::{
 		Overlay,
 		chrome::{Loupe, TOOLBAR_HEIGHT},
-		display_clock::Change,
 	},
 	platform,
 	scroll::{self, ScrollCapture},
@@ -251,8 +250,13 @@ impl Overlay {
 			CATransaction::commit();
 		}
 	}
+}
 
-	pub(super) fn display(&mut self, host: &Host<Self>) {
+impl host::Content for Overlay {
+	// The live pointer uses a display link. Scroll updates already come from
+	// display samples. Commit the verified position and glass together without
+	// waiting for a second clock to sample them again.
+	fn sync(&mut self, host: &Host<Self>) {
 		if !self.presented {
 			return;
 		}
@@ -338,20 +342,6 @@ impl Overlay {
 				"capture_timing.start_capture",
 				"mode=live source=live",
 			);
-		}
-	}
-}
-
-impl host::Content for Overlay {
-	fn sync(&mut self, host: &Host<Self>) {
-		if self.scroll.is_some()
-			&& let Some(clock) = &self.display_clock
-		{
-			// The stitcher may publish several samples in one display interval.
-			// Keep input state current and submit the last verified geometry once.
-			clock.request(Change::Present);
-		} else {
-			self.display(host);
 		}
 	}
 }
