@@ -21,7 +21,7 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 ## Feature Highlights
 
-### What’s new in v0.6.0
+### What’s new in v0.6.1
 
 1. **Scroll back to shorten a screenshot.** If you go past the last line you want, scroll up. The preview and pixel dimensions change together. Scroll down to restore rows or capture more.
 2. **Keep drawing as you scroll.** Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** without ending the capture. Your annotations move with the page.
