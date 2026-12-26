@@ -3299,7 +3299,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "async-channel",
  "async-task",
@@ -3342,7 +3342,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap-capture-core"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "color-eyre",
  "fast_image_resize",
@@ -3358,7 +3358,7 @@ dependencies = [
 
 [[package]]
 name = "rsnap-perf"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "color-eyre",
  "image",
