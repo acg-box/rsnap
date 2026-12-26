@@ -5,7 +5,7 @@ description: Canonical entry point for Rsnap repository knowledge, routing reade
 tags: [rsnap, routing, openwiki]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T13:04:25.140Z
+    at: 2026-12-26T14:34:44.382Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md

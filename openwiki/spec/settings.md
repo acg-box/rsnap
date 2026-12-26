@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T13:10:28.771Z
+    at: 2026-12-26T14:34:44.382Z
 sources:
   - id: openwiki-source-013aad9c90c8a08b77d02da2
     resource: repo://apps/rsnap/assets/Localizable.xcstrings
@@ -55,11 +55,15 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/window.rs
   - id: openwiki-source-651d1fb6c9e49916a916ab51
     resource: repo://Cargo.toml
+  - id: openwiki-source-c8b1a2a9f2113ec43d4066da
+    resource: repo://Makefile.toml
   - id: openwiki-source-08f30d78cc21a871f36fe490
     resource: repo://packages/rsnap-capture-core/src/capture_frame.rs
   - id: openwiki-source-9fdd2cb5d2420778c6016ae8
     resource: repo://packages/rsnap-capture-core/src/capture_frame/rendering.rs
-generated: { by: "codex", at: "2026-12-26T13:04:25.140Z" }
+  - id: openwiki-source-cab15c5ddc9fa1b90859d34e
+    resource: repo://scripts/build-macos.ts
+generated: { by: "codex", at: "2026-12-26T14:34:44.382Z" }
 ---
 # Settings and App Shell Contract
 
@@ -86,15 +90,13 @@ Defines:
 
 ## App Shell
 
-- Rsnap is a background menubar app while Settings is closed: it must not keep a Dock icon visible
-  in the idle menubar state.
-- Opening Settings may temporarily promote Rsnap to an ordinary app-window activation state so the
-  Settings window participates in normal macOS focus, keyboard, and window management.
+- Set `LSUIElement` to `true` in the app bundle so macOS keeps Rsnap out of the Dock
+  from launch. A change in the app after launch can let the icon appear briefly.
+- When Settings opens, use the regular activation policy for normal window and keyboard focus.
 - When the user reopens Rsnap from the Dock or Finder, let AppKit restore existing windows.
   This keeps Settings from covering the Sparkle update window. Open Settings only if AppKit
   reports no visible windows. The **Settings** menu command still brings Settings to the front.
-- Closing Settings must return Rsnap to the background menubar state when no other ordinary app
-  window is visible.
+- When Settings closes, restore the accessory activation policy to hide the Dock icon.
 - Capture sessions must not require visible Dock activation artifacts to begin, complete, cancel,
   copy, save, or restore focus.
 - Settings must expose an Open at Login control that registers or unregisters Rsnap with macOS

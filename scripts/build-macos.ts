@@ -150,6 +150,8 @@ try {
     CFBundleIconFile: 'AppIcon',
     CFBundleIconName: 'AppIcon',
     LSMinimumSystemVersion: minimumMacOS,
+    // Keep Rsnap out of the Dock before AppKit starts. Settings opts in at runtime.
+    LSUIElement: true,
     NSHighResolutionCapable: true,
     SUFeedURL:
       process.env.RSNAP_SPARKLE_APPCAST_URL ||
