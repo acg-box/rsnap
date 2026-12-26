@@ -12,7 +12,7 @@ use objc2::{
 	runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_app_kit::{
-	NSBackingStoreType, NSEvent, NSEventMask, NSEventType, NSWindow, NSWindowButton,
+	NSBackingStoreType, NSEvent, NSEventMask, NSEventType, NSScreen, NSWindow, NSWindowButton,
 	NSWindowDelegate, NSWindowStyleMask, NSWindowTitleVisibility,
 };
 use objc2_foundation::{NSNotification, NSPoint, NSRect, NSSize, NSString};
@@ -154,7 +154,16 @@ pub(super) fn create() -> Retained<NSWindow> {
 	window.setOpaque(true);
 	window.setMovableByWindowBackground(true);
 	window.setContentSize(bounds.size);
-	window.center();
+
+	// NSWindow.center() places the window above the middle of the work area.
+	if let Some(screen) = NSScreen::screens(mtm).firstObject() {
+		let visible = screen.visibleFrame();
+
+		window.setFrameOrigin(NSPoint::new(
+			visible.origin.x + (visible.size.width - bounds.size.width) / 2.,
+			visible.origin.y + (visible.size.height - bounds.size.height) / 2.,
+		));
+	}
 
 	window
 }
