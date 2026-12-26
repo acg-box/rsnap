@@ -59,9 +59,8 @@ objc2::define_class!(
 	unsafe impl NSObjectProtocol for AppDelegate {}
 	unsafe impl NSApplicationDelegate for AppDelegate {
 		#[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
-		fn reopen(&self, _: &NSApplication, _: bool) -> bool {
-			let _ = self.ivars().try_send(Command::Settings(None));
-			false
+		fn reopen(&self, _: &NSApplication, has_visible_windows: bool) -> bool {
+			handle_reopen(self.ivars(), has_visible_windows)
 		}
 	}
 );
@@ -144,6 +143,17 @@ pub fn run() -> color_eyre::eyre::Result<()> {
 	app.run();
 
 	Ok(())
+}
+
+fn handle_reopen(commands: &Sender<Command>, has_visible_windows: bool) -> bool {
+	// Let AppKit restore the front window, which can be Sparkle's update dialog.
+	if has_visible_windows {
+		return true;
+	}
+
+	let _ = commands.try_send(Command::Settings(None));
+
+	false
 }
 
 fn start(tx: Sender<Command>, rx: Receiver<Command>) -> color_eyre::eyre::Result<()> {
@@ -316,4 +326,19 @@ async fn acquire_overlay(shortcuts: &Rc<RefCell<Shortcuts>>) -> Result<Rc<Host<O
 		.map_err(|_| t!("The capture window was closed.").to_owned())??;
 
 	Ok(handle)
+}
+
+#[cfg(test)]
+mod tests {
+	use crate::macos::{self, Command};
+
+	#[test]
+	fn reopening_preserves_the_front_window_and_opens_settings_when_none_is_visible() {
+		let (tx, rx) = async_channel::unbounded();
+
+		assert!(macos::handle_reopen(&tx, true));
+		assert!(rx.is_empty());
+		assert!(!macos::handle_reopen(&tx, false));
+		assert!(matches!(rx.try_recv(), Ok(Command::Settings(None))));
+	}
 }
