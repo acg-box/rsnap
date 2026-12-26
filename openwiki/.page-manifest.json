@@ -107,11 +107,11 @@
       "completedRunId": "6c318e0b-7086-4f7b-855e-15de5fd3188a"
     },
     "/openwiki/spec/settings.md": {
-      "pageVersion": "sha256:2ad4e3b36d9d200c0983d0609bda9d582533bc20c43a35f2590c4b280d8e9330",
+      "pageVersion": "sha256:43df34a250952804aa9782b9b8970841157a81928702e00581af1c9fcc6c516f",
       "completedBy": "codex",
-      "completedRunId": "3227b5f3-331c-4fb5-be5f-b430a6b4b084",
-      "gitHead": "0f4c162a9fde69cf7e762e1f05109a27654a8d5e",
-      "sourceFingerprint": "sha256:c857cc4d7b40eea9b9363ef9e56b3fe467343b133feaeef06e6284dee2205ee3"
+      "completedRunId": "9d7427e2-bf62-4605-a292-b27114688a19",
+      "gitHead": "1b094c94d7c74c55b7026667bca0abc16711de97",
+      "sourceFingerprint": "sha256:0355594c7e38ff616c406d91231eaf13835288f5b044430ec289616b0ce6bc4f"
     },
     "/openwiki/spec/telemetry.md": {
       "gitHead": "edb7a7f465ee9e458b4e33421610bd4038e5fae9",
