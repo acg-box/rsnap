@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:1fb66638e3b65b97327b61263d1f91e9b346cfc20a46c4575204b4e1d2ae6bcf",
+  "pageVersion": "sha256:6d3b5625f09f4f76a207868c2f9a006ce4794fc1c9c874ccc05a3b429a7d9980",
   "claims": [
     {
       "id": "claim_7302f37d3a0c43ecbe49883b4bb709b9",
       "statement": "Getting Started appears during first use of a fresh production installation. An existing preference domain prevents it from being treated as fresh.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos.rs#L119-L134",
+          "resource": "repo://apps/rsnap/src/macos.rs#L118-L133",
           "version": "repo-lines-v1:sha256:a2e29aa0b576c3c8119cdf2ead78a68a42f088d03d9f9c8a5b4185531a9e1d5e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4ZTAyZDcxODg5NTYxZTFiYzBjMzU3ZjBiNDBkZjVjNDc3NWQ2NTJkNDkxZDIzMGYwNjYyYTljMjYzNDc3YjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyYzlmYWM0YzFjNWFmZDgxOWU1NDM4MzRmZTQ5NTBjNzg4MGEyYThlNDU5N2U0YmQzYzY3ZGI5MDMyZWRhYjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2YTczZGY5MDk1ZjU3N2FjN2NmYzJkY2M2ZTAxYjZiNjU3Y2QwZTBhODVkOWI2MjY0NzRkMzdkN2QxYzA4NDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU4ZTFiOWFjMTA1NTIyMWRjYmZlNzhjYjA5NmMzNDVlMzNhMTg3ZDhjYjM0MzdkZDRkOWE1MTVhNWI4ODg5NDYifQ"
         },
         {
@@ -219,7 +219,7 @@
       "statement": "An explicit Settings request brings the window to the front and takes keyboard focus. If the window is still open, Rsnap reuses it without moving it.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos.rs#L232-L244",
+          "resource": "repo://apps/rsnap/src/macos.rs#L242-L254",
           "version": "repo-lines-v1:sha256:40a37c441ff5386bf70c4120fa62fde6a99e3858535263df5ab3936efbc36d5b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkMDI3NGNmMzJmODgyOTM4Yzk5YTJiNDY3OTdiNzMxYjk2ZWM3YjJhNzZiYmRiNjQ4ZmJjMzAxZmQ1OTNmZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzZDU3ZDk4ZjY3ZDc1YTVlM2ZjNzM2MjhlOTA1YmMxNzUzOTc3MmRlYmQ4YjRmNTZjNWZmNzE1NjhiNzgxYTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiZjFmNmE1MjA4ZjA5ZjNiY2U3YjUwNGZjMjIwMTJlOTM5MzgwMTBmZWMwZjUyMWMyNzYwYTM3ZTI5MWZjZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFmNmI0YTYxY2U5MDUzMDJmNTRmNGYyNWM1ZmFiMDY2OWZlNzdmYzc0NzNiNjhhMGFmZWQ4MTU5NTI2ZWMyOGIifQ"
         },
         {
@@ -367,10 +367,32 @@
           "version": "repo-lines-v1:sha256:ba248c77afb55890bab16a3f170958c2fcba28c566a3c5acc99bd4408c9d0319:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjYzRmMGY2ZDQxMTYxMjRlYmFmN2YzOTI0YTRkYmI5MmFhM2Q4ZWQ3ZTU1MGNiMTk1NDY0ZTZkMmU4ZTgxZTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5MWZiMTk3NWFlNGNiYjNmYzM1YmE0NzVjNzhjYjY4MDc5NjYxODFkOTljZDIyNTYwZGNkNTg2MzQyMTM5NTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlMjdlNTg4YzAxNjM0MjU5MzkxYjY5ODA0YzU1MzhkOWE3NjcwMDRhODEzM2RkN2U0MDJhZTM0MDM2MWQ3ZDMifQ"
         }
       ]
+    },
+    {
+      "id": "claim_8ed62a20d9b44618a9acfe57b03c0878",
+      "statement": "On a reopen event, Rsnap lets AppKit handle existing windows and requests Settings only if AppKit reports no visible windows. An explicit Settings command still brings Settings to the front.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs#L148-L157",
+          "version": "repo-lines-v1:sha256:916272d4a10948d6e3bf2196a052655a69ccb19c03d7e20257934246cd6c6ee4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwM2NmOTYyZjQxZjEyYzdhOTA2ZjRjYmZkYWJjZGUxZGJhY2I2YWUxNjcyZGRjYmQxOGFhMDFhNDgyZmY3YzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxYmUzNWQzZWU5ZGFiM2Y3ZGFhOTkxY2RkN2ViYzNjYmJjYjQzYzIxYTFiNTE0ZmM3MDQ5NDNiZTFjOTY3ZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyNjVhNTE4MTk5MWM0YWU4MWMxNTIyMmIzYTdkODRhZjg3NDAwNzkwMDFhNGRkY2VlOGY4ZTZkYzFhM2EzYzEifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs#L335-L343",
+          "version": "repo-lines-v1:sha256:be6a95b0570e7eaef0b314f7a9c0bb5ce18178c6816c4bc86f4c500494dcdede:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjM1YjRmZDZiMTcwNGEzN2FjNGJiNDE0Y2EzZmY3ZjUxMTA2YWJhNWUwMTg1N2U5MzZkYjQzOWZlMDg3NjQzNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWE4OTk0YzYwMmIzMjBlMWU0YmIzNjQ1YjE5ZThjYjNhMGUyMzFmZWU3MTQwNTM1Mzg1NThkOGM0ZTY5Nzc2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos.rs#L60-L65",
+          "version": "repo-lines-v1:sha256:b9ccb9aecafcf448bec2949492d42bf9efbba490851f2b57b51b9e2e821f3c87:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODJmYzRlZDYxM2U2YjIxNDE5NjdlNTk0YmM2NDA5OTcwZWZjODc1YjMzNTdjMWQ3ODk0NDJiNTBjYzhhNTFkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDExYWU3OWNhMzdmZTdmMzY1YWI4NmZiNTkxYTcxY2ZkNTRjMjI2YjUyOWE5NTkwZmU2Zjk4OGVkZTZiMDQxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDY4M2QwZWMyNDc4ZmU5MmFmMDg1ODNiM2JiNDJlNzQ1MDlhMTExNDFiMmEyN2I1MzRjMjBmN2I2Nzc5NWRhMyJ9"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings.rs#L610-L649",
+          "version": "repo-lines-v1:sha256:eef2bb317d35afdf06e586932272fc363c85468a6f0c7d72c6e51c2b13aa5b23:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1M2YzZDI3MTk1MWU0ZjY1ODE0YmMxMDA5NTIzZDUxNWM5MDVhYjY5YzVkMDQ3ZTNhOTEzNzU4ZTNiNGNjYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmODAzMzU2NzBiOWE4MTczNjcwY2IwN2VhNzgyMjRmZTJkNjI1NDViOGZjN2ZmMDY1YzNhY2M1YTRhNjdhMGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyY2E2MmNjZjcxNGUwYTRlYmVlZWYzOTdhYjY0MzU1MzkwZjZiY2Q2NTA5ODk1ZDM2MjJhZmY4ZDdiODJmZjUifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T12:00:27.415Z"
+    "at": "2026-12-26T13:04:25.140Z"
   }
 }

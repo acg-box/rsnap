@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f136b00932e53ed7256910905b1c224d1cf8d40e905d2f316874f5c03410a6c4",
+  "pageVersion": "sha256:f51b480c7763ba9c2a7546164016c5fad4dd2fc15ab65baeaf95a1ddd9cb9944",
   "claims": [
     {
       "id": "claim_f090b001ae3e4cd08feeeaf05952f3ca",
@@ -25,8 +25,8 @@
       "statement": "The macOS app hosts NSH controls in AppKit windows and uses the portable capture crate for state and image operations.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos.rs#L129-L165",
-          "version": "repo-lines-v1:sha256:9d22166857ebde98174be273eb0d58cedfd0abe1fe6536db11dc6449448ebb8e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzYWZiZTA0YmM2ODVlNWQzYjZjYzlmMDEyMDViZGJjYTUzYjM1ZDAwYzFkMDcxYWI0YzRhNjk3YTAyOTYwNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlZGM3Nzk3NWZlMWJjY2E5ZjZkMWRlYzZlYjgzY2Q1MTg4NWE4NmI0MmRjOWQwMjAwZWJiOGFiYjhiNWI3MDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhZGI5MGIyNjQ0NzAxMmEzZTZmYzFhYmUzY2MzNjI0YmMzMWQ4MDcxMDVmYmU4NWJlYWQwNzlmNDcyY2EzNmMifQ"
+          "resource": "repo://apps/rsnap/src/macos.rs#L128-L175",
+          "version": "repo-lines-v1:sha256:e044153086ce987bdb377a77340a82d0d64bd104a6eb0490332724f44e3a99a1:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzYWZiZTA0YmM2ODVlNWQzYjZjYzlmMDEyMDViZGJjYTUzYjM1ZDAwYzFkMDcxYWI0YzRhNjk3YTAyOTYwNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlZGM3Nzk3NWZlMWJjY2E5ZjZkMWRlYzZlYjgzY2Q1MTg4NWE4NmI0MmRjOWQwMjAwZWJiOGFiYjhiNWI3MDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhZGI5MGIyNjQ0NzAxMmEzZTZmYzFhYmUzY2MzNjI0YmMzMWQ4MDcxMDVmYmU4NWJlYWQwNzlmNDcyY2EzNmMifQ"
         },
         {
           "resource": "repo://apps/rsnap/src/macos/host.rs#L20-L85",
@@ -67,6 +67,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-25T19:11:18.493Z"
+    "at": "2026-12-26T13:04:25.140Z"
   }
 }
