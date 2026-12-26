@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T08:30:49.229Z
+    at: 2026-12-26T11:32:57.094Z
 sources:
   - id: openwiki-source-013aad9c90c8a08b77d02da2
     resource: repo://apps/rsnap/assets/Localizable.xcstrings
@@ -59,7 +59,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/capture_frame.rs
   - id: openwiki-source-9fdd2cb5d2420778c6016ae8
     resource: repo://packages/rsnap-capture-core/src/capture_frame/rendering.rs
-generated: { by: "codex", at: "2026-12-26T08:30:49.229Z" }
+generated: { by: "codex", at: "2026-12-26T11:32:57.094Z" }
 ---
 # Settings and App Shell Contract
 
@@ -235,6 +235,8 @@ the desktop. The sample needs no input.
 ## About Settings
 
 - Settings must include an About section.
+- Read the version from `CFBundleVersion` in the running app. If that value is missing or
+  is not a string, show the Cargo package version.
 - Show the Rsnap icon, version and creator, Yvette Carlisle. Make the entire row
   clickable for each link to the [project](https://github.com/acg-box/rsnap),
   [issue tracker](https://github.com/acg-box/rsnap/issues) and [X account](https://x.com/acgski).

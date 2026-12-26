@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:2ad4e3b36d9d200c0983d0609bda9d582533bc20c43a35f2590c4b280d8e9330",
+  "pageVersion": "sha256:43df34a250952804aa9782b9b8970841157a81928702e00581af1c9fcc6c516f",
   "claims": [
     {
       "id": "claim_7302f37d3a0c43ecbe49883b4bb709b9",
@@ -344,11 +344,11 @@
     },
     {
       "id": "claim_4e6c980c317f4acfa195b94ad0d3f71c",
-      "statement": "About shows the app icon, version and creator. Each project, issue tracker and X link has a full clickable row. The translated X label uses the handle from the profile URL https://x.com/acgski.",
+      "statement": "About shows the app icon, version and creator. It reads CFBundleVersion from the running app and uses the Cargo package version if the bundle value is missing or is not a string. Each project, issue tracker and X link has a full clickable row. The translated X label uses the handle from the profile URL https://x.com/acgski.",
       "evidence": [
         {
           "resource": "repo://Cargo.toml#L7-L13",
-          "version": "repo-lines-v1:sha256:665dedbf5837c003db3602b00d6fa055b4624934b8b9cfab26f1762d0d8e44c9:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmNhZDliODRkNGQ5MDU3YzE2NGJmNDVmNDgxYzkzNzIzYzBjYTg0NjViNWEyNTFiOGYzMmZkOTJiZjJmN2I4ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjFmODk4YmY3NDMyNzc3NmQxYzljZDYwMjhhM2NkYTg0OGM0NWY4MzFiYTRmZGIyZGE2NTYwY2U3ODBmMzU1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDM2NDg4NDIxYzE5OWExM2Y1NmZlZmU0NzIyMWM4YjI4MmNjYWQyNjk3MTViNjU0OGYwMWFhNTk5NmUyYTc2NSJ9"
+          "version": "repo-lines-v1:sha256:2b85f45c5264535d0349804be85bb31771c6838baa3079ba7ef5db81f6d058c7:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmNhZDliODRkNGQ5MDU3YzE2NGJmNDVmNDgxYzkzNzIzYzBjYTg0NjViNWEyNTFiOGYzMmZkOTJiZjJmN2I4ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTUxOTEyNDliMWI0MzY1NmIwYTYyNmY1ZDFiMjU4ZjYwNzhmOGJjMGZlOTJlZmNkNTllYmUzNTUwNmZiMDJiZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDM2NDg4NDIxYzE5OWExM2Y1NmZlZmU0NzIyMWM4YjI4MmNjYWQyNjk3MTViNjU0OGYwMWFhNTk5NmUyYTc2NSJ9"
         },
         {
           "resource": "repo://apps/rsnap/Cargo.toml#L5-L10",
@@ -371,6 +371,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T08:30:49.229Z"
+    "at": "2026-12-26T11:32:57.094Z"
   }
 }
