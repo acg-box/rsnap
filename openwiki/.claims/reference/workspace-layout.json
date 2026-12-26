@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:ac86b512fbb5f9ecb7e829021a5897414c0f54d9e5ca9cab8460f595a3427b64",
+  "pageVersion": "sha256:f136b00932e53ed7256910905b1c224d1cf8d40e905d2f316874f5c03410a6c4",
   "claims": [
     {
       "id": "claim_f090b001ae3e4cd08feeeaf05952f3ca",
@@ -8,29 +8,45 @@
       "evidence": [
         {
           "resource": "repo://Cargo.toml#L1-L3",
-          "version": "repo-lines-v1:sha256:c3a2dd74ce580ba0db16d451841ec64f6fa7a36e5d77bfa508f15150170316fb:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGNiMTAzMjhkZDUyNTUzODJkNTAzYWNkZmJlNDFmYTFjMzVlODc1MWI5MGMwOTVjMmYwNGM4ZmQ3NzM5ZDc4YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSJ9"
+          "version": "repo-lines-v1:sha256:069d1da479d2e8e8f68fc05aa6ec88da599ff07a13506792eba53095a4205d14:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGNiMTAzMjhkZDUyNTUzODJkNTAzYWNkZmJlNDFmYTFjMzVlODc1MWI5MGMwOTVjMmYwNGM4ZmQ3NzM5ZDc4YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSJ9"
         },
         {
           "resource": "repo://apps/rsnap/Cargo.toml",
-          "version": "repo-file-v1:sha256:f6c9fbbf8a5a6d6f61953bb32166f7750fc2c050a380e4ebfc470c369a189558"
+          "version": "repo-file-v1:sha256:7d52bf2937110db3df469140cc5426745c933a95da271814c69e14987de9b0e4"
         },
         {
           "resource": "repo://tools/rsnap-perf/Cargo.toml",
-          "version": "repo-file-v1:sha256:4e251acaeae32d017acab9fc6fcf10af21fd9c270acfc42a074ec8f3ba35f7f8"
+          "version": "repo-file-v1:sha256:25ed4d2254d81d2245fb0b473584750e7136dbd161744038efc302cce74c9104"
         }
       ]
     },
     {
       "id": "claim_79a71d9f3e544fda8879b810e7c895b6",
-      "statement": "The macOS app owns the GPUI runtime and uses the portable capture crate for state and image operations.",
+      "statement": "The macOS app hosts NSH controls in AppKit windows and uses the portable capture crate for state and image operations.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos.rs",
-          "version": "repo-file-v1:sha256:9f8feb2e2996a9e504111624ec6fbb9e6b8b5ddba5c4386ca709be2080eaac95"
+          "resource": "repo://apps/rsnap/src/macos.rs#L129-L165",
+          "version": "repo-lines-v1:sha256:9d22166857ebde98174be273eb0d58cedfd0abe1fe6536db11dc6449448ebb8e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzYWZiZTA0YmM2ODVlNWQzYjZjYzlmMDEyMDViZGJjYTUzYjM1ZDAwYzFkMDcxYWI0YzRhNjk3YTAyOTYwNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlZGM3Nzk3NWZlMWJjY2E5ZjZkMWRlYzZlYjgzY2Q1MTg4NWE4NmI0MmRjOWQwMjAwZWJiOGFiYjhiNWI3MDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhZGI5MGIyNjQ0NzAxMmEzZTZmYzFhYmUzY2MzNjI0YmMzMWQ4MDcxMDVmYmU4NWJlYWQwNzlmNDcyY2EzNmMifQ"
         },
         {
-          "resource": "repo://packages/rsnap-capture-core/src/lib.rs",
-          "version": "repo-file-v1:sha256:dea2e07ff5d6fcd75229f523433aa54820a80140b765d696eeff8df7a7be30b6"
+          "resource": "repo://apps/rsnap/src/macos/host.rs#L20-L85",
+          "version": "repo-lines-v1:sha256:37784ab8a867254c2841bf1fcfe33583870303f4753b26c9e301b0705df51270:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViZGU5MmMxM2I0OTNhZTNhYTE1NDdmZjE0ZWQzNTI3MGE1ZTFmZjFjMGYwNTlhNGM3OWM1YTY1YzViMTk4ZTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExYTMxOWMyZTY3N2U0ZmJmZTVkNjZhNGEwYjc0N2FiYjFmM2EwZDA5YjJjYTFhZjY5MTU2YmRiZmZjZGE1YjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4MGI4MDBiNmVjODAzZWQ2NDI2Njg0NGU5ODFmMGQ5MmY4ODIzNjlkMzJhNTA1YjAxNjBlMTMxMDE5NWVlZWQifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/canvas.rs#L277-L323",
+          "version": "repo-lines-v1:sha256:84f2260ec635b769d1b773b0dac958eb34bcd9a5aeaec3d6ac04c5c2dc48972c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkYmNkZjBiOTFmNjBlOTlmNTFjYjI4NmZkMzBlYmM4ODNlOWUzNGVmZDRkNmJhMDliYjFhYzI1NjZmYmNmZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwZmY4NzY4MmM2NDQ1YmFkN2NhNzgzOWQ4NmEwZjBmZDYyNDc2MDJjMDc5OWM4Yjk3NDU4YmEzYWIyMmY2OTQifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/layers.rs#L112-L171",
+          "version": "repo-lines-v1:sha256:4c4ab88b75993d76c063a032bd3165fbcfc52a1203e77d862c2ebd82bbe99776:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxNTQ0OTllOWFkZDUwNTJlODc0ZThmZmVhNzUxYmQ1NTg4NWZlMGQ5OTYwYWUyZWU5NTJhZGNjYTNkZDhjOTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ2OWQ2YTQ4YmJmMzU1M2YzOWI5Zjc4N2JiMGVjOTYyZGQ2YTQ3NmFhNDRlOTEyNDMzMjNhNmJlNzhjZTc2Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUzMjQxNzczYjZlNTQxNzQ5MmI0NDZjZWQxNzkyN2UyY2U1OGM2NWRkMjFhNGY0NTZhNzVjNWRlNGY3MThjMjAifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/surface.rs#L16-L65",
+          "version": "repo-lines-v1:sha256:834fea7991087944327e6cbd95d9626fe0758cc39317ae979561d7b450437a9b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyMmYyZTc5NTEyNjlkOTEyOTYwNmZlOWMzOWM3ZjdiMDE0NjVlMjIzZDljM2I0OWJhYmM0Mjg3OGM2MDUzOTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkNDc3ZDM1MDE2MjlmMGFjZjgxYTEyOTNlODU3MmZhNmVmNTcxMjYxNjk4OTY2MjFhYTkxMzM1ZTJmNTE2ZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2MmQ0OTVmYzRkMWQ2MjE2YTBiZDMzZmE3N2JlNjIzMjUwOWY1ZWViYTUxZDdkOGI4YjIzN2M1ZTFhZmM2MzgifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/lib.rs#L3-L16",
+          "version": "repo-lines-v1:sha256:ace96e1415a5e371910a693c9e11fbdf36da15146061d6cca683fabb28d0685c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2YmU5ZDEzMjE2NGUwNDkzMmJlNGI5NTdlNjdmMmQ2OWI2YTZlOWJjYTJmNzVkYmEyYjZhNDE0MWNiMzY3YjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3MjgwNzMyM2VhNzFkYTc4NjdmZTg0OTkyOTJhMjEwOGQzODgyNjBiMDVhNzcxMmNlNmVhODQ1NWEwZjJkMWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkzMmViOTk3YjcwYzY5NzVlMTMyZmEwOWQwMDg0NzExMDZlNjQwZTQ2YWRmMTFkNGVkYWYxYWUwNjk4NzVhMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI4NGI0MzlkYzI5ZjRhOGY3MTE1OWRiNDE2YjBlYmZkNTc2NzBlYzhjZDQzOTIxY2Y4MzE1YzdlMWM3OGVlNzcifQ"
         }
       ]
     },
@@ -39,18 +55,18 @@
       "statement": "The app owns the icon preview used by the website and keeps its Sparkle release pin with the app's packaging configuration.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/pages.yml#L39-L62",
-          "version": "repo-lines-v1:sha256:84c9bfd988f98f170be39fb7e3c555371e3250e27bfd657b104c2a0a44aca643:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTU1YWFhNDE4OGQ3YjRjMzJlNDlkYTE2NzZhNThiZmRmMjUyOTQ3YWUzYmEwMDkxZDg2OTlkYWE4ZWFhZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1N2E2OGFjNGQ0N2JlNGI3N2UzMjg5YTViYTEwNDQ2ZDc5NGYzYmViZmViOTc3MDVlY2FjNmUzNDNlMjUzZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYWMyZTc2NWFlZjlhMDEzNjBlYTQzNzcwMmEyOGYwZGNkMmJiZTc4YjZlYThhMDkzMzc1YzA0NmM4OWU3ZmUifQ"
+          "resource": "repo://.github/workflows/pages.yml#L39-L73",
+          "version": "repo-lines-v1:sha256:d87901d6ac6c6e15715efd0e202507046f877b3f10e96c572c6264fd77832f26:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTU1YWFhNDE4OGQ3YjRjMzJlNDlkYTE2NzZhNThiZmRmMjUyOTQ3YWUzYmEwMDkxZDg2OTlkYWE4ZWFhZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1N2E2OGFjNGQ0N2JlNGI3N2UzMjg5YTViYTEwNDQ2ZDc5NGYzYmViZmViOTc3MDVlY2FjNmUzNDNlMjUzZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYWMyZTc2NWFlZjlhMDEzNjBlYTQzNzcwMmEyOGYwZGNkMmJiZTc4YjZlYThhMDkzMzc1YzA0NmM4OWU3ZmUifQ"
         },
         {
           "resource": "repo://apps/rsnap/packaging/sparkle.json",
-          "version": "repo-file-v1:sha256:126ae9e9f80e8e0ad43129bcc74c6912114f939c78c490211c49d1061146ae3e"
+          "version": "repo-file-v1:sha256:479bc9d69f9965b7b3d1fc3cca81e76a62620fada9efb4c1d7e421de35a41b79"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-08T16:23:49.731Z"
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-25T19:11:18.493Z"
   }
 }

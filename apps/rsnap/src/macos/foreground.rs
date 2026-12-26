@@ -40,18 +40,27 @@ unsafe extern "C" {
 
 objc2::define_class!(
 	#[unsafe(super(NSView))]
-	#[name="RsnapChromeForeground"]
-	#[ivars=ForegroundState]
+	#[name = "RsnapChromeForeground"]
+	#[ivars = ForegroundState]
 	pub(super) struct Foreground;
-	impl Foreground{
+	impl Foreground {
 		#[unsafe(method(hitTest:))]
-		fn hit(&self,_:NSPoint)->*mut NSView{ptr::null_mut()}
+		fn hit(&self, _: NSPoint) -> *mut NSView {
+			ptr::null_mut()
+		}
+
 		#[unsafe(method(wantsUpdateLayer))]
-		fn wants_updates(&self) -> bool { true }
+		fn wants_updates(&self) -> bool {
+			true
+		}
+
 		#[unsafe(method(updateLayer))]
-		fn draw_current(&self) { self.redraw(); }
+		fn draw_current(&self) {
+			self.redraw();
+		}
+
 		#[unsafe(method(viewDidChangeBackingProperties))]
-		fn backing_changed(&self){
+		fn backing_changed(&self) {
 			let _: () = unsafe { objc2::msg_send![super(self), viewDidChangeBackingProperties] };
 			self.setNeedsDisplay(true);
 		}
@@ -401,6 +410,18 @@ pub(super) fn attrs(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSS
 	}
 }
 
+pub(super) fn set_image(layer: &CALayer, image: Option<&CGImage>, scale: f64) {
+	layer.setContentsScale(scale);
+
+	unsafe {
+		layer.setContents(image.map(|im| {
+			let cf: &CFType = im.as_ref();
+
+			cf.as_ref()
+		}))
+	};
+}
+
 fn hud_font() -> Retained<NSFont> {
 	NSFont::monospacedSystemFontOfSize_weight(12.5, unsafe { NSFontWeightRegular })
 }
@@ -456,18 +477,6 @@ fn bitmap(bounds: NSRect, scale: f64, draw: impl FnOnce()) -> Option<CFRetained<
 	NSGraphicsContext::restoreGraphicsState_class();
 
 	CGBitmapContextCreateImage(Some(&context))
-}
-
-fn set_image(layer: &CALayer, image: Option<&CGImage>, scale: f64) {
-	layer.setContentsScale(scale);
-
-	unsafe {
-		layer.setContents(image.map(|im| {
-			let cf: &CFType = im.as_ref();
-
-			cf.as_ref()
-		}))
-	};
 }
 
 fn draw_label(s: &str, x: f64, h: f64, attrs: &NSDictionary<NSString, AnyObject>) -> f64 {

@@ -141,6 +141,12 @@ pub(super) fn watch_hit() -> Result<()> {
 	NSApplication::sharedApplication(mtm)
 		.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
 
+	if env::args().nth(3).as_deref() == Some("--once") {
+		println!("{}", NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(p, 0, mtm));
+
+		return Ok(());
+	}
+
 	let done = Arc::new(AtomicBool::new(false));
 	let stop = done.clone();
 
@@ -212,6 +218,23 @@ fn post(source: Option<&CGEventSource>, kind: CGEventType, p: CGPoint) -> Result
 			.ok_or("Cannot create a mouse event")?;
 
 		CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+
+		// Posting is asynchronous. Keep the probe alive until Quartz receives
+		// the release that completes the click or drag.
+		if kind == CGEventType::LeftMouseUp {
+			let start = Instant::now();
+
+			while CGEventSource::button_state(
+				CGEventSourceStateID::CombinedSessionState,
+				CGMouseButton::Left,
+			) {
+				if start.elapsed() > Duration::from_millis(500) {
+					return Err("Quartz did not receive the primary button release.".into());
+				}
+
+				wait(1);
+			}
+		}
 	}
 
 	Ok(())

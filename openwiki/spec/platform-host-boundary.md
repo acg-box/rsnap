@@ -6,8 +6,8 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-08T16:23:49.731Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T19:11:18.493Z
 sources:
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
@@ -15,14 +15,29 @@ sources:
     resource: repo://apps/rsnap/src/macos.rs
   - id: openwiki-source-780f5575b9e81cd6c89beaa0
     resource: repo://apps/rsnap/src/macos/editor.rs
+  - id: openwiki-source-f20b73a5c6368b6746075f2c
+    resource: repo://apps/rsnap/src/macos/material.rs
+  - id: openwiki-source-c29ae7cb44ef79b033879110
+    resource: repo://apps/rsnap/src/macos/material/classic.rs
+  - id: openwiki-source-0415798cff2ff6e2bea795d6
+    resource: repo://apps/rsnap/src/macos/overlay/canvas.rs
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-1c9c7fe9fed570c091d27ceb
+    resource: repo://apps/rsnap/src/macos/overlay/layers.rs
+  - id: openwiki-source-c5ee662e0763779cae2555f8
+    resource: repo://apps/rsnap/src/macos/overlay/view.rs
+  - id: openwiki-source-31e122e9e10e37e388e47872
+    resource: repo://apps/rsnap/src/macos/settings.rs
+  - id: openwiki-source-bde71453f1571db2010370d0
+    resource: repo://apps/rsnap/src/macos/surface.rs
   - id: openwiki-source-c268937dc71d74b13e678071
     resource: repo://packages/rsnap-capture-core/src/lib.rs
-generated: { by: "codex", at: "2026-12-07T17:00:20.991Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Platform Host Boundary
 
-Purpose: Define the responsibility boundary between the Rust and GPUI macOS app and the portable
-Rust capture core.
+This specification assigns responsibilities to the macOS app and the portable Rust capture core.
 
 Status: normative
 
@@ -47,8 +62,16 @@ Rsnap must be organized around:
 - native platform hosts that own operating-system semantics
 - a Rust core that owns cross-platform product semantics
 
-On macOS, `apps/rsnap` owns the GPUI application and calls macOS frameworks. It uses
-`rsnap-capture-core` directly as a Rust library. The app is the only authority for OS-facing state.
+On macOS, `apps/rsnap` runs the AppKit event loop. The app calls `rsnap-capture-core` directly
+as a Rust library. The app owns OS-facing state.
+
+NativeShell (NSH) hosts the Rust toolbar and Settings. Give each surface the latest control
+state and deliver its actions in order. Keep captured images out of the control-state queue.
+The AppKit canvas handles selection and text input. Core Animation draws the viewport,
+annotation layers and side preview in one transaction so they move together.
+
+Use AppKit for Clear and Regular Liquid Glass. Keep Classic Glass and the opaque controls
+available. A material change must preserve the selection and toolbar hit areas.
 
 ## Native platform host ownership
 

@@ -8,14 +8,20 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
-  - by: openwiki/0.10.0
-    at: 2026-12-18T09:51:49.382Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T18:23:55.131Z
 sources:
+  - id: openwiki-source-8037e2358a2c4f9b2c722a11
+    resource: repo://AGENTS.md
+  - id: openwiki-source-3ec4a0012465b6f222219516
+    resource: repo://apps/rsnap/src/macos/identity.rs
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
     resource: repo://Makefile.toml
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
+  - id: openwiki-source-f72569f6a8be504a988a7957
+    resource: repo://scripts/release/package-macos.sh
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Release Rsnap
 
@@ -33,6 +39,14 @@ Depends on: [`openwiki/spec/release-distribution.md`](../spec/release-distributi
 
 Verification: The tag workflow succeeds, the three release assets validate, and the downloaded app
 passes a minimal launch, update, capture, copy, and save check.
+
+## Install a local build
+
+For a local install, follow the [local macOS installation rules](../../AGENTS.md#local-macos-installations).
+Keep the release bundle identifier and Developer ID. Before you replace the app, verify the
+previous designated requirement, the stapled notarization ticket and Gatekeeper acceptance.
+Use Launch Services to run `--verify-local-install` and check that existing screen access remains
+available. Stop here for a local install. The remaining steps publish a release.
 
 ## Prepare
 

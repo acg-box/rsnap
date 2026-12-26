@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-07
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T16:56:56.118Z
+    at: 2026-12-25T19:23:12.606Z
 sources:
   - id: openwiki-source-6523a502b466adc3db6ecdba
     resource: repo://apps/rsnap/src/macos/capture.rs
@@ -25,8 +25,12 @@ sources:
     resource: repo://apps/rsnap/src/macos/hover/sweep.rs
   - id: openwiki-source-9ced39537bb9f4552489be42
     resource: repo://apps/rsnap/src/macos/overlay.rs
+  - id: openwiki-source-0415798cff2ff6e2bea795d6
+    resource: repo://apps/rsnap/src/macos/overlay/canvas.rs
   - id: openwiki-source-5e4ceed454d1b898fdeac2f5
     resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+  - id: openwiki-source-1c9c7fe9fed570c091d27ceb
+    resource: repo://apps/rsnap/src/macos/overlay/layers.rs
   - id: openwiki-source-872973dd9a88d0c6a9c02b2b
     resource: repo://apps/rsnap/src/macos/overlay/review.rs
   - id: openwiki-source-c5ee662e0763779cae2555f8
@@ -45,11 +49,13 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export.rs
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
+  - id: openwiki-source-792c485732cb4e5e42584bdb
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching/registration.rs
   - id: openwiki-source-a4648eab7f1a0a1162e1e600
     resource: repo://packages/rsnap-capture-core/src/session.rs
   - id: openwiki-source-2f713983f8097bfeab3fb4b2
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
-generated: { by: "codex", at: "2026-12-25T16:56:56.118Z" }
+generated: { by: "codex", at: "2026-12-25T19:11:18.493Z" }
 ---
 # Rsnap Capture Session Contract
 
@@ -293,8 +299,8 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - If the identified window moves or changes size, stop gathering rows. Keep the image available
   for copy or save.
 - Wheel deltas move the source viewport. Only verified image overlap can extend the stitched image.
-- Pairwise image registration plus overlap proof between adjacent ordered frames is the
-  source of truth for downward scroll progress, viewport reacquisition, and append eligibility.
+- Check adjacent frames first. If they have no usable overlap, a unique match with a
+  viewport already in the image can restore the position. This cannot extend the image.
 - Only downward motion can append rows to the stored image. Keep its start fixed.
   A verified rewind shortens the selected range. Scroll down to restore the excluded
   rows before adding new ones. Keep at least the first viewport and all active marks.
@@ -303,24 +309,18 @@ Use the [Scroll-Capture Recovery Plan](../runbook/scroll-capture-recovery-plan.m
 - **Pen**, **Arrow**, **Text**, **Spotlight**, and **Mosaic** must keep capture active.
   Anchor each mark to its page coordinates. Preserve undo and redo through review.
   Suspend drawing when the page has no verified position in the image.
-- After an upward rewind, growth stays blocked until trustworthy proof reacquires the last
-  committed viewport and then re-advances past the resume frontier.
-- If pairwise proof is weak, ambiguous, stale, or otherwise not trustworthy, the system must fail
-  closed: no append, no position advance, and no best-guess resume.
+- After a rewind, add rows only when the image matches the last committed viewport
+  and advances past its end. Keep the last verified position if the match is uncertain.
 - The Liquid Glass toolbar must show the captured display on first reveal. Keep its backdrop
   current when the page moves, including when a gap prevents the stitcher from adding rows.
-- The scroll preview MUST follow committed scroll progress from the stitched canvas at interactive
-  cadence during active wheel input. If overlap proof is unavailable, the preview may pause rather
-  than inventing movement, but it MUST NOT wait until the end of the gesture and then jump directly
-  to the final viewport.
-- Dense wheel input, smooth scroll, or faster-than-default scroll gestures do not weaken the image
-  proof contract: Rsnap may skip unprovable intermediate frames, but any visible preview movement
-  and any exported growth MUST come from committed stitcher state. The user-visible preview should
-  update as proof-backed growth is committed instead of buffering all acceptable growth until the
-  end of the gesture.
+- As soon as a sample confirms the viewport, submit the viewport, side preview and
+  pixel size together. Keep the last verified preview during a gap.
+  Do not estimate image growth from wheel distance or wait for the gesture to end.
 - Press **Return** outside text entry or choose **Scroll** again to fix the length.
   Keep the current viewport in review. Subsequent scrolling leaves the length unchanged.
   **X** or the scissors also finish capture and activate row removal.
+  A cut from the last display point at either image edge includes the outermost pixel.
+  A cut inside the image includes both endpoint rows.
 - Use the same selected rows and annotations for preview, review, copy, save, and text
   recognition. Drain pending frames before fixing the range. Preserve edits in review
   if direct output fails.

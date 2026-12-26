@@ -1,38 +1,40 @@
 //! A native status menu exposes the same items to the mouse, keyboard, and VoiceOver.
 use async_channel::Sender;
 use color_eyre::eyre::{self, Result};
-use gpui::{App, KeyBinding, Menu, MenuItem, OsAction};
 use objc2::{
 	AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, rc::Retained,
 	runtime::NSObject,
 };
-use objc2_app_kit::{NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem};
+use objc2_app_kit::{
+	NSApplication, NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem,
+};
 use objc2_foundation::{NSData, NSSize, NSString};
 
 use crate::macos::{
-	Command,
+	Command, host,
 	settings::{Pane, Shortcuts},
 };
 
 objc2::define_class!(
 	#[unsafe(super(NSObject))]
 	#[thread_kind=MainThreadOnly]
-	#[name="RsnapMenuTarget"]
-	#[ivars=Sender<Command>]
+	#[name = "RsnapMenuTarget"]
+	#[ivars = Sender<Command>]
 	struct MenuTarget;
-	impl MenuTarget{
+	impl MenuTarget {
 		#[unsafe(method(rsnapMenuItem:))]
-		fn select(&self,sender:&NSMenuItem){
-			if let Some((_,command))=ITEMS.get(sender.tag() as usize){let _=self.ivars().try_send(*command);}
+		fn select(&self, sender: &NSMenuItem) {
+			if let Some((_, command)) = ITEMS.get(sender.tag() as usize) {
+				let _ = self.ivars().try_send(*command);
+			}
 		}
+
 		#[unsafe(method(rsnapEditShortcuts:))]
 		fn edit_shortcuts(&self, _: &NSMenuItem) {
 			let _ = self.ivars().try_send(Command::Settings(Some(Pane::Capture)));
 		}
 	}
 );
-
-gpui::actions!(rsnap_menu, [Quit, Undo, Redo, Cut, Copy, Paste, SelectAll]);
 
 type MenuEntry = (fn() -> &'static str, Command);
 
@@ -136,7 +138,7 @@ impl StatusMenu {
 		Ok(status)
 	}
 
-	pub fn update_language(&self, cx: &App) {
+	pub fn update_language(&self) {
 		for (entry, (title, _)) in self.entries.iter().zip(ITEMS) {
 			entry.setTitle(&NSString::from_str(title()));
 		}
@@ -144,7 +146,7 @@ impl StatusMenu {
 		self.shortcut_error.setTitle(&NSString::from_str(t!("Fix Unavailable Shortcut…")));
 		self.show_capture_error(None);
 
-		set_app_menus(cx);
+		install_app_menus();
 	}
 
 	pub fn show_capture_error(&self, message: Option<&str>) {
@@ -211,45 +213,43 @@ impl Drop for StatusMenu {
 	}
 }
 
-/// Keep AppKit's responder chain for native text fields and GPUI's action tags
-/// for menu validation when no text field is editing.
-pub(super) fn install_app_menus(cx: &mut App) {
-	cx.on_action(|_: &Quit, cx| cx.quit());
+/// Native text controls validate their own commands through the responder chain.
+pub(super) fn install_app_menus() {
+	let mtm = host::main_thread();
+	let menus = NSMenu::new(mtm);
+	let submenu = |name: &str| {
+		let item = NSMenuItem::new(mtm);
+		let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(name));
 
-	let settings = Some("Settings");
+		item.setSubmenu(Some(&menu));
+		menus.addItem(&item);
 
-	cx.bind_keys([
-		KeyBinding::new("cmd-q", Quit, None),
-		KeyBinding::new("cmd-z", Undo, settings),
-		KeyBinding::new("cmd-shift-z", Redo, settings),
-		KeyBinding::new("cmd-x", Cut, settings),
-		KeyBinding::new("cmd-c", Copy, settings),
-		KeyBinding::new("cmd-v", Paste, settings),
-		KeyBinding::new("cmd-a", SelectAll, settings),
-	]);
+		menu
+	};
+	let item = |title: &str, key: &str, action| unsafe {
+		NSMenuItem::initWithTitle_action_keyEquivalent(
+			NSMenuItem::alloc(mtm),
+			&NSString::from_str(title),
+			Some(action),
+			&NSString::from_str(key),
+		)
+	};
 
-	set_app_menus(cx);
-}
+	submenu("Rsnap").addItem(&item(t!("Quit Rsnap"), "q", objc2::sel!(terminate:)));
 
-fn set_app_menus(cx: &App) {
-	cx.set_menus(vec![
-		Menu {
-			name: "Rsnap".into(),
-			items: vec![MenuItem::action(t!("Quit Rsnap"), Quit)],
-			disabled: false,
-		},
-		Menu {
-			name: t!("Edit").into(),
-			disabled: false,
-			items: vec![
-				MenuItem::os_action(t!("Undo"), Undo, OsAction::Undo),
-				MenuItem::os_action(t!("Redo"), Redo, OsAction::Redo),
-				MenuItem::separator(),
-				MenuItem::os_action(t!("Cut"), Cut, OsAction::Cut),
-				MenuItem::os_action(t!("Copy"), Copy, OsAction::Copy),
-				MenuItem::os_action(t!("Paste"), Paste, OsAction::Paste),
-				MenuItem::os_action(t!("Select All"), SelectAll, OsAction::SelectAll),
-			],
-		},
-	]);
+	let edit = submenu(t!("Edit"));
+
+	edit.addItem(&item(t!("Undo"), "z", objc2::sel!(undo:)));
+
+	let redo = item(t!("Redo"), "z", objc2::sel!(redo:));
+
+	redo.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Shift);
+	edit.addItem(&redo);
+	edit.addItem(&NSMenuItem::separatorItem(mtm));
+	edit.addItem(&item(t!("Cut"), "x", objc2::sel!(cut:)));
+	edit.addItem(&item(t!("Copy"), "c", objc2::sel!(copy:)));
+	edit.addItem(&item(t!("Paste"), "v", objc2::sel!(paste:)));
+	edit.addItem(&item(t!("Select All"), "a", objc2::sel!(selectAll:)));
+
+	NSApplication::sharedApplication(mtm).setMainMenu(Some(&menus));
 }

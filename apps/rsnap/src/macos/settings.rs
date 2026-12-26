@@ -6,6 +6,7 @@ mod motion;
 mod segments;
 mod swatches;
 mod widgets;
+mod window;
 
 pub(super) use dashboard::Pane;
 
@@ -17,24 +18,31 @@ use global_hotkey::{
 	Error, GlobalHotKeyManager,
 	hotkey::{Code, HotKey},
 };
-use gpui::{
-	App, AppContext as _, Bounds, Context, FocusHandle, KeyDownEvent, TitlebarOptions, Window,
-	WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions,
-};
-use objc2::MainThreadMarker;
+use objc2::{MainThreadMarker, rc};
 use objc2_app_kit::{
-	NSApplication, NSApplicationActivationPolicy, NSBeep, NSModalResponseOK, NSOpenPanel, NSView,
+	NSApplication, NSApplicationActivationPolicy, NSBeep, NSEventModifierFlags, NSModalResponseOK,
+	NSOpenPanel, NSWorkspace,
 };
+use objc2_core_graphics::CGRequestScreenCaptureAccess;
 use objc2_foundation::{NSString, NSURL, NSUserDefaults};
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 use crate::macos::{
-	Command, export::ScreenshotFormat, material, onboarding, platform, updater::Updater,
+	Command,
+	export::ScreenshotFormat,
+	host::{self, Content, Host, Shortcut},
+	localization, login_item,
+	material::{self, ClassicStyle},
+	ocr::paddle::PREFERENCE,
+	onboarding, platform,
+	surface::Surface,
+	updater::Updater,
 };
-use controls::Controls;
-use dashboard::text_recognition;
-use motion::Motion;
+use dashboard::{
+	Dashboard, ScreenAccess,
+	text_recognition::{self, Action, Operation},
+};
 use rsnap_capture_core::{HostEvent, PngCompression};
-use swatches::Swatches;
 
 type Binding = Result<HotKey, ShortcutError>;
 
@@ -60,6 +68,29 @@ impl ShortcutError {
 			Self::Unavailable => t!("Shortcut unavailable. Choose another."),
 		}
 	}
+}
+
+#[derive(Clone, Copy)]
+enum Change {
+	Refresh,
+	Choice(&'static str, &'static str),
+	Language(usize),
+	Switch(&'static str, bool),
+	Number(&'static str, f64),
+	Select(Pane),
+	Reset,
+	Record,
+	RequestAccess,
+	LoginItems,
+	CheckUpdates,
+	Directory,
+	TryCapture,
+	DismissGuide,
+	Frame(&'static str),
+	Open(&'static str),
+	Models(Action),
+	#[cfg(debug_assertions)]
+	Layout(Pane, f32),
 }
 
 pub(super) struct Shortcuts {
@@ -160,6 +191,7 @@ impl SelectionKeys {
 		}
 	}
 }
+
 impl Drop for SelectionKeys {
 	fn drop(&mut self) {
 		self.release_loupe();
@@ -172,74 +204,118 @@ pub(super) struct Settings {
 	commands: Sender<Command>,
 	updater: Option<Updater>,
 	shortcuts: Rc<RefCell<Shortcuts>>,
-	recording: bool,
-	focus: FocusHandle,
-	message: Option<String>,
-	section: Pane,
-	getting_started: bool,
+	state: Snapshot,
+	ui: Surface<Snapshot>,
+	login_pending: bool,
+	_events: window::Events,
 	#[cfg(debug_assertions)]
 	preview_layout: Option<preview::Layout>,
-	screen_access: dashboard::ScreenAccess,
-	controls: Controls,
-	widgets: widgets::Widgets,
-	swatches: Swatches,
-	example_timestamp: String,
-	motion: Motion,
-	hovered: Option<&'static str>,
-	pressed: Option<&'static str>,
-	dark: bool,
 }
 impl Settings {
-	fn show_getting_started(&mut self, cx: &mut Context<Self>) {
-		self.getting_started = true;
+	// Service Management can block on a system process. Only read it when
+	// the window becomes active or when the user changes the login item.
+	fn sync_login(&mut self, host: &Host<Self>, choice: Option<bool>) {
+		if self.login_pending {
+			return;
+		}
 
-		self.select_pane(Pane::General, cx);
+		self.login_pending = true;
+
+		if let Some(on) = choice {
+			self.state.login = Some(if on {
+				SMAppServiceStatus::Enabled
+			} else {
+				SMAppServiceStatus::NotRegistered
+			});
+			self.state.message = None;
+		}
+
+		host.run(async move |listener| {
+			let (status, error) = smol::unblock(move || {
+				rc::autoreleasepool(|_| {
+					let error = choice
+						.and_then(|on| login_item::set_enabled(on).err())
+						.map(|e| e.localizedDescription().to_string());
+					let status = unsafe { SMAppService::mainAppService().status() };
+
+					(status, error)
+				})
+			})
+			.await;
+			let _ = listener.call(|s, h| {
+				s.login_pending = false;
+
+				let changed = s.state.login.replace(status) != Some(status);
+
+				if let Some(error) = error {
+					tracing::warn!(%error, "Could not change login item");
+
+					if s.state.section == Pane::General {
+						s.state.message = Some(
+							t!(
+								"Could not change the login item. Check Login Items in System Settings."
+							)
+							.into(),
+						);
+					}
+				}
+
+				if s.state.section == Pane::General && (changed || choice.is_some()) {
+					h.changed();
+				}
+			});
+		})
+		.detach();
+	}
+
+	fn show_getting_started(&mut self, host: &Host<Self>) {
+		self.state.getting_started = true;
+
+		self.select_pane(Pane::General, host);
 	}
 
 	fn dismiss_getting_started(&mut self) {
-		if self.getting_started {
-			self.getting_started = false;
+		if self.state.getting_started {
+			self.state.getting_started = false;
 
 			onboarding::set_pending(false);
 		}
 	}
 
 	// macOS sends a registered chord to the global handler before the recorder.
-	pub fn record_registered(&mut self, id: u32, cx: &mut Context<Self>) -> bool {
-		if !self.recording || self.shortcuts.borrow().action(id).is_none() {
+	pub fn record_registered(&mut self, id: u32, host: &Host<Self>) -> bool {
+		if !self.state.recording || self.shortcuts.borrow().action(id).is_none() {
 			return false;
 		}
 
-		self.recording = false;
-		self.message = None;
+		self.state.recording = false;
+		self.state.message = None;
 
-		cx.notify();
+		host.changed();
 
 		true
 	}
 
-	fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-		let k = &e.keystroke;
-
-		if !self.recording {
-			if k.modifiers.platform && k.key == "w" {
+	fn key(&mut self, k: &Shortcut, host: &Host<Self>) {
+		if !self.state.recording {
+			if k.command() && k.key == "w" {
 				self.dismiss_getting_started();
-				w.remove_window();
+				host.close();
 			}
 
 			return;
 		}
 		if k.key == "escape" {
-			self.recording = false;
-			self.message = None;
+			self.state.recording = false;
+			self.state.message = None;
 		} else {
 			let mut parts = Vec::new();
 
 			for (active, label) in [
-				(k.modifiers.control, "Control"),
-				(k.modifiers.alt, "Option"),
-				(k.modifiers.shift, "Shift"),
-				(k.modifiers.platform, "Command"),
+				(k.flags.contains(NSEventModifierFlags::Control), "Control"),
+				(k.flags.contains(NSEventModifierFlags::Option), "Option"),
+				(k.flags.contains(NSEventModifierFlags::Shift), "Shift"),
+				(k.flags.contains(NSEventModifierFlags::Command), "Command"),
 			] {
 				if active {
 					parts.push(label.to_owned());
@@ -249,7 +325,7 @@ impl Settings {
 			if parts.is_empty() {
 				NSBeep();
 
-				self.message = Some(t!("Include ⌘, ⌥, ⌃ or ⇧.").into());
+				self.state.message = Some(t!("Include ⌘, ⌥, ⌃ or ⇧.").into());
 			} else {
 				parts.push(k.key.to_uppercase());
 
@@ -257,28 +333,28 @@ impl Settings {
 
 				match self.shortcuts.borrow_mut().bind(&value) {
 					Ok(()) => {
-						self.recording = false;
+						self.state.recording = false;
 
 						set(CAPTURE_KEY, &value);
 
 						let _ = self.commands.try_send(Command::ShortcutsChanged);
 
-						self.message = None;
+						self.state.message = None;
 					},
 					Err(error) => {
-						self.message = Some(error.message().into());
+						self.state.message = Some(error.message().into());
 					},
 				}
 			}
 		}
 
-		cx.notify();
+		host.changed();
 	}
 
-	fn choose_directory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-		let Some(parent) = platform::native_view(window).and_then(NSView::window) else { return };
+	fn choose_directory(&mut self, host: &Host<Self>) {
+		let parent = host.window.clone();
 
-		cx.spawn(async move |this, cx| {
+		host.run(async move |this| {
 			let panel =
 				NSOpenPanel::openPanel(MainThreadMarker::new().expect("settings on main thread"));
 
@@ -311,10 +387,159 @@ impl Settings {
 				NSUserDefaults::standardUserDefaults()
 					.setURL_forKey(Some(&url), &NSString::from_str("outputDirectory"));
 
-				let _ = this.update(cx, |_, cx| cx.notify());
+				let _ = this.call(|_, host| host.changed());
 			}
 		})
 		.detach();
+	}
+}
+
+impl Settings {
+	fn apply_control(&mut self, change: Change, h: &Host<Self>) {
+		match change {
+			Change::Select(pane) => {
+				set("lastSettingsPane", pane.key());
+
+				self.select_pane(pane, h);
+			},
+			Change::Reset => self.reset(h),
+			Change::Record => {
+				self.state.recording = true;
+				self.state.message = None;
+			},
+			Change::RequestAccess => {
+				CGRequestScreenCaptureAccess();
+
+				self.state.screen_access = ScreenAccess::read();
+			},
+			Change::LoginItems => unsafe { SMAppService::openSystemSettingsLoginItems() },
+			Change::CheckUpdates => {
+				let _ = self.commands.try_send(Command::Update);
+			},
+			Change::Directory => self.choose_directory(h),
+			Change::Frame(key) => Dashboard::set_frame(key),
+			Change::Open(url) =>
+				if let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) {
+					NSWorkspace::sharedWorkspace().openURL(&url);
+				},
+			Change::Models(action) => text_recognition::change(action, self.commands.clone()),
+			Change::TryCapture =>
+				if self.commands.try_send(Command::Capture).is_ok() {
+					self.dismiss_getting_started();
+					h.close();
+				},
+			Change::DismissGuide => self.dismiss_getting_started(),
+			#[cfg(debug_assertions)]
+			Change::Layout(pane, height) => {
+				if let Some(layout) = &mut self.preview_layout {
+					layout.measured = Some((pane, height));
+				}
+
+				return;
+			},
+			Change::Language(index) => {
+				if index == localization::selected() {
+					return;
+				}
+
+				localization::select(index);
+
+				self.state.message = None;
+
+				h.window.setTitle(&NSString::from_str(t!("Settings")));
+
+				let _ = self.commands.try_send(Command::LanguageChanged);
+			},
+			Change::Choice("updateMode", v) =>
+				if let Some(u) = &self.updater {
+					u.set_mode(match v {
+						"off" => 0,
+						"check" => 1,
+						_ => 2,
+					});
+				},
+			Change::Choice(PREFERENCE, engine) => {
+				dashboard::bool_pref(PREFERENCE, engine == "paddle");
+			},
+			Change::Choice(key, v) => set(key, v),
+			Change::Refresh => {},
+			Change::Switch("login", on) => self.sync_login(h, Some(on)),
+			Change::Switch(key, on) => dashboard::bool_pref(key, on),
+			Change::Number(key, v) =>
+				NSUserDefaults::standardUserDefaults().setDouble_forKey(v, &NSString::from_str(key)),
+		}
+
+		h.changed();
+	}
+
+	fn select_pane(&mut self, pane: Pane, h: &Host<Self>) {
+		if pane == Pane::General {
+			self.state.screen_access = ScreenAccess::read();
+		}
+
+		self.state.section = pane;
+		self.state.recording = false;
+		self.state.message = None;
+
+		h.changed();
+	}
+
+	fn reset(&mut self, host: &Host<Self>) {
+		let prefs = NSUserDefaults::standardUserDefaults();
+
+		if self.state.section == Pane::Capture
+			&& self.shortcuts.borrow_mut().bind(DEFAULT_HOTKEY).is_err()
+		{
+			self.state.message =
+				Some(t!("The default shortcut is unavailable. Your shortcut is unchanged.").into());
+
+			host.changed();
+
+			return;
+		}
+
+		let keys: &[&str] = match self.state.section {
+			Pane::Capture => &[
+				CAPTURE_KEY,
+				"toolbarPlacement",
+				"frozenResizeHandleOrientation",
+				"showAltHintKeycap",
+				CUT_MARKER_KEY,
+			],
+			Pane::Output => &[
+				"outputDirectory",
+				"outputNaming",
+				"outputFilenamePrefix",
+				PNG_COMPRESSION_KEY,
+				FORMAT_KEY,
+				"captureFrameEffectEnabled",
+				"captureFrameBackground",
+				"captureFrameApplicability",
+			],
+			Pane::Appearance => &[
+				"hudGlassEnabled",
+				"hudGlassMode",
+				"hudTint",
+				"hudTintHue",
+				"hudTintSaturation",
+				"hudTintBrightness",
+				ClassicStyle::KEY,
+				"liquidGlassStyle",
+			],
+			_ => return,
+		};
+
+		for key in keys {
+			prefs.removeObjectForKey(&NSString::from_str(key));
+		}
+
+		if self.state.section == Pane::Capture {
+			let _ = self.commands.try_send(Command::ShortcutsChanged);
+		}
+
+		self.state.message = None;
+
+		host.changed();
 	}
 }
 
@@ -325,6 +550,34 @@ impl Drop for Settings {
 				.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 		}
 	}
+}
+
+impl Content for Settings {
+	fn sync(&mut self, _: &Host<Self>) {
+		self.state.revision += 1;
+		self.state.chord = self.shortcuts.borrow().active_chord();
+		self.state.shortcut_error = self.shortcuts.borrow().capture.err();
+		self.state.updates = self.updater.as_ref().map(Updater::mode);
+		self.state.operation = text_recognition::operation();
+
+		self.ui.publish(self.state.clone());
+	}
+}
+
+#[derive(Clone, PartialEq)]
+struct Snapshot {
+	revision: u64,
+	section: Pane,
+	getting_started: bool,
+	screen_access: ScreenAccess,
+	recording: bool,
+	message: Option<String>,
+	shortcut_error: Option<ShortcutError>,
+	chord: Option<String>,
+	example_timestamp: String,
+	updates: Option<&'static str>,
+	login: Option<SMAppServiceStatus>,
+	operation: Operation,
 }
 
 pub(super) fn screenshot_format() -> ScreenshotFormat {
@@ -350,8 +603,7 @@ pub(super) fn show_cut_marker() -> bool {
 }
 
 pub(super) fn show(
-	cx: &mut App,
-	existing: &mut Option<WindowHandle<Settings>>,
+	existing: &mut Option<Rc<Host<Settings>>>,
 	pane: Option<Pane>,
 	force_guide: bool,
 	shortcuts: Rc<RefCell<Shortcuts>>,
@@ -360,43 +612,38 @@ pub(super) fn show(
 ) {
 	let guide =
 		force_guide || pane.is_none_or(|pane| pane == Pane::General) && onboarding::pending();
+	let focus = |host: &Host<Settings>| {
+		let app = NSApplication::sharedApplication(host::main_thread());
+
+		app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+		app.activate();
+		host.window.makeKeyAndOrderFront(None);
+	};
 
 	if let Some(handle) = existing
 		&& handle
-			.update(cx, |settings, w, cx| {
+			.call(|settings, h| {
 				if guide {
-					settings.show_getting_started(cx);
+					settings.show_getting_started(h);
 				} else if let Some(pane) = pane {
-					settings.select_pane(pane, cx);
+					settings.select_pane(pane, h);
 				}
-
-				w.activate_window();
 			})
 			.is_ok()
 	{
-		cx.activate(true);
+		focus(handle);
 
 		return;
 	}
-	if let Some(m) = MainThreadMarker::new() {
-		NSApplication::sharedApplication(m)
-			.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-	}
 
 	let section = if guide { Pane::General } else { pane.unwrap_or_else(Pane::last_selected) };
+	let handle = open_settings(shortcuts, commands.clone(), updater, section, guide);
 
-	match open_settings(cx, shortcuts, commands, updater, section, true) {
-		Ok(handle) => {
-			if guide {
-				let _ = handle.update(cx, |settings, _, cx| settings.show_getting_started(cx));
-			}
+	handle.notify_on_close(&commands);
 
-			*existing = Some(handle);
-		},
-		Err(e) => tracing::error!(%e,"Cannot open settings"),
-	}
+	focus(&handle);
 
-	cx.activate(true);
+	*existing = Some(handle);
 }
 
 fn shortcut_error(error: Error) -> ShortcutError {
@@ -410,106 +657,70 @@ fn shortcut_error(error: Error) -> ShortcutError {
 }
 
 fn open_settings(
-	cx: &mut App,
 	shortcuts: Rc<RefCell<Shortcuts>>,
 	commands: Sender<Command>,
 	updater: Option<Updater>,
 	section: Pane,
-	front: bool,
-) -> gpui::Result<WindowHandle<Settings>> {
-	let bounds = Bounds::centered(None, gpui::size(gpui::px(690.), gpui::px(430.)), cx);
-
-	cx.open_window(
-		WindowOptions {
-			focus: front,
-			show: front,
-			is_resizable: false,
-			window_background: WindowBackgroundAppearance::Opaque,
-			titlebar: Some(TitlebarOptions {
-				title: Some(t!("Settings").into()),
-				appears_transparent: true,
-				traffic_light_position: Some(gpui::point(gpui::px(13.), gpui::px(13.))),
-			}),
-			window_bounds: Some(WindowBounds::Windowed(bounds)),
-			..Default::default()
+	guide: bool,
+) -> Rc<Host<Settings>> {
+	let native = window::create();
+	let state = Snapshot {
+		revision: 0,
+		section,
+		getting_started: guide,
+		screen_access: ScreenAccess::read(),
+		recording: false,
+		message: None,
+		shortcut_error: shortcuts.borrow().capture.err(),
+		chord: shortcuts.borrow().active_chord(),
+		example_timestamp: platform::filename_timestamp(),
+		updates: updater.as_ref().map(Updater::mode),
+		login: None,
+		operation: text_recognition::operation(),
+	};
+	let (tx, rx) = async_channel::unbounded();
+	let ui = Surface::new(
+		(690, 430),
+		false,
+		state.clone(),
+		|app| {
+			widgets::register(app);
+			controls::register(app, tx.clone());
 		},
-		|w, cx| {
-			w.set_window_title(t!("Settings"));
+		{
+			let tx = tx.clone();
 
-			cx.new(|cx| {
-				let focus = cx.focus_handle();
-				let (tx, rx) = async_channel::unbounded();
-				let settings = cx.weak_entity();
-
-				w.on_window_should_close(cx, move |_, cx| {
-					let _ = settings.update(cx, |settings: &mut Settings, _| {
-						settings.dismiss_getting_started();
-					});
-
-					true
-				});
-
-				text_recognition::observe(cx);
-
-				cx.spawn(async move |this, cx| {
-					while let Ok(change) = rx.recv().await {
-						if this
-							.update_in(cx, |s: &mut Settings, w, cx| s.apply_control(change, w, cx))
-							.is_err()
-						{
-							break;
-						}
-					}
-				})
-				.detach();
-				cx.observe_window_activation(w, |settings: &mut Settings, w, cx| {
-					let refresh = if w.is_window_active() {
-						if settings.section == Pane::General {
-							// The user may have fixed the login item in System Settings.
-							settings.message = None;
-							settings.screen_access = dashboard::ScreenAccess::read();
-						}
-
-						matches!(settings.section, Pane::General | Pane::About)
-					} else if mem::take(&mut settings.recording) {
-						settings.message = None;
-
-						true
-					} else {
-						false
-					};
-
-					if refresh {
-						cx.notify();
-					}
-				})
-				.detach();
-
-				w.focus(&focus, cx);
-				Settings {
-					updater,
-					commands,
-					shortcuts,
-					recording: false,
-					focus,
-					message: None,
-					section,
-					getting_started: false,
-					#[cfg(debug_assertions)]
-					preview_layout: None,
-					screen_access: dashboard::ScreenAccess::read(),
-					controls: Controls::new(tx.clone()),
-					example_timestamp: platform::filename_timestamp(),
-					widgets: widgets::Widgets::new(tx),
-					swatches: Default::default(),
-					motion: Default::default(),
-					hovered: None,
-					pressed: None,
-					dark: false,
-				}
-			})
+			move |state| dashboard::root(state, tx.clone())
 		},
-	)
+	);
+	let view = ui.view();
+
+	native.setContentView(Some(&view));
+
+	window::place_buttons(&native);
+
+	let host = Host::new(native, view, |h| Settings {
+		commands,
+		updater,
+		shortcuts,
+		state,
+		ui,
+		login_pending: false,
+		_events: window::Events::install(h),
+		#[cfg(debug_assertions)]
+		preview_layout: None,
+	});
+
+	host.run(async move |listener| {
+		while let Ok(change) = rx.recv().await {
+			if listener.call(|s, h| s.apply_control(change, h)).is_err() {
+				break;
+			}
+		}
+	})
+	.detach();
+
+	host
 }
 
 fn set(key: &str, value: &str) {

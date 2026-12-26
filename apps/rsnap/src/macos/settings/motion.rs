@@ -1,133 +1,165 @@
-//! Sample interrupted transitions from their displayed value on the next redraw.
-use std::{cell::RefCell, collections::HashMap, time::Instant};
+//! Every track runs on the NSH surface's display link. Retargeting starts
+//! at the presentation value, even if the last transition is in flight.
+use std::{
+	cell::{Cell, RefCell},
+	collections::HashMap,
+	rc::Rc,
+};
 
-use gpui::Window;
-use objc2_app_kit::NSWorkspace;
+use nsh_core::prelude::{
+	self, AnimatedValue, Curve, EaseMode, Easing, Element as _, Interactive as _, MouseEvent,
+	ParentElement as _, Styled as _, View,
+};
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
-pub(super) enum Track {
-	Pointer,
-	Selection,
-}
+use crate::macos::settings::{Pane, dashboard};
 
+const DURATION: f32 = 160.;
+const CURVE: Easing = Easing::Curve(Curve::Cubic, EaseMode::Out);
+
+// A dashboard refresh replaces the dynamic region. Keep tracks under the
+// window's root owner so a change of page does not dispose their nodes.
 pub(super) struct Motion {
-	clock: Instant,
-	reduce: bool,
-	page: Tween,
-	tracks: RefCell<HashMap<(&'static str, Track), Tween>>,
+	owner: nsh_core::element::Owner,
+	section: Cell<Option<Pane>>,
+	page: AnimatedValue,
+	tracks: RefCell<HashMap<&'static str, (f32, AnimatedValue)>>,
+	pointers: RefCell<HashMap<&'static str, Rc<Pointer>>>,
 }
 impl Motion {
-	pub fn change_page(&mut self) {
-		self.page = Tween { from: 0.62, to: 1., start: Instant::now() };
-
-		self.tracks.get_mut().retain(|&(_, k), _| k != Track::Pointer);
-	}
-
-	pub fn frame(&mut self) {
-		self.clock = Instant::now();
-		self.reduce = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
-	}
-
-	pub fn moving(&self) -> bool {
-		!self.reduce
-			&& (self.page.value(self.clock) != 1.
-				|| self.tracks.borrow().values().any(|t| t.value(self.clock) != t.to))
-	}
-
-	pub fn schedule(&self, window: &Window) {
-		if self.moving() {
-			window.request_animation_frame();
-		}
-	}
-
-	pub fn page(&self) -> f32 {
-		if self.reduce { 1. } else { self.page.value(self.clock) }
-	}
-
-	pub fn value(&self, k: &'static str, track: Track, target: f32) -> f32 {
-		let mut tracks = self.tracks.borrow_mut();
-		let tween = tracks.entry((k, track)).or_insert(Tween {
-			from: target,
-			to: target,
-			start: self.clock,
-		});
-
-		tween.aim(target, self.clock);
-
-		if self.reduce { target } else { tween.value(self.clock) }
-	}
-}
-
-impl Default for Motion {
-	fn default() -> Self {
-		let clock = Instant::now();
-
+	pub fn new() -> Self {
 		Self {
-			clock,
-			reduce: false,
-			page: Tween { from: 1., to: 1., start: clock },
+			owner: nsh_core::element::Owner::current(),
+			section: Cell::new(None),
+			page: prelude::animated_value(1.),
 			tracks: RefCell::default(),
+			pointers: RefCell::default(),
 		}
+	}
+
+	pub fn page(&self, pane: Pane) -> AnimatedValue {
+		if self.section.replace(Some(pane)).is_some_and(|old| old != pane) {
+			for pointer in self.pointers.borrow().values() {
+				pointer.over.set(false);
+				pointer.pressed.set(false);
+				pointer.amount.set(0.);
+			}
+
+			self.page.set(0.62);
+
+			aim(&self.page, 1.);
+		}
+
+		self.page
+	}
+
+	pub fn selection(&self, key: &'static str, target: f32) -> AnimatedValue {
+		let mut tracks = self.tracks.borrow_mut();
+		let (last, value) = tracks
+			.entry(key)
+			.or_insert_with(|| (target, self.owner.run(|| prelude::animated_value(target))));
+
+		if *last != target {
+			*last = target;
+
+			aim(value, target);
+		}
+
+		*value
+	}
+
+	fn pointer(&self, id: &'static str) -> Rc<Pointer> {
+		self.pointers
+			.borrow_mut()
+			.entry(id)
+			.or_insert_with(|| {
+				Rc::new(Pointer {
+					over: Cell::new(false),
+					pressed: Cell::new(false),
+					amount: self.owner.run(|| prelude::animated_value(0.)),
+				})
+			})
+			.clone()
+	}
+
+	pub fn hover(&self, id: &'static str) -> AnimatedValue {
+		self.pointer(id).amount
+	}
+
+	pub fn interactive(&self, id: &'static str, button: View, dark: bool) -> View {
+		let enter = self.pointer(id);
+		let leave = enter.clone();
+		let press = enter.clone();
+		let release = enter.clone();
+
+		button
+			.key(id)
+			.relative()
+			.cursor_pointer()
+			.child(
+				prelude::view()
+					.absolute()
+					.left(prelude::px(0.))
+					.top(prelude::px(0.))
+					.size_full()
+					.rounded(prelude::px(7.))
+					.bg(dashboard::ink_for_theme(dark, 27))
+					.bind_opacity(&enter.amount),
+			)
+			.on_mouse_enter(move |_: &MouseEvent| {
+				enter.over.set(true);
+				enter.refresh();
+			})
+			.on_mouse_leave(move |_: &MouseEvent| {
+				leave.over.set(false);
+				leave.refresh();
+			})
+			.on_press_down(move || {
+				press.pressed.set(true);
+				press.refresh();
+			})
+			.on_press_up(move || {
+				release.pressed.set(false);
+				release.refresh();
+			})
 	}
 }
 
-struct Tween {
-	from: f32,
-	to: f32,
-	start: Instant,
+struct Pointer {
+	over: Cell<bool>,
+	pressed: Cell<bool>,
+	amount: AnimatedValue,
 }
-impl Tween {
-	fn value(&self, now: Instant) -> f32 {
-		let t = (now.saturating_duration_since(self.start).as_secs_f32() / 0.16).min(1.);
-
-		self.to + (self.from - self.to) * (1. - t).powi(3)
+impl Pointer {
+	fn refresh(&self) {
+		aim(&self.amount, emphasis(self.over.get(), self.pressed.get()));
 	}
+}
 
-	fn aim(&mut self, to: f32, now: Instant) {
-		if self.to != to {
-			self.from = self.value(now);
-			self.to = to;
-			self.start = now;
-		}
+fn aim(track: &AnimatedValue, target: f32) {
+	if prelude::reduce_motion() {
+		track.set(target);
+	} else {
+		drop(track.timing(target, DURATION, CURVE));
+	}
+}
+
+fn emphasis(over: bool, pressed: bool) -> f32 {
+	if pressed {
+		1.
+	} else if over {
+		0.46
+	} else {
+		0.
 	}
 }
 
 #[cfg(test)]
 mod tests {
-	use std::time::Duration;
-
-	use crate::macos::settings::motion::{Motion, Track};
-
 	#[test]
-	fn reversing_a_transition_starts_at_the_displayed_value() {
-		let value = |m: &Motion, target| m.value("button", Track::Pointer, target);
-		let mut motion = Motion::default();
-
-		assert_eq!(value(&motion, 0.), 0.);
-		assert_eq!(value(&motion, 1.), 0.);
-
-		motion.clock += Duration::from_millis(40);
-
-		let halfway = value(&motion, 1.);
-
-		assert!(halfway > 0. && halfway < 1.);
-		assert_eq!(value(&motion, 0.), halfway);
-
-		motion.clock += Duration::from_millis(160);
-
-		assert_eq!(value(&motion, 0.), 0.);
-		assert!(!motion.moving());
-	}
-
-	#[test]
-	fn reduced_motion_shows_the_selected_state_immediately() {
-		let mut motion = Motion { reduce: true, ..Default::default() };
-
-		motion.change_page();
-		motion.value("button", Track::Selection, 0.);
-
-		assert_eq!(motion.value("button", Track::Selection, 1.), 1.);
-		assert_eq!(motion.page(), 1.);
-		assert!(!motion.moving());
+	fn pointer_emphasis_tracks_enter_drag_and_release() {
+		assert_eq!(super::emphasis(false, false), 0.);
+		assert_eq!(super::emphasis(true, false), 0.46);
+		assert_eq!(super::emphasis(true, true), 1.);
+		assert_eq!(super::emphasis(false, true), 1.);
 	}
 }

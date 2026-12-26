@@ -43,8 +43,15 @@ objc2::define_class!(
 	unsafe impl NSObjectProtocol for Output {}
 	unsafe impl SCStreamOutput for Output {
 		#[unsafe(method(stream:didOutputSampleBuffer:ofType:))]
-		unsafe fn receive(&self,_stream:&SCStream, sample:&CMSampleBuffer,kind:SCStreamOutputType) {
-			if kind==SCStreamOutputType::Screen && let Some(image)=unsafe{sample.image_buffer()} {
+		unsafe fn receive(
+			&self,
+			_stream: &SCStream,
+			sample: &CMSampleBuffer,
+			kind: SCStreamOutputType,
+		) {
+			if kind == SCStreamOutputType::Screen
+				&& let Some(image) = unsafe { sample.image_buffer() }
+			{
 				let frame = match &self.ivars().source {
 					Source::Desktop => {
 						let Some(tick) = display_tick(sample) else { return };
@@ -59,7 +66,7 @@ objc2::define_class!(
 							pixels.display_time = display_time(sample);
 						}
 						StreamFrame::Pointer(Arc::new(pixels), rect)
-					}
+					},
 				};
 				self.ivars().publish(frame);
 			}
@@ -234,7 +241,7 @@ pub(super) struct LiveFeed {
 	started: Receiver<Result<(), String>>,
 }
 // The stream is constructed on the ScreenCaptureKit callback queue and moved once
-// to the GPUI owner. Only that owner reads its output and initiates stop.
+// to the AppKit owner. Only that owner reads its output and initiates stop.
 unsafe impl Send for LiveFeed {}
 
 impl LiveFeed {

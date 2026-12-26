@@ -11,15 +11,15 @@ use std::{
 };
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
-use gpui::AsyncApp;
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGEvent, CGPreflightScreenCaptureAccess};
 use objc2_quartz_core::CACurrentMediaTime;
+use smol::Timer;
 
 use crate::macos::{
-	capture,
+	capture, host,
 	material::window_test::{
 		WIDTH,
 		bench::{self, compare::TRACE_Y, input::Replay},
@@ -32,25 +32,24 @@ use rsnap_capture_core::HostEvent;
 
 const INITIAL_X: i32 = 16;
 
-pub(super) async fn run(cx: &mut AsyncApp) -> Result<()> {
+pub(super) async fn run() -> Result<()> {
 	let dir = PathBuf::from(env::args_os().nth(3).ok_or_eyre("Missing startup output directory")?);
 
 	fs::create_dir_all(&dir)?;
 
 	let expanded = env::args().any(|arg| arg == "--expanded");
-	let clock = cx.background_executor().clone();
 	let mtm = MainThreadMarker::new().ok_or_eyre("Missing app main thread")?;
 	let runs = if env::args().any(|arg| arg == "--first-only") { 1 } else { 3 };
 
 	// Compare the first shortcut in an idle process separately from an immediate launch.
 	if env::args().any(|arg| arg == "--settled") {
-		clock.timer(Duration::from_millis(750)).await;
+		Timer::after(Duration::from_millis(750)).await;
 	}
 
 	for run in 0..runs {
-		measure_startup(cx, &dir, mtm, expanded, run).await?;
+		measure_startup(&dir, mtm, expanded, run).await?;
 
-		clock.timer(Duration::from_millis(150)).await;
+		Timer::after(Duration::from_millis(150)).await;
 	}
 
 	Ok(())
@@ -96,13 +95,11 @@ fn write_motion_trace(
 }
 
 async fn measure_startup(
-	cx: &mut AsyncApp,
 	dir: &Path,
 	mtm: MainThreadMarker,
 	expanded: bool,
 	run: usize,
 ) -> Result<()> {
-	let clock = cx.background_executor().clone();
 	let start = CACurrentMediaTime();
 
 	eyre::ensure!(CGPreflightScreenCaptureAccess(), "Screen Recording unavailable");
@@ -110,15 +107,15 @@ async fn measure_startup(
 	let (frame, prepare) = capture::begin_selection(mtm).map_err(Error::msg)?;
 	let monitor = frame.monitor;
 	let metadata = CACurrentMediaTime();
-	let overlay = bench::open_overlay(cx, frame, false)?;
+	let overlay = &*bench::open_overlay(frame, false)?;
 	let opened = CACurrentMediaTime();
 	let frame = prepare.await.map_err(Error::msg)?;
 	let ready = CACurrentMediaTime();
 
-	overlay.update(cx, |v, _, _| v.prepare_selection(frame, None)).map_err(Error::msg)?;
+	overlay.call(|v, _| v.prepare_selection(frame, None)).map_err(Error::msg)?;
 
 	let before = CGEvent::location(CGEvent::new(None).as_deref());
-	let (native, first) = bench::present_overlay(cx, overlay, false)?;
+	let (native, first) = bench::present_overlay(overlay, false)?;
 	let attached = CACurrentMediaTime();
 	let point = hover::position(&native, monitor);
 
@@ -129,17 +126,17 @@ async fn measure_startup(
 	let output = Arc::new(Mutex::new(Vec::<(f64, i32)>::new()));
 	let frames = output.clone();
 	let id = native.windowNumber() as u32;
-	let recording = cx.spawn(async move |_| record_markers(id, frames).await);
-	let input = Replay::new(cx, overlay, monitor)?;
+	let recording = host::on_main(record_markers(id, frames));
+	let input = Replay::new(overlay, monitor)?;
 
 	display_clock::start_trace();
 
 	overlay
-		.update(cx, |v, w, cx| {
+		.call(|v, h| {
 			v.benchmark_marks();
 
 			if expanded {
-				v.dispatch(HostEvent::ToggleLoupe, w, cx);
+				v.dispatch(HostEvent::ToggleLoupe, h);
 			}
 		})
 		.map_err(Error::msg)?;
@@ -148,7 +145,7 @@ async fn measure_startup(
 	let rate = 2 * hz;
 	let motion = CACurrentMediaTime();
 	let send = input.independent_sender();
-	let emitter = clock.spawn(async move {
+	let emitter = smol::unblock(move || {
 		let mut inputs = Vec::with_capacity(3 * rate);
 
 		for step in 0..3 * rate {
@@ -166,16 +163,16 @@ async fn measure_startup(
 	let mut first_color = None;
 
 	while CACurrentMediaTime() < motion + 3. && first_color.is_none() {
-		clock.timer(Duration::from_millis(4)).await;
+		Timer::after(Duration::from_millis(4)).await;
 
-		if overlay.read_with(cx, |v, _| v.benchmark_hud().1.is_some()).map_err(Error::msg)? {
+		if overlay.call(|v, _| v.benchmark_hud().1.is_some()).map_err(Error::msg)? {
 			first_color = Some(CACurrentMediaTime());
 		}
 	}
 
 	let inputs = emitter.await?;
 
-	clock.timer(Duration::from_millis(60)).await;
+	Timer::after(Duration::from_millis(60)).await;
 
 	let recorder = recording.await?;
 
@@ -204,7 +201,7 @@ async fn measure_startup(
 		native.backingScaleFactor()
 	);
 
-	overlay.update(cx, |_, w, _| w.remove_window()).map_err(Error::msg)?;
+	overlay.call(|_, h| h.close()).map_err(Error::msg)?;
 
 	Ok(())
 }

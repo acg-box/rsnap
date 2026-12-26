@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:69a1c7810dac32209af35c098b59068f0f4b46938161c2b15cbd5d9ac4fe6dd1",
+  "pageVersion": "sha256:94e3122bf29f341c36f9e43930cd943e380094a28119e7bcf917eec1c4817897",
   "claims": [
     {
       "id": "claim_f0163ab703494f0eb37d8f8ccf8d153b",
@@ -11,7 +11,7 @@
           "version": "repo-file-v1:sha256:47b5a21091bf6ab4e7b13be0227bf8ead582a9cb04399c857c4e397005ba3c9a"
         },
         {
-          "resource": "repo://tools/rsnap-perf/src/main.rs#L20-L35",
+          "resource": "repo://tools/rsnap-perf/src/main.rs#L19-L34",
           "version": "repo-lines-v1:sha256:44c67db2f9ee70a1e4810e1238919bed5b798fb1099d639b4ae4d2218a7b0c00:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZDRkNjlkMTEwNDNjNmNkOTNjNGJjNmE5YWQ1YjRlODExZDgyNzdkOTI0NTVlZTZkMWU2NjY0MGU5ZWI1M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMTIyNGQzOTRmMDEzNjNjYzA1YmIyN2YwMTRmNmVkZTE3Y2NiZDNiMGZiMDdmNWVmY2M3YWUwMDFjNWU0Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3MjdlMTRkYmJmNDU4NDFkNjVhYjJmMDg3MDE0YThiZWVmMjJlZmQyM2NmYmQ5MjYxZDRkNjhkZDk1ODkzZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVjOTc4MjU3Zjc4ZWI3YTNjNWQyNTQwZDI2YmY4NGY1YTY5MDZhYjQ5MDk1NWFlYTllYmY1MDJkYmI4YWZlMmMifQ"
         }
       ]
@@ -31,14 +31,42 @@
       "statement": "The Rust HUD acceptance suite checks Quick Screenshot, live capture, the expanded loupe, and both Liquid Glass styles using app test windows.",
       "evidence": [
         {
-          "resource": "repo://scripts/compare-hud-macos.ts#L39-L73",
-          "version": "repo-lines-v1:sha256:0fa0e3d53fda82b295d4a8d1a7aa08956ee41754b088c24e386c7f8a954f6023:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1YjQ1ZjZlYjYzMjViZmEwNzIxYWFmNDU4ZTMyZTEwMGUyZGRhZTM3YjJiOTgyMjc3MDdjZjRmYWE2NmQwZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1OWU1ODA5OGZhYTBkZGMxOWVhNTIyYjQwMDk0ODJmMzI5NzlmZGE5MTZjNTgyOTEyZTlhMTlhYTJjOWI1M2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxOGQ1MjA4MmYyMGYzNjE0YjJhYjdkMGY3NWQ0Zjk3YTA1ZTUwZjQ5NTc0NjZiNzY2NDE5NWU1ZGRlZWQ4YjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzNWM1ODcyOTNiYTI4NjRhYTQwYzZiMzRkOTA4NTY3NGZkMWFiODY5MjBiMGJiNDBlOGVhNzMxZjNiNDRlNDUifQ"
+          "resource": "repo://scripts/compare-hud-macos.ts#L39-L75",
+          "version": "repo-lines-v1:sha256:6c785fe9060a7592eec3ef1b36f4dc92a703983abb2a3126cb1a30c250b1097e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1YjQ1ZjZlYjYzMjViZmEwNzIxYWFmNDU4ZTMyZTEwMGUyZGRhZTM3YjJiOTgyMjc3MDdjZjRmYWE2NmQwZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmZmNmZmFkZWEzNWYzYjk1NDhlMzc2YzhlYjZhZWJmYTMwMTNkNTNlNzFkY2Q2NDU1NjFiZWVjY2UxMzYyMTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyOTI0MmFjZmY2YzQ1NDY2MzEwMTVjYzUxYWEzNzdlY2MzN2QxZjc4NTMxZmY1YjhjNWY5MTQ0MmM4ZjExYjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhMzQ0MjJmNDFmNTZmMThmY2MxNjhhYjMxNWIzODkzOWQ4YzkwOGM3YjU5Mzk1NWFkMmQyYzkxMmI2MTZhYzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7e34396babcb43deaf844a6a603bc3a7",
+      "statement": "The appearance test checks that the editor and Settings have focus and verifies the Pen palette and the selected Settings pane.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L139-L177",
+          "version": "repo-lines-v1:sha256:f6a98e904a70fc539cb21122510f6243bfd5131c4b9f8fd00cbf0d7e41570f86:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczYzg0Y2ZkM2ZlNzFlMTg5MWQ1ZTNiYTQ2YmQzN2ZkN2Y2NGY2Mjg0MGZhZGE4ZGQxMDU0OTU1OTViM2UyYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MjA0NWNlZTUxZDM3YmExMzI3MjliZWYzYzFjNWU2MTAwNzc2MmQwNDcwZDc4NDIxZWE5ZjJmZjk4MThhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmMjkxMTgyNDBhMjBhZmY5NzBlNTBhMDkxOGZmMGNmYWIzMjlhNGIzNDlmMjY2Y2JiY2M2Yzc4Y2U1NGNmMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3NGNkNjZkYWQ1ZDY3MmNiYjg5NDhjMGE0ODc3ZjVlMThkZTY2MTc3OWQzMzQxNTY4MjlhMjU3ZDIyMDU4YTgifQ"
+        },
+        {
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L194-L214",
+          "version": "repo-lines-v1:sha256:ddbcef356faa414b1d307aae468aaa64666b8f35a8411c6619bcd98452865cab:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxZDNjNTcyMGYxZTVkZmVmN2M3OWExODI4ZjAxM2MwNzJiN2I0MWNlZWEyODNkZWYyY2U1ZmViY2FiNGFjZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyYzAxN2ExNTViN2ViMDY1ZTJiZTJmMDRlOWE3OWMxNjdhZTEyYmQ1NGNiMTE0MzFmZWIzYjc2NzM2M2M4Y2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1OWQwZGEyNGQ5OTFlNTk1OTQwYzgyMzBkMjA4Y2JhNjQ2MWY4YjE2NGFlNzQxMzBiZTE0YzMzZDRjNDVjNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlOGE0MmViOTM4ZmQ4YzVlOGViZDY1NThlOGUzMjQ0NjM2YjgyNzgyNTIzMDVjMmU2NmY1NDc0ZDI0YmQzZjIifQ"
+        },
+        {
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L45-L77",
+          "version": "repo-lines-v1:sha256:ae683927802343db5a53f4bcc2f97e6a2ce952c75418b41acc1190e6ee23de9e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4MWExMGM1ODVhZTUyZTM0NWJhYjJjMTUzMTJiYWRlMTVhNTU0M2JjMTY0NTFiOWRmZGMyMzI2OWI3MTIxYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkODIwNjdlNTUwYjE4MDhkNmQ1OWE4MjNmYWQ4ODk0YmQ5MjEzYTIxMTcwM2U4NzJkYjhlNDkyNGU3OWUyMTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkYjE4NGI3MDc1NmU0MzNlYjg4ZTlhZTA3YzA5OTAxY2NhNWU4MzA1OWIxZjkyOGI0MDg1YzNkY2Y2NzliZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1MjMzYmE4MGFhN2YyOTdjM2I1ZjFiZGE2YTk4YmRkMmQ5MWUxOTk5MjJhYTNjNTg4NzZmZmFkOGIwYTJkNzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ec77924cd30b4d04a9670877da8a1d24",
+      "statement": "The portable stitcher includes tests for jumps within stored content and ambiguous matches.",
+      "evidence": [
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L826-L887",
+          "version": "repo-lines-v1:sha256:820efcb1fa0f064a98bff41ee77a93b84a02471603ab6ec55eab0cc0a5891f26:eyJzZWxlY3RlZExpbmVDb3VudCI6NjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhNTFmODY3ZTg1OWFmOTEzMTE4YTA5OGVlNzFlMjE2MGMzNDkzODY3ZmY3MDhjOGRlNzAyNjE3NTQzYTQyZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwODJhZmMzZTFkMmY0ODY0MDA4MDZhZTVlMDQ4ZGQ2YTY5NDRiOGQ5MDExODI4NmUwYTg3MzllMjYzYjIzNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViNTNhMmNhNGMwZDE0MGE3ODc4NjIwNzBmM2JlNzllMTcxNmM2M2U2MjkyZWMzZTdjOGQ5MTYyYzNkNzE1MDMifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-07T16:43:02.397Z"
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-25T19:11:18.493Z"
   }
 }

@@ -137,9 +137,11 @@ impl Source {
 			colors.insert((rgb.r, rgb.g, rgb.b));
 
 			if let Some(live) = feed {
+				let actual = live.pointer_sample(self.monitor, x as f32 + 0.5, TRACE_Y, None).0;
+
 				eyre::ensure!(
-					live.pointer_sample(self.monitor, x as f32 + 0.5, TRACE_Y, None).0 == Some(rgb),
-					"Live and frozen sources differ at trace x={x}"
+					actual == Some(rgb),
+					"Live and frozen sources differ at trace x={x}: live {actual:?}, frozen {rgb:?}"
 				);
 			}
 		}

@@ -4,11 +4,17 @@ title: Rsnap OpenWiki Quickstart
 description: Canonical entry point for Rsnap repository knowledge, routing readers by authority class to specifications, runbooks, references, decisions, research provenance, and drift evidence.
 tags: [rsnap, routing, openwiki]
 verified:
-  - by: openwiki/0.10.0
-    at: 2026-12-18T09:51:49.382Z
+  - by: openwiki/0.11.0
+    at: 2026-12-25T19:11:18.493Z
 sources:
+  - id: openwiki-source-8037e2358a2c4f9b2c722a11
+    resource: repo://AGENTS.md
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
+  - id: openwiki-source-6720d39e4143cffb40ffc6c3
+    resource: repo://apps/rsnap/src/macos.rs
+  - id: openwiki-source-bde71453f1571db2010370d0
+    resource: repo://apps/rsnap/src/macos/surface.rs
   - id: openwiki-source-651d1fb6c9e49916a916ab51
     resource: repo://Cargo.toml
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
@@ -23,11 +29,11 @@ sources:
     resource: repo://scripts/build-macos.ts
   - id: openwiki-source-31d9daf46116d19a8dfcb1b8
     resource: repo://tools/rsnap-perf/Cargo.toml
-generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
+generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
 ---
 # Rsnap OpenWiki Quickstart
 
-Rsnap is a macOS screenshot app built with Rust and GPUI. The app in `apps/rsnap` uses macOS frameworks for capture, input, and window management. The `packages/rsnap-capture-core` library owns portable selection, annotation, and image operations. Developer performance cases run from `tools/rsnap-perf`.
+Rsnap is a Rust screenshot app for macOS. `apps/rsnap` uses NativeShell (NSH) for the toolbar and Settings. AppKit owns the windows, input and glass effects. The capture canvas presents Core Animation layers. `packages/rsnap-capture-core` owns portable selection, annotation and image operations. Developer performance cases run from `tools/rsnap-perf`.
 
 ## Authority order
 
@@ -72,7 +78,7 @@ cargo make check
 
 The combined task runs `typecheck`, `lint`, `fmt` and `test`. Run `cargo make lint` for automatic fixes and `cargo make fmt` for formatting. Review the diff before you commit. Use `cargo make check-deps` for the separate dependency checks.
 
-To verify the signed macOS app and its resources, use the development signing identity and run the following commands.
+Use a development signing identity for these staging checks. To replace an installed app, follow the [local installation rules](../AGENTS.md#local-macos-installations) and keep the release identity.
 
 ```sh
 cargo make test-macos-native-host-stage

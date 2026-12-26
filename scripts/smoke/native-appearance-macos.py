@@ -19,6 +19,7 @@ spec = importlib.util.spec_from_file_location("edges", HERE / "native-drag-edges
 edges = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(edges)
 SECTIONS = ("appearance", "capture", "output", "permissions", "about")
+SIDEBAR = ("permissions", "appearance", "capture", "output", "about")
 
 
 def stop(processes):
@@ -41,6 +42,14 @@ def snapshot(output, name, area):
     subprocess.run(["/usr/sbin/screencapture", "-x", "-R" + area, output / (name + ".png")], check=True)
 
 
+def require_focus(pid):
+    # macOS dims Clear glass when another app takes focus. An inactive
+    # toolbar cannot serve as a reference for the active editor.
+    script = 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier'
+    if int(subprocess.check_output(["osascript", "-l", "JavaScript", "-e", script])) != pid:
+        raise RuntimeError("Rsnap lost focus during the comparison.")
+
+
 def overlays(app, processes, prefs, probe, output):
     display, events, process = edges.start_session(app, processes, prefs, ["scroll-background"], probe)
     mouse(probe, "waypoints", 400, 220)
@@ -53,10 +62,18 @@ def overlays(app, processes, prefs, probe, output):
     edges.await_match(events, rf"captureID={cap} event=capture_timing\.frozen_first_display_handoff ")
     mouse(probe, "waypoints", 235, 445)
     snapshot(output, "selection", "260,63,504,410")
-    mouse(probe, "click-point", 389, 404)
+    require_focus(events.host.pid)
+    mouse(probe, "click-point", 376, 404)
     mouse(probe, "waypoints", 235, 445)
     snapshot(output, "annotation", "260,55,504,420")
-    edges.system_events(f"tell {process}\nset frontmost to true\nkey code 53\nend tell")
+    require_focus(events.host.pid)
+    # A click in the gap between tools would compare the same toolbar twice.
+    width, height, channels, rows = png_rgb_rows(output / "annotation.png")
+    palette = rows[round(379 * height / 420)]
+    red = round(240 * width / 504) * channels
+    if palette[red] - palette[red + 1] < 60:
+        raise RuntimeError("The red swatch is missing from the Pen options.")
+    edges.system_events(f"tell {process} to key code 53")
     edges.await_match(events, rf"captureID={cap} event=capture\.teardown ")
     return display
 
@@ -83,7 +100,7 @@ def settings_window(pid):
         for row in visible_windows():
             bounds = row["kCGWindowBounds"]
             if (row.get("kCGWindowOwnerPID") == pid and row["kCGWindowLayer"] == 0
-                    and ((bounds["Width"] == 690 and bounds["Height"] == 380)
+                    and ((bounds["Width"] == 690 and bounds["Height"] in (380, 430))
                          or (610 <= bounds["Width"] <= 630 and 300 <= bounds["Height"] <= 440)
                          or (710 <= bounds["Width"] <= 730 and 500 <= bounds["Height"] <= 550))):
                 return row["kCGWindowNumber"]
@@ -91,10 +108,13 @@ def settings_window(pid):
     raise RuntimeError("The host did not open its Settings window.")
 
 
-def settings_tab_point(wid, section):
+def settings_tab_point(probe, wid, section):
     windows = visible_windows()
     bounds = next(r["kCGWindowBounds"] for r in windows if r["kCGWindowNumber"] == wid)
-    if bounds["Width"] == 690:
+    if bounds["Width"] == 690 and bounds["Height"] == 430:
+        y = bounds["Y"] + 65 + SIDEBAR.index(section) * 30
+        offsets = (74, 24, 125)
+    elif bounds["Width"] == 690:
         # Compare Files and General with the older Output and Permissions pages.
         order = ("capture", "appearance", "output", "permissions", "about")
         y = bounds["Y"] + 66 + order.index(section) * 32
@@ -109,14 +129,26 @@ def settings_tab_point(wid, section):
         offsets = (80, 22, 140, 12)
     for offset in offsets:
         x = bounds["X"] + offset
-        for window in windows:
-            b = window["kCGWindowBounds"]
-            if (window["kCGWindowLayer"] < 2147483630
-                    and b["X"] <= x < b["X"] + b["Width"] and b["Y"] <= y < b["Y"] + b["Height"]):
-                if window["kCGWindowNumber"] == wid:
-                    return x, y
-                break
+        # A transparent system overlay can cover the screen without taking input.
+        hit = subprocess.check_output([probe, "watch-hit", f"{x},{y}", "--once"], timeout=3)
+        if int(hit) == wid:
+            return x, y
     raise RuntimeError("Another window covers the Settings tab.")
+
+
+def check_sidebar(path, section):
+    width, height, channels, rows = png_rgb_rows(path)
+    if width * 430 != height * 690:
+        return  # Older releases have different window and tab layouts.
+    # Check the highlight at the left of each icon, independent of language and accent color.
+    scale = width / 690
+    selected = []
+    for index, pane in enumerate(SIDEBAR):
+        row = rows[round((65 + 30 * index) * scale)]
+        if abs(row[round(11 * scale) * channels] - row[round(4 * scale) * channels]) > 6:
+            selected.append(pane)
+    if selected != [section]:
+        raise RuntimeError(f"Expected {section} to be selected, got {selected} in {path}")
 
 
 def settings(app, processes, prefs, probe, output, display):
@@ -131,13 +163,18 @@ def settings(app, processes, prefs, probe, output, display):
     end repeat""")
     reopen(host.pid)
     wid = settings_window(host.pid)
-    edges.system_events(f"tell {process} to set position of window 1 to {{{int(display[0] * 0.08)},100}}")
+    left = int(display[0] * 0.08)
+    edges.system_events(f"tell {process} to set position of window 1 to {{{left},100}}")
     for section in SECTIONS:
         edges.system_events(f'tell {process} to perform action "AXRaise" of window 1')
-        mouse(probe, "click-point", *settings_tab_point(wid, section))
+        mouse(probe, "click-point", *settings_tab_point(probe, wid, section))
+        # End the hover inside the sidebar. Older hosts can miss a direct exit.
+        mouse(probe, "waypoints", left + 48, 380)
         sleep(0.25)
         path = output / f"settings-{section}.png"
         subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", str(wid), path], check=True)
+        require_focus(host.pid)
+        check_sidebar(path, section)
 
 
 def capture(app, probe, output, classic):

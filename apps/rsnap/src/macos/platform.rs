@@ -11,7 +11,7 @@ use std::{
 use block2::RcBlock;
 use color_eyre::eyre::{self, Result};
 use directories::UserDirs;
-use gpui::{Pixels, Point, Window};
+use nsh_core::element::{self, Point, Points};
 use objc2::{
 	AnyThread as _, MainThreadOnly as _, Message as _,
 	rc::Retained,
@@ -24,7 +24,6 @@ use objc2_app_kit::{
 use objc2_core_graphics::{CGEvent, CGWindowLevelForKey, CGWindowLevelKey};
 use objc2_foundation::{NSDate, NSISO8601DateFormatter, NSString, NSUserDefaults};
 use objc2_quartz_core::CAFrameRateRange;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tempfile::NamedTempFile;
 
 use crate::macos::{export::ScreenshotFormat, overlay::Phase};
@@ -59,12 +58,11 @@ pub(super) struct DragInput {
 }
 impl DragInput {
 	pub fn install(
-		window: &Window,
+		view: &NSView,
 		monitor: MonitorRect,
-		initial_hover: Option<Point<Pixels>>,
-		submit: impl Fn(Point<Pixels>, Phase) + Clone + 'static,
+		initial_hover: Option<Point<Points>>,
+		submit: impl Fn(Point<Points>, Phase) + Clone + 'static,
 	) -> Option<Self> {
-		let view = native_view(window)?;
 		let native = view.window()?;
 		let sampler = initial_hover
 			.and_then(|initial| Sampler::new(native, monitor, initial, submit.clone()))
@@ -156,18 +154,12 @@ impl Drop for UncoalescedMouse {
 	}
 }
 
-/// Allow the screen's current mode to lower its cadence between pointer updates.
+/// Request the active screen's full cadence during motion. The display link
+/// pauses once the final pending change has been applied.
 pub(super) fn frame_rate_range(screen: &NSScreen) -> Option<CAFrameRateRange> {
-	let maximum = screen.maximumFramesPerSecond() as f32;
-	let interval = screen.maximumRefreshInterval();
+	let hz = screen.maximumFramesPerSecond() as f32;
 
-	if maximum <= 0. || interval <= 0. {
-		return None;
-	}
-
-	let minimum = (interval.recip() as f32).min(maximum);
-
-	Some(CAFrameRateRange::new(minimum, maximum, 0.))
+	(hz > 0.).then(|| CAFrameRateRange::new(hz, hz, hz))
 }
 
 pub(super) fn forward_pointer(
@@ -175,7 +167,7 @@ pub(super) fn forward_pointer(
 	monitor: MonitorRect,
 	sampler: Option<&Sampler>,
 	_source: &'static str,
-	submit: &impl Fn(Point<Pixels>, Phase),
+	submit: &impl Fn(Point<Points>, Phase),
 ) -> bool {
 	let Some((point, phase)) = display_pointer(event, monitor) else { return false };
 	let latest = match sampler {
@@ -195,16 +187,6 @@ pub(super) fn forward_pointer(
 	}
 
 	true
-}
-
-pub(super) fn native_view(window: &Window) -> Option<&NSView> {
-	let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window).ok()?.as_raw()
-	else {
-		return None;
-	};
-
-	// GPUI owns this view for the lifetime of the borrowed window.
-	Some(unsafe { handle.ns_view.cast::<NSView>().as_ref() })
 }
 
 pub(super) fn configure_overlay(native: &NSWindow, surface: &NSView) {
@@ -382,7 +364,7 @@ pub(super) fn capture_event(id: u64, event: &str, detail: &str) {
 }
 
 /// Windowless menu bar events and window events both use Quartz display coordinates.
-fn display_pointer(event: &NSEvent, monitor: MonitorRect) -> Option<(Point<Pixels>, Phase)> {
+fn display_pointer(event: &NSEvent, monitor: MonitorRect) -> Option<(Point<Points>, Phase)> {
 	let cg = event.CGEvent()?;
 	let p = CGEvent::location(Some(&cg));
 	let x = (p.x - f64::from(monitor.origin.x)) as f32;
@@ -400,5 +382,5 @@ fn display_pointer(event: &NSEvent, monitor: MonitorRect) -> Option<(Point<Pixel
 		_ => return None,
 	};
 
-	Some((gpui::point(gpui::px(x), gpui::px(y)), phase))
+	Some((element::point(element::px(x), element::px(y)), phase))
 }

@@ -13,22 +13,21 @@ use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 use crate::macos::{
 	selection,
-	settings::{
-		dashboard::{BODY, CONTROL_HEIGHT},
-		widgets::Choices,
-	},
+	settings::dashboard::{BODY, CONTROL_HEIGHT},
 };
 
 objc2::define_class!(
 	#[unsafe(super(NSSegmentedControl))]
 	#[name = "RsnapSegments"]
-	#[ivars=Face]
+	#[ivars = Face]
 	pub(super) struct Segments;
 	impl Segments {
 		#[unsafe(method(keyDown:))]
 		fn key_down(&self, event: &NSEvent) {
-			let modified = NSEventModifierFlags::Command | NSEventModifierFlags::Control
-				| NSEventModifierFlags::Option | NSEventModifierFlags::Shift;
+			let modified = NSEventModifierFlags::Command
+				| NSEventModifierFlags::Control
+				| NSEventModifierFlags::Option
+				| NSEventModifierFlags::Shift;
 			let arrow = match event.keyCode() {
 				123 => -1, // Left arrow
 				124 => 1,  // Right arrow
@@ -36,14 +35,18 @@ objc2::define_class!(
 			};
 
 			if arrow == 0 || event.modifierFlags().intersects(modified) {
-				unsafe { let _: () = objc2::msg_send![super(self), keyDown: event]; }
+				unsafe {
+					let _: () = objc2::msg_send![super(self), keyDown: event];
+				}
 				return;
 			}
 
 			let next = self.selectedSegment() + arrow;
 			if self.isEnabled() && (0..self.segmentCount()).contains(&next) {
 				self.setSelectedSegment(next);
-				unsafe { self.sendAction_to(self.action(), self.target().as_deref()); }
+				unsafe {
+					self.sendAction_to(self.action(), self.target().as_deref());
+				}
 			}
 		}
 	}
@@ -51,7 +54,7 @@ objc2::define_class!(
 
 objc2::define_class!(
 	#[unsafe(super(NSSegmentedCell))]
-	#[name="RsnapSegmentCell"]
+	#[name = "RsnapSegmentCell"]
 	struct SegmentCell;
 	impl SegmentCell {
 		#[unsafe(method(drawWithFrame:inView:))]
@@ -142,15 +145,15 @@ impl Segments {
 		}
 	}
 
-	pub fn new(choices: Choices, index: usize, mtm: MainThreadMarker) -> Retained<Self> {
+	pub fn new(choices: &[String], index: usize, mtm: MainThreadMarker) -> Retained<Self> {
 		let font = NSFont::systemFontOfSize(BODY.into());
 		let attrs =
 			unsafe { NSDictionary::from_slices(&[NSFontAttributeName], &[&*font as &AnyObject]) };
 		let mut left = 0.;
 		let items = choices
 			.iter()
-			.map(|&(_, label)| {
-				let title = NSString::from_str(label());
+			.map(|label| {
+				let title = NSString::from_str(label);
 				let text = unsafe { title.sizeWithAttributes(Some(&attrs)) };
 				let width = (text.width.ceil() + 16.).max(34.);
 				let item = Item { title, text, left, width };
@@ -186,7 +189,7 @@ impl Segments {
 		control
 	}
 
-	pub fn update(&self, position: f32, dark: bool, enabled: bool) -> (f32, f32) {
+	pub fn update(&self, position: f32, dark: bool, enabled: bool) {
 		let state = self.ivars();
 		let previous = (
 			state.position.replace(position),
@@ -197,9 +200,5 @@ impl Segments {
 		if previous != (position, dark, enabled) {
 			NSView::setNeedsDisplay(self, true);
 		}
-
-		let size = self.frame().size;
-
-		(size.width as f32, HEIGHT as f32)
 	}
 }

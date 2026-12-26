@@ -2,12 +2,13 @@
 use std::{env, fmt::Write as _, fs, path::PathBuf, time::Duration};
 
 use color_eyre::eyre::{self, Error, OptionExt as _, Result};
-use gpui::{AsyncApp, WindowHandle};
 use objc2_app_kit::{NSRunningApplication, NSWindow, NSWindowOcclusionState};
 use objc2_core_foundation::CGPoint;
 use objc2_quartz_core::CACurrentMediaTime;
+use smol::Timer;
 
 use crate::macos::{
+	host::Host,
 	material::window_test::bench::{
 		self,
 		compare::{self, CALIBRATION_X, Report, TRACE_Y},
@@ -32,8 +33,7 @@ const CONDITIONS: [(bool, bool); 8] = [
 ];
 
 pub(in super::super) async fn run(
-	cx: &mut AsyncApp,
-	overlay: WindowHandle<Overlay>,
+	overlay: &Host<Overlay>,
 	native: &NSWindow,
 	source: &Source,
 	input: &Replay,
@@ -44,16 +44,15 @@ pub(in super::super) async fn run(
 	fs::create_dir_all(&dir)?;
 
 	let period = compare::trace_period(native, &dir)?;
-	let clock = cx.background_executor().clone();
 	let mut report = Report::new();
 	let mut trials =
 		String::from("round,live,recording,start,end,source_frames,visible_start,visible_end\n");
 	let id = native.windowNumber() as u32;
 
 	overlay
-		.update(cx, |v, w, cx| {
+		.call(|v, h| {
 			v.benchmark_marks();
-			v.dispatch(HostEvent::ToggleLoupe, w, cx);
+			v.dispatch(HostEvent::ToggleLoupe, h);
 		})
 		.map_err(Error::msg)?;
 
@@ -74,23 +73,23 @@ pub(in super::super) async fn run(
 		};
 		let latest = feed.as_ref().map(|f| f.latest());
 		let watcher = overlay
-			.update(cx, |v, w, cx| {
+			.call(|v, h| {
 				v.set_benchmark_source(false, feed);
 
-				v.benchmark_live_watcher(w, cx)
+				v.benchmark_live_watcher(h)
 			})
 			.map_err(Error::msg)?;
 		let recorder = if recording { Some(bench::motion_recorder(id, true).await?) } else { None };
 		let observation = recorder.as_ref().map(|r| compare::observe_window(r, false));
 
-		clock.timer(Duration::from_millis(115)).await;
+		Timer::after(Duration::from_millis(115)).await;
 
 		let posted = CACurrentMediaTime();
 
 		input.post(f64::from(CALIBRATION_X) + 0.5, f64::from(TRACE_Y))?;
 
 		if let Some(samples) = &observation {
-			compare::begin_observation(cx, samples, posted, &dir, "rust", true).await?;
+			compare::begin_observation(samples, posted, &dir, "rust", true).await?;
 		}
 
 		let trial = format!("{round},rust,true");
@@ -102,11 +101,10 @@ pub(in super::super) async fn run(
 		let was_visible = visible();
 		let before = host_cpu::ticks();
 		let last = if env::args().any(|a| a == "--independent-input") {
-			compare::replay_independently(cx, input, period, &trial, &mut report.input).await?
+			compare::replay_independently(input, period, &trial, &mut report.input).await?
 		} else {
 			compare::replay(
-				cx,
-				|_, x| input.post(f64::from(x) + 0.5, f64::from(TRACE_Y)),
+				|x| input.post(f64::from(x) + 0.5, f64::from(TRACE_Y)),
 				period,
 				&trial,
 				&mut report.input,
@@ -122,10 +120,10 @@ pub(in super::super) async fn run(
 		eyre::ensure!(!live || frames > 1, "Regional source stopped in round {round}");
 
 		if let Some(samples) = &observation {
-			compare::save_frames(cx, samples, &trial, 3, last, &mut report.presented, None).await?;
+			compare::save_frames(samples, &trial, 3, last, &mut report.presented, None).await?;
 		}
 
-		clock.timer(Duration::from_millis(45)).await;
+		Timer::after(Duration::from_millis(45)).await;
 
 		eyre::ensure!(
 			!native.isKeyWindow() && !NSRunningApplication::currentApplication().isActive(),

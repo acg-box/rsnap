@@ -4,8 +4,8 @@ use std::{
 	ptr, slice,
 };
 
-use gpui::Rgba;
 use image::RgbaImage;
+use nsh_core::color::Rgba;
 use objc2::{MainThreadMarker, MainThreadOnly as _, rc::Retained};
 use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
 use objc2_core_foundation::{CFDictionary, CFNumber, CFPropertyList, CFRetained, CFType, CGSize};
@@ -38,15 +38,15 @@ pub(in crate::macos) struct LiveChrome {
 impl LiveChrome {
 	pub fn new(
 		parent: &NSView,
-		metal: &NSView,
+		canvas: &NSView,
 		mtm: MainThreadMarker,
 		sampling_halo: Option<(&CALayer, f64)>,
 	) -> Option<Self> {
-		let view = NSView::initWithFrame(NSView::alloc(mtm), metal.frame());
+		let view = NSView::initWithFrame(NSView::alloc(mtm), canvas.frame());
 
 		view.setWantsLayer(true);
 		view.setHidden(true);
-		parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(metal));
+		parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(canvas));
 
 		let root = view.layer()?;
 		let hud = child(&root);
@@ -56,7 +56,7 @@ impl LiveChrome {
 
 		pixels.setMagnificationFilter(unsafe { kCAFilterNearest });
 		center.setBorderWidth(2.);
-		center.setBorderColor(Some(&color(gpui::rgba(0xffffffe6)).CGColor()));
+		center.setBorderColor(Some(&color(nsh_core::color::rgba(0xffffffe6)).CGColor()));
 
 		for panel in [&hud, &loupe] {
 			panel.setCornerRadius(18.);
@@ -104,7 +104,7 @@ impl LiveChrome {
 			let mark = child(parent);
 
 			mark.setFrame(selection::rect(x, y, 4., 4.));
-			mark.setBackgroundColor(Some(&color(gpui::rgba(rgb)).CGColor()));
+			mark.setBackgroundColor(Some(&color(nsh_core::color::rgba(rgb)).CGColor()));
 			mark.setZPosition(10_000.);
 		}
 	}
@@ -341,8 +341,8 @@ fn paint_sampling_halo(halo: &CALayer, scale: f64) {
 	ring.setContentsScale(scale);
 	ring.setPath(Some(&path));
 	ring.setFillRule(unsafe { kCAFillRuleEvenOdd });
-	ring.setFillColor(Some(&color(gpui::rgba(fill)).CGColor()));
-	ring.setStrokeColor(Some(&color(gpui::rgba(edge)).CGColor()));
+	ring.setFillColor(Some(&color(nsh_core::color::rgba(fill)).CGColor()));
+	ring.setStrokeColor(Some(&color(nsh_core::color::rgba(edge)).CGColor()));
 	ring.setLineWidth(outline);
 	halo.addSublayer(&ring);
 }
@@ -354,7 +354,7 @@ fn paint_plain_halo(halo: &CALayer) {
 
 		disk.setFrame(selection::rect(-d / 2., -d / 2., d, d));
 		disk.setCornerRadius(d / 2.);
-		disk.setBackgroundColor(Some(&color(gpui::rgba(fill)).CGColor()));
+		disk.setBackgroundColor(Some(&color(nsh_core::color::rgba(fill)).CGColor()));
 
 		set_shadow(&disk, shadow, f64::from(radius));
 
@@ -397,9 +397,9 @@ fn color(c: Rgba) -> Retained<NSColor> {
 	NSColor::colorWithSRGBRed_green_blue_alpha(c.r.into(), c.g.into(), c.b.into(), c.a.into())
 }
 
-fn set_shadow(layer: &CALayer, rgba: u32, radius: f64) {
-	layer.setShadowOpacity(if radius > 0. { (rgba & 255) as f32 / 255. } else { 0. });
-	layer.setShadowColor(Some(&color(gpui::rgba(rgba | 255)).CGColor()));
+fn set_shadow(layer: &CALayer, shadow: u32, radius: f64) {
+	layer.setShadowOpacity(if radius > 0. { (shadow & 255) as f32 / 255. } else { 0. });
+	layer.setShadowColor(Some(&color(nsh_core::color::rgba(shadow | 255)).CGColor()));
 	layer.setShadowRadius(radius * 0.5);
 	layer.setShadowOffset(CGSize::ZERO);
 }

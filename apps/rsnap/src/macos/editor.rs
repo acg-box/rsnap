@@ -1,4 +1,4 @@
-//! The GPUI preview and the saved image use the same edit model and compositor.
+//! The live preview and the saved image use the same edit model and compositor.
 mod document;
 
 use std::{
@@ -8,11 +8,11 @@ use std::{
 };
 
 use color_eyre::eyre::{OptionExt as _, Result};
-use gpui::RenderImage;
-use image::{Frame, RgbaImage, imageops};
+use image::{RgbaImage, imageops};
+use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
 
-use crate::macos::{capture::window_image, scroll::ScrollImages};
+use crate::macos::{capture::window_image, hdr, scroll::ScrollImages};
 use document::Document;
 use rsnap_capture_core::{
 	DisplayPointRect, FrozenOverlayEditElement, FrozenOverlayEditPoint, FrozenOverlayEditRect,
@@ -28,10 +28,10 @@ pub(super) enum Preview {
 	Scrolling {
 		region: RectPoints,
 		annotated_end: u32,
-		layer: Arc<RenderImage>,
-		thumbnail: Arc<RenderImage>,
+		layer: CFRetained<CGImage>,
+		thumbnail: CFRetained<CGImage>,
 	},
-	Tiles(Vec<(u32, Arc<RenderImage>)>),
+	Tiles(Vec<(u32, CFRetained<CGImage>)>),
 }
 
 // Never retain a snapshot of the growing page. A shared snapshot would force the
@@ -397,8 +397,8 @@ impl RenderJob {
 		Ok(Preview::Scrolling {
 			region: RectPoints::new(0, top, width, height),
 			annotated_end: self.annotated_end(),
-			layer: render_image(layer),
-			thumbnail: render_image(thumbnail),
+			layer: hdr::sdr_layer(&layer)?,
+			thumbnail: hdr::sdr_layer(&thumbnail)?,
 		})
 	}
 
@@ -495,33 +495,27 @@ impl RenderJob {
 
 			rendered.as_image()
 		};
-		// Each visible tile fits in a Metal texture, even on very tall captures.
+		// Only mount visible rows of tall captures as Core Animation layers.
 		let mut tiles = Vec::new();
 
 		for y in (0..image.height()).step_by(TILE as usize) {
 			let h = (image.height() - y).min(TILE);
 			let tile = imageops::crop_imm(image, 0, y, image.width(), h).to_image();
 
-			tiles.push((h, render_image(tile)));
+			tiles.push((h, hdr::sdr_layer(&tile)?));
 		}
 
 		Ok(Preview::Tiles(tiles))
 	}
 }
 
-pub(super) fn render_image(mut image: RgbaImage) -> Arc<RenderImage> {
-	for pixel in image.pixels_mut() {
-		pixel.0.swap(0, 2);
-	}
-
-	Arc::new(RenderImage::new([Frame::new(image)]))
-}
-
 #[cfg(test)]
 mod tests {
+
 	use std::sync::Mutex;
 
 	use image::{Rgba, RgbaImage, imageops};
+	use objc2_core_graphics::{CGDataProvider, CGImage};
 
 	use crate::macos::{
 		capture::window_image,
@@ -533,6 +527,10 @@ mod tests {
 		FrozenOverlayEditStyle, GlobalRect, MosaicStyle, PngCompression, RgbaExportImage,
 		ScrollStitchSession, ToolbarItemKind,
 	};
+
+	fn pixels(image: &objc2_core_graphics::CGImage) -> Vec<u8> {
+		CGDataProvider::data(CGImage::data_provider(Some(image)).as_deref()).unwrap().to_vec()
+	}
 
 	#[test]
 	fn intermediate_previews_belong_only_to_the_current_drag() {
@@ -657,11 +655,11 @@ mod tests {
 
 		assert_eq!(region.y, 221);
 		assert_eq!(annotated_end, 335);
-		assert_eq!(pixel(layer.as_bytes(0).unwrap(), 256, 40, 13)[3], 0);
-		assert_eq!(pixel(layer.as_bytes(0).unwrap(), 256, 40, 14), [0, 0, 0, 255]);
-		assert_eq!(pixel(layer.as_bytes(0).unwrap(), 256, 40, 113), [0, 0, 0, 255]);
-		assert_eq!(pixel(layer.as_bytes(0).unwrap(), 256, 40, 114)[3], 0);
-		assert_eq!(pixel(thumbnail.as_bytes(0).unwrap(), 128, 20, 145), [0, 0, 0, 255]);
+		assert_eq!(pixel(&pixels(&layer), 256, 40, 13)[3], 0);
+		assert_eq!(pixel(&pixels(&layer), 256, 40, 14), [0, 0, 0, 255]);
+		assert_eq!(pixel(&pixels(&layer), 256, 40, 113), [0, 0, 0, 255]);
+		assert_eq!(pixel(&pixels(&layer), 256, 40, 114)[3], 0);
+		assert_eq!(pixel(&pixels(&thumbnail), 128, 20, 145), [0, 0, 0, 255]);
 
 		follow(&mut editor, 111);
 		follow(&mut editor, 13);
@@ -737,7 +735,7 @@ mod tests {
 			let full = editor.job(r, Default::default()).layer().unwrap().unwrap();
 			let expected = imageops::crop_imm(&full, 0, region.y, 256, region.height).to_image();
 
-			assert!(layer.as_bytes(0) == super::render_image(expected).as_bytes(0));
+			assert_eq!(pixels(&layer), expected.into_raw());
 		}
 	}
 

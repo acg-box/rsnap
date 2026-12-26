@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise GPUI annotation and scroll controls and compare the exported pixels."""
+"""Exercise NSH annotation and scroll controls and compare the exported pixels."""
 import argparse
 from lib.desktop_session import protect_desktop
 import importlib.util
@@ -167,13 +167,16 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
         if not (55 < left < 110 and 40 < top < 87 and 244 < right < 302 and 135 < bottom < 184):
             raise ValueError(f"{tool} misplaced: {bounds}")
 
-    def require_orange(image, tool, area):
+    def has_orange(image, area):
         # Allow antialiasing and the spotlight stroke's 96% opacity.
         _, _, channels, rows = image
         left, top, right, bottom = [v * scale for v in area]
         matches = sum(all(abs(row[i+j] - v) <= 16 for j, v in enumerate((255, 149, 38)))
                       for row in rows[top:bottom] for i in range(left*channels, right*channels, channels))
-        if matches < 8:
+        return matches >= 8
+
+    def require_orange(image, tool, area):
+        if not has_orange(image, area):
             raise ValueError(f"{tool} did not apply the orange swatch in {area}")
 
     for name in [] if scroll_only else ["Pen", "Undo", "Redo", "Arrow", "Text", "Mosaic", "Spotlight"]:
@@ -389,12 +392,12 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     print(f"PASS scroll {base[0]}x{base[1]} -> {stitched[0]}x{stitched[1]}, every pixel matches the independent reference",flush=True)
 
     # Reuse the six wheel steps we rewound. Each capture stays inside the reference.
-    for tool in ("Cut", "Arrow", "Return"):
+    for tool in ("Cut", "Trim", "Arrow", "Return"):
         cap = freeze()
         start_scroll()
         pointer_events.clear()
         top = round((offsets[-1] - initial_offset) * scale)
-        wheel((center_x, center_y), 10, count=2)
+        wheel((center_x, center_y), 10, count=1 if tool in ("Cut", "Trim") else 2)
         bottom = round((offsets[-1] - initial_offset) * scale) + base[1]
         original = reference[3][top:bottom]
         view_top = bottom - top - base[1]
@@ -406,6 +409,11 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
             wheel((center_x, center_y), 10, count=2)
             if save(cap, force_focus=False)[3] != original:
                 raise ValueError("Return did not stop scrolling and preserve the stitched image")
+        elif tool == "Trim":
+            edge.system_events("key code 7")
+            edge.drag(probe, (center_x, y+height-1), (center_x, y+height-48))
+            if save(cap, force_focus=False)[3] != original[:-48*scale]:
+                raise ValueError("Trimming from the bottom point left extra pixel rows")
         else:
             if tool == "Cut" and scroll_only:
                 edge.system_events("key code 7")  # X stops scrolling and selects the scissors.
@@ -431,8 +439,26 @@ def exercise(app, probe, tmp, processes, prefs, scroll_only, scroll_anywhere, ar
     start_scroll()
     pointer_events.clear()
     scroll_with_tool((center_x, center_y), 10)
+
+    # Two missed clicks leave the same stroke in the export. Check the
+    # original stroke on screen after each operation, 60 points above its start.
+    def check_pen(step, visible):
+        path = tmp / f"pen-{step}.png"
+        deadline = monotonic() + 1
+        while True:
+            subprocess.run(["/usr/sbin/screencapture", "-x", f"-R{x+90},{y+14},100,12", path],
+                           check=True)
+            if has_orange(pixels(path), (0, 0, 100, 12)) == visible:
+                return
+            if monotonic() >= deadline:
+                raise ValueError(f"Wrong Pen visibility after {step}.")
+            sleep(0.02)
+
+    check_pen("scroll", True)
     choose("Undo")
+    check_pen("undo", False)
     choose("Redo")
+    check_pen("redo", True)
     image = save(cap, force_focus=False)
     if image[:2] != (width * scale, (height + 60) * scale):
         raise ValueError(f"The first pen stroke prevented scroll capture: {image[:2]}")

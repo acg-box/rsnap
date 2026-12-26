@@ -14,36 +14,36 @@ const HEIGHT: f64 = 292.;
 
 pub(super) struct Viewport {
 	pub(super) view: Retained<NSView>,
-	pub(super) metal: Retained<NSView>,
+	pub(super) canvas: Retained<NSView>,
 	layer: Retained<CALayer>,
 	translation: Cell<NSPoint>,
 	pointer_y: Cell<Option<f64>>,
 	contains_halo: bool,
 }
 impl Viewport {
-	pub(super) fn new(metal: &NSView, screen: NSRect, contains_halo: bool) -> Option<Self> {
+	pub(super) fn new(canvas: &NSView, screen: NSRect, contains_halo: bool) -> Option<Self> {
 		if screen.size.width <= WIDTH && screen.size.height <= HEIGHT {
 			return None;
 		}
 
-		let parent = unsafe { metal.superview() }?;
+		let parent = unsafe { canvas.superview() }?;
 		let height = screen.size.height.min(HEIGHT);
 		let initial =
 			selection::rect(0., screen.size.height - height, screen.size.width.min(WIDTH), height);
-		let view = NSView::initWithFrame(NSView::alloc(metal.mtm()), initial);
+		let view = NSView::initWithFrame(NSView::alloc(canvas.mtm()), initial);
 
 		view.setWantsLayer(true);
 
 		let layer = view.layer()?;
 
 		layer.setMasksToBounds(true);
-		// GPUI keeps the original full-window surface for hits, messages, and the frozen editor.
-		parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(metal));
+		// Keep the original full-window surface for hits, messages, and the frozen editor.
+		parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(canvas));
 		view.setBoundsOrigin(initial.origin);
 
 		Some(Self {
 			view,
-			metal: metal.retain(),
+			canvas: canvas.retain(),
 			layer,
 			translation: Cell::default(),
 			pointer_y: Cell::default(),

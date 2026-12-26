@@ -8,10 +8,9 @@ use std::{
 };
 
 use block2::RcBlock;
-use gpui::Window;
 use libc::{RTLD_DEFAULT, pid_t};
 use objc2::{MainThreadOnly as _, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSWindow};
+use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSView, NSWindow};
 use objc2_core_foundation::{
 	CFArray, CFDictionary, CFMachPort, CFNumber, CFRetained, CFRunLoop, CFRunLoopSource, CFString,
 	CFType, CGPoint, CGRect, CGSize, kCFRunLoopCommonModes,
@@ -23,7 +22,7 @@ use objc2_core_graphics::{
 	CGWindowListOption, kCGWindowBounds, kCGWindowOwnerPID,
 };
 
-use crate::macos::{material::Frame, platform};
+use crate::macos::material::Frame;
 use rsnap_capture_core::{GlobalRect, MonitorRect};
 
 type SetWindowLocation = unsafe extern "C" fn(*const CGEvent, CGPoint);
@@ -66,12 +65,12 @@ pub(in crate::macos) struct WheelInput {
 }
 impl WheelInput {
 	pub(super) fn begin(
-		window: &Window,
+		window: &NSView,
 		selection: GlobalRect,
 		toolbar: Frame,
 		monitor: MonitorRect,
 	) -> Result<Self, &'static str> {
-		let overlay = platform::native_view(window).and_then(|v| v.window()).ok_or(CANNOT_ROUTE)?;
+		let overlay = window.window().ok_or(CANNOT_ROUTE)?;
 		let area = CGRect::new(
 			CGPoint::new(selection.x.into(), selection.y.into()),
 			CGSize::new(selection.width.into(), selection.height.into()),

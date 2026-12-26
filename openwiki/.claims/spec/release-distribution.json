@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:c768c935ed61f4764b1a9dd0ded8f2dace054c36c474e9663c55730c36dc8f89",
+  "pageVersion": "sha256:66af20a68ed784612a6878e172f10b246fac18468b11b1dc40a76df0b4ca4da3",
   "claims": [
     {
       "id": "claim_ff4f07964e874206a246ccd94f6e9e98",
@@ -21,8 +21,8 @@
       "statement": "Release packaging runs on the ARM64 xcode-27 runner with Xcode 27.2. The release-mode workspace tests finish before signing and notarization.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/release.yml#L121-L145",
-          "version": "repo-lines-v1:sha256:73faa7829fd17f9ca515edc67d9e7943d279c9d873d1506bc3ff3c9b1c27962c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNWM0OWU5YWJkMzUxN2U2ZGE3MWQxN2FlMjUxZmFkYmQ4Y2M0ODlmODI0OTZiZGU3YTNkYzQ1NDUzNmNmMTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4ZTVjOTM3NzNkNzM1NjllMTQ0YTMzYTcxYzdkNmJlZDczZjE3ZDUwOGU5ZWRkYjI5YmExYmYzZWNjMjg2ZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkZWQwZDg3ZGZjYzA2M2E2ODllNDEwYzg2NmZhZjcxZDZiMTEyY2QxYzBkMTNiMjE4Yjc3YWVjN2JhMjI1MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhNzIwNTM1M2Y3MDU1MjE4YTA2ZTE0MTZiYTg3YzAwN2QyODdlNTg5NzY2ZjhkMjcyOGJhMDJlMjFmYzA2NDQifQ"
+          "resource": "repo://.github/workflows/release.yml#L121-L141",
+          "version": "repo-lines-v1:sha256:0bb1cb0796ddc56701d5480fd28024fde736b1f3f661f209e5ef518ea5172d12:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNWM0OWU5YWJkMzUxN2U2ZGE3MWQxN2FlMjUxZmFkYmQ4Y2M0ODlmODI0OTZiZGU3YTNkYzQ1NDUzNmNmMTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4ZTVjOTM3NzNkNzM1NjllMTQ0YTMzYTcxYzdkNmJlZDczZjE3ZDUwOGU5ZWRkYjI5YmExYmYzZWNjMjg2ZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkZWQwZDg3ZGZjYzA2M2E2ODllNDEwYzg2NmZhZjcxZDZiMTEyY2QxYzBkMTNiMjE4Yjc3YWVjN2JhMjI1MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhNzIwNTM1M2Y3MDU1MjE4YTA2ZTE0MTZiYTg3YzAwN2QyODdlNTg5NzY2ZjhkMjcyOGJhMDJlMjFmYzA2NDQifQ"
         },
         {
           "resource": "repo://.github/workflows/release.yml#L81-L85",
@@ -98,7 +98,7 @@
     }
   ],
   "verification": {
-    "by": "openwiki/0.10.0",
-    "at": "2026-12-18T15:30:23.716Z"
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-25T18:23:55.131Z"
   }
 }

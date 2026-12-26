@@ -38,7 +38,7 @@ pub(super) struct ClassicGlass {
 	toolbar: Retained<NSVisualEffectView>,
 }
 impl ClassicGlass {
-	pub(super) fn new(parent: &NSView, metal: &NSView, style: ClassicStyle) -> Self {
+	pub(super) fn new(parent: &NSView, canvas: &NSView, style: ClassicStyle) -> Self {
 		// Mask the native effect while keeping the foreground controls fully opaque.
 		let mask = (style == ClassicStyle::Soft).then(|| {
 			let draw = RcBlock::new(|rect: NSRect| {
@@ -72,7 +72,7 @@ impl ClassicGlass {
 			parent.addSubview_positioned_relativeTo(
 				&view,
 				NSWindowOrderingMode::Below,
-				Some(metal),
+				Some(canvas),
 			);
 
 			view

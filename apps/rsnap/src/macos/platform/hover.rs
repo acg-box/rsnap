@@ -2,7 +2,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use block2::RcBlock;
-use gpui::{Pixels, Point};
+use nsh_core::element::{self, Point, Points};
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 use objc2_core_foundation::{
@@ -22,8 +22,8 @@ impl Sampler {
 	pub(super) fn new(
 		window: Retained<NSWindow>,
 		monitor: MonitorRect,
-		initial: Point<Pixels>,
-		submit: impl Fn(Point<Pixels>, Phase) + 'static,
+		initial: Point<Points>,
+		submit: impl Fn(Point<Points>, Phase) + 'static,
 	) -> Option<Self> {
 		let hz = window.screen()?.maximumFramesPerSecond();
 
@@ -33,9 +33,9 @@ impl Sampler {
 	pub(in crate::macos) fn from_device(
 		hz: isize,
 		monitor: MonitorRect,
-		initial: Point<Pixels>,
-		position: impl Fn() -> Point<Pixels> + 'static,
-		submit: impl Fn(Point<Pixels>, Phase) + 'static,
+		initial: Point<Points>,
+		position: impl Fn() -> Point<Points> + 'static,
+		submit: impl Fn(Point<Points>, Phase) + 'static,
 	) -> Option<Self> {
 		if hz <= 0 {
 			return None;
@@ -93,10 +93,10 @@ impl Sampler {
 
 	pub(super) fn event_point(
 		&self,
-		point: Point<Pixels>,
+		point: Point<Points>,
 		phase: Phase,
 		timestamp: f64,
-	) -> Option<Point<Pixels>> {
+	) -> Option<Point<Points>> {
 		self.cursor.event_point(point, phase, timestamp, CACurrentMediaTime(), self.motion_timeout)
 	}
 }
@@ -108,22 +108,22 @@ impl Drop for Sampler {
 }
 
 struct Cursor {
-	position: Box<dyn Fn() -> Point<Pixels>>,
+	position: Box<dyn Fn() -> Point<Points>>,
 	monitor: MonitorRect,
 	active_until: Cell<f64>,
-	submitted: Cell<Option<Point<Pixels>>>,
-	device: Cell<Point<Pixels>>,
+	submitted: Cell<Option<Point<Points>>>,
+	device: Cell<Point<Points>>,
 	sampled_at: Cell<f64>,
 }
 impl Cursor {
 	fn event_point(
 		&self,
-		point: Point<Pixels>,
+		point: Point<Points>,
 		phase: Phase,
 		timestamp: f64,
 		now: f64,
 		timeout: f64,
-	) -> Option<Point<Pixels>> {
+	) -> Option<Point<Points>> {
 		if phase != Phase::Move {
 			self.active_until.set(0.);
 			self.submitted.set(None);
@@ -152,14 +152,14 @@ impl Cursor {
 		(self.submitted.replace(Some(latest)) != Some(latest)).then_some(latest)
 	}
 
-	fn motion_since(&self, point: Point<Pixels>, previous: Point<Pixels>) -> Option<Point<Pixels>> {
+	fn motion_since(&self, point: Point<Points>, previous: Point<Points>) -> Option<Point<Points>> {
 		(point != previous
 			&& (0. ..=self.monitor.width as f32).contains(&f32::from(point.x))
 			&& (0. ..=self.monitor.height as f32).contains(&f32::from(point.y)))
 		.then_some(point)
 	}
 
-	fn changed_position(&self, began: f64) -> Option<Point<Pixels>> {
+	fn changed_position(&self, began: f64) -> Option<Point<Points>> {
 		let point = (self.position)();
 
 		self.motion_since(point, self.device.replace(point))?;
@@ -170,21 +170,23 @@ impl Cursor {
 	}
 }
 
-pub(in crate::macos) fn position(window: &NSWindow, monitor: MonitorRect) -> Point<Pixels> {
+pub(in crate::macos) fn position(window: &NSWindow, monitor: MonitorRect) -> Point<Points> {
 	let point = window.mouseLocationOutsideOfEventStream();
 
-	gpui::point(gpui::px(point.x as f32), gpui::px(monitor.height as f32 - point.y as f32))
+	element::point(element::px(point.x as f32), element::px(monitor.height as f32 - point.y as f32))
 }
 
 #[cfg(test)]
 mod tests {
-	use crate::macos::platform::hover::{Cell, Cursor, MonitorRect, Phase, Pixels, Point, Rc};
+	use nsh_core::element;
 
-	fn point(x: f32) -> Point<Pixels> {
-		gpui::point(gpui::px(x), gpui::px(50.5))
+	use crate::macos::platform::hover::{Cell, Cursor, MonitorRect, Phase, Point, Points, Rc};
+
+	fn point(x: f32) -> Point<Points> {
+		element::point(element::px(x), element::px(50.5))
 	}
 
-	fn cursor(device: Rc<Cell<Point<Pixels>>>) -> Cursor {
+	fn cursor(device: Rc<Cell<Point<Points>>>) -> Cursor {
 		Cursor {
 			device: Cell::new(device.get()),
 			position: Box::new(move || device.get()),

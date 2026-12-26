@@ -68,7 +68,7 @@ impl ScrollStitchSession {
 
 			reference.motion_to(&next, &self.export.as_raw()[base..], &frame)
 		};
-		let motion = if let Some((back, reference)) = &self.rewind
+		let mut motion = if let Some((back, reference)) = &self.rewind
 			&& frontier > 0
 		{
 			// A repeated section can also match the distant end of the page.
@@ -84,6 +84,16 @@ impl ScrollStitchSession {
 		} else {
 			locate(&self.reference, frontier)
 		};
+
+		if matches!(motion, Motion::Gap)
+			&& let Some(top) = next.stored_top(self.export(), &frame)
+		{
+			motion = if top == frontier {
+				Motion::Stationary
+			} else {
+				Motion::Up { rows: frontier - top }
+			};
+		}
 
 		match motion {
 			Motion::Gap => self.overlap_missing = true,
@@ -810,6 +820,69 @@ mod tests {
 
 		assert!(stitch.viewport_aligned());
 		assert_eq!(stitch.viewport_end(), 160);
+	}
+
+	#[test]
+	fn a_missed_viewport_can_rejoin_a_unique_position_in_the_saved_page() {
+		let doc = page(192, 1_200);
+		let frame = |offset| viewport(&doc, offset, 160, 0);
+		let mut stitch = ScrollStitchSession::new(frame(0), 48).unwrap();
+
+		for offset in (80..=800).step_by(80).chain([745, 690]) {
+			stitch.observe(frame(offset)).unwrap();
+		}
+
+		let original = stitch.export_snapshot();
+		// A stalled capture lost every intermediate frame between 690 and 147.
+		let mut live = frame(147);
+
+		for p in live.pixels_mut() {
+			p.0[0] = p.0[0].saturating_add(2);
+		}
+
+		stitch.observe(live).unwrap();
+
+		assert!(stitch.viewport_aligned());
+		assert_eq!(stitch.viewport_end(), 307);
+		assert!(stitch.selected_snapshot(0).as_image() == &viewport(&doc, 0, 307, 0));
+		assert!(stitch.export() == original.as_image());
+
+		for offset in [98, 462, 580, 710, 800] {
+			stitch.observe(frame(offset)).unwrap();
+
+			assert_eq!(stitch.current_viewport_top_y(), offset as i32);
+		}
+
+		assert_eq!(
+			stitch.observe(frame(870)).unwrap(),
+			ScrollStitchObserveOutcome::Committed { growth_rows: 70 }
+		);
+	}
+
+	#[test]
+	fn a_missed_viewport_cannot_rejoin_ambiguous_or_modified_rows() {
+		let mut doc = page(192, 1_500);
+		let copy = viewport(&doc, 100, 160, 0);
+
+		imageops::replace(&mut doc, &copy, 0, 500);
+
+		let frame = |offset| viewport(&doc, offset, 160, 0);
+		let mut stitch = ScrollStitchSession::new(frame(0), 48).unwrap();
+
+		for offset in (80..=1_120).step_by(80).chain([1_064]) {
+			stitch.observe(frame(offset)).unwrap();
+		}
+
+		let mut changed = frame(287);
+
+		changed.get_pixel_mut(0, 81).0[0] ^= 0x80;
+
+		for incoming in [frame(100), changed, frame(1_330)] {
+			stitch.observe(incoming).unwrap();
+
+			assert!(stitch.overlap_missing());
+			assert_eq!(stitch.viewport_end(), 1_224);
+		}
 	}
 
 	#[test]

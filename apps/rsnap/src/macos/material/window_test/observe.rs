@@ -21,7 +21,7 @@ pub(super) struct Report<'a> {
 }
 impl<'a> Report<'a> {
 	pub fn new(dir: &'a Path) -> Self {
-		let csv="native_step,metal_step,scene,primary_stripe_ratio,primary_color_ratio,loupe_stripe_ratio,loupe_color_ratio,pass\n".into();
+		let csv="native_step,control_step,scene,primary_stripe_ratio,primary_color_ratio,loupe_stripe_ratio,loupe_color_ratio,pass\n".into();
 
 		Self {
 			dir,
@@ -38,7 +38,7 @@ impl<'a> Report<'a> {
 	pub fn sample(
 		&mut self,
 		native: usize,
-		metal: usize,
+		control: usize,
 		img: &RgbaImage,
 		grid: Option<&RgbaImage>,
 	) -> Result<()> {
@@ -53,7 +53,7 @@ impl<'a> Report<'a> {
 		let size = Loupe::SIDE;
 		let pane = (32., 90., size, size);
 		let loupe = Pattern::measure(img, pane);
-		let grid_matches = Scene::at(metal) != Scene::Loupe
+		let grid_matches = scene != Scene::Loupe
 			|| grid.is_some_and(|grid| {
 				grid.enumerate_pixels().all(|(x, y, expected)| {
 					let shown =
@@ -66,7 +66,7 @@ impl<'a> Report<'a> {
 			primary.matches(scene.primary_glass()) && loupe.matches(scene.loupe()) && grid_matches;
 
 		self.frames += 1;
-		self.transitions += usize::from(native != metal);
+		self.transitions += usize::from(native != control);
 
 		if !valid {
 			if self.failed == 0 {
@@ -75,14 +75,14 @@ impl<'a> Report<'a> {
 
 			self.failed += 1;
 		}
-		if native == metal && !self.saved.contains(&scene) {
+		if native == control && !self.saved.contains(&scene) {
 			img.save(self.dir.join(format!("{}.png", scene.name())))?;
 			self.saved.push(scene);
 		}
 
 		writeln!(
 			self.csv,
-			"{native},{metal},{},{:.3},{:.3},{:.3},{:.3},{valid}",
+			"{native},{control},{},{:.3},{:.3},{:.3},{:.3},{valid}",
 			scene.name(),
 			primary.fine,
 			primary.broad,
@@ -102,7 +102,7 @@ impl<'a> Report<'a> {
 		fs::write(self.dir.join("frames.csv"), self.csv)?;
 
 		println!(
-			"{} of {} steps in background, {} sampled frames, {} split native/Metal frames, {} material failures",
+			"{} of {} steps in background, {} sampled frames, {} split native/NSH frames, {} material failures",
 			self.background, self.steps, self.frames, self.transitions, self.failed
 		);
 

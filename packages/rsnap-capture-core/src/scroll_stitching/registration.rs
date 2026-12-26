@@ -67,6 +67,46 @@ impl Samples {
 		})
 	}
 
+	// A fast reversal can skip the entire overlap. Only recover coordinates
+	// inside the existing image. This path can never append or replace rows.
+	pub(super) fn stored_top(&self, page: &RgbaImage, frame: &RgbaImage) -> Option<u32> {
+		let last = page.height().checked_sub(frame.height())?;
+		let height = frame.height() as usize;
+
+		if last < frame.height() || height < 4 {
+			return None;
+		}
+
+		// Use a band with vertical detail to reject most positions before
+		// comparing the full viewport. A repeated section has no unique answer.
+		let (y, column) = (height / 4..height * 3 / 4).find_map(|y| {
+			let column =
+				self.row(y).iter().zip(self.row(y + 1)).position(|(a, b)| !similar(a, b, 16))?;
+
+			Some((y, column))
+		})?;
+		let x = super::scroll_sample_columns(self.width).nth(column)?;
+		let stride = self.width * 4;
+		let start = y * stride + x * 4;
+		let saved = page.as_raw();
+		let live = frame.as_raw();
+		let same = |a: &[u8], b: &[u8]| a == b || a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 5);
+		let mut positions = (0..=last).filter(|&top| {
+			let base = top as usize * stride;
+			let candidate = &saved[base..base + live.len()];
+
+			(0..2).all(|i| {
+				let first = start + i * stride;
+				let end = first + 4;
+
+				same(&candidate[first..end], &live[first..end])
+			}) && same(candidate, live)
+		});
+		let first = positions.next()?;
+
+		positions.next().is_none().then_some(first)
+	}
+
 	pub(super) fn motion_to(&self, next: &Self, previous: &[u8], frame: &RgbaImage) -> Motion {
 		if self.pixels == next.pixels {
 			return Motion::Stationary;
