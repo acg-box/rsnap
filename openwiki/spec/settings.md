@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T13:04:25.140Z
+    at: 2026-12-26T13:10:28.771Z
 sources:
   - id: openwiki-source-013aad9c90c8a08b77d02da2
     resource: repo://apps/rsnap/assets/Localizable.xcstrings
