@@ -596,6 +596,9 @@ impl Dashboard {
 				prelude::view().into_element(),
 			)
 		};
+		let x_profile = "https://x.com/acgski";
+		let x_title = t!("@{handle} on X")
+			.replace("{handle}", x_profile.trim_start_matches("https://x.com/"));
 		let links = [
 			(
 				"github",
@@ -609,7 +612,7 @@ impl Dashboard {
 				t!("Report an issue"),
 				concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"),
 			),
-			("social", "at", t!("@acgbox on X"), "https://x.com/acgbox"),
+			("social", "at", x_title.as_str(), x_profile),
 		];
 		let mut resources = self.surface();
 		let tint = if self.dark { 0xb9bdc5ff } else { 0x757982ff };
@@ -621,7 +624,7 @@ impl Dashboard {
 
 			resources = resources.child(
 				self.interaction(id, line())
-					.label(title)
+					.label(title.to_owned())
 					.focusable(true)
 					.focus_visible(|s| s.bg(prelude::rgba(accent(38))))
 					.h(prelude::px(41.))

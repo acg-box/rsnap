@@ -1,55 +1,55 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "@acgbox on X" : {
+    "@{handle} on X" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "@acgbox auf X"
+            "value" : "@{handle} auf X"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "@acgbox on X"
+            "value" : "@{handle} on X"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "@acgbox en X"
+            "value" : "@{handle} en X"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "@acgbox sur X"
+            "value" : "@{handle} sur X"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "X の @acgbox"
+            "value" : "X の @{handle}"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "X의 @acgbox"
+            "value" : "X의 @{handle}"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "X 上的 @acgbox"
+            "value" : "X 上的 @{handle}"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "X 上的 @acgbox"
+            "value" : "X 上的 @{handle}"
           }
         }
       }
