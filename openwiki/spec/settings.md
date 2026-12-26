@@ -7,10 +7,16 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T04:36:54.509Z
+    at: 2026-12-26T08:30:49.229Z
 sources:
+  - id: openwiki-source-013aad9c90c8a08b77d02da2
+    resource: repo://apps/rsnap/assets/Localizable.xcstrings
+  - id: openwiki-source-46da2df92a0a43251439750a
+    resource: repo://apps/rsnap/Cargo.toml
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
+  - id: openwiki-source-a56266b6db0e8fcf443eb408
+    resource: repo://apps/rsnap/src/macos/export.rs
   - id: openwiki-source-83991a16fe7096a599b1e15e
     resource: repo://apps/rsnap/src/macos/frame_effect.rs
   - id: openwiki-source-f20b73a5c6368b6746075f2c
@@ -37,13 +43,23 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/motion.rs
   - id: openwiki-source-d0a393a6fd899c5663bad355
     resource: repo://apps/rsnap/src/macos/settings/preview.rs
+  - id: openwiki-source-2db5a64b6e6f2fc58ccc7cc0
+    resource: repo://apps/rsnap/src/macos/settings/sample.rs
   - id: openwiki-source-d39ca36ffbbc9ddcb40c6474
     resource: repo://apps/rsnap/src/macos/settings/segments.rs
+  - id: openwiki-source-918b0137947486e209ce5ca6
+    resource: repo://apps/rsnap/src/macos/settings/swatches.rs
   - id: openwiki-source-0c9811a65b9e63e6defbd502
     resource: repo://apps/rsnap/src/macos/settings/widgets.rs
   - id: openwiki-source-c421ef106086b833257e7e73
     resource: repo://apps/rsnap/src/macos/settings/window.rs
-generated: { by: "codex", at: "2026-12-26T04:36:54.509Z" }
+  - id: openwiki-source-651d1fb6c9e49916a916ab51
+    resource: repo://Cargo.toml
+  - id: openwiki-source-08f30d78cc21a871f36fe490
+    resource: repo://packages/rsnap-capture-core/src/capture_frame.rs
+  - id: openwiki-source-9fdd2cb5d2420778c6016ae8
+    resource: repo://packages/rsnap-capture-core/src/capture_frame/rendering.rs
+generated: { by: "codex", at: "2026-12-26T08:30:49.229Z" }
 ---
 # Settings and App Shell Contract
 
@@ -103,10 +119,13 @@ In **Settings > General**, the **App** group places the **Language** row with **
 
 - Use a standard AppKit window with NativeShell controls. Keep the animation state for
   the lifetime of the window so a page change can interrupt a transition. Fade the new
-  page from 62% to full opacity over 160 ms with cubic easing. Apply the final state
-  immediately when Reduce Motion is active.
+  page from 62% to full opacity over 160 ms with cubic easing. Animate selection changes
+  over 140 ms. Give a press faster feedback than a hover. When Reduce Motion is active,
+  apply the final state immediately and keep the frame samples at their normal size.
 - Settings uses one fixed 690 × 430 pt window. The sidebar lists General, Appearance, Capture,
   Files, and About in that order. It opens General until the user selects a different page.
+- Use an inset Liquid Glass sidebar when macOS supports it. Keep a solid sidebar on older
+  systems. Preserve the position of each row and expose its selected state in both layouts.
 - Center a new Settings window in the visible area of the primary display. When the user
   opens Settings, bring the window to the front and give it keyboard focus so the first
   click selects a control. Reuse an open window without changing its position.
@@ -158,20 +177,26 @@ In **Settings > General**, the **App** group places the **Language** row with **
 - Text recognition engine: Apple Vision.
 - Sparkle update mode: install in release builds.
 
+## Appearance Preview
+
+Show the color readout below the tint controls. Update the sample when the user changes
+the glass material, style, color or strength. Use the same readout and style settings as
+the capture overlay, including the optional Tab hint. Keep the sample position, color and
+background fixed within each theme so the user can compare settings without capturing
+the desktop. The sample needs no input.
+
 ## Output Settings
 
-- The Output section must expose save location, filename prefix, naming, frame preset, and frame
-  applicability controls.
-- Frame Preset must be a single control with Off and the available background presets. Off disables
-  the capture frame effect without requiring a separate Export Frame toggle.
-- Frame Preset must render as a compact horizontal swatch selector. Off is represented by an empty
-  slash swatch, and background presets are represented by small background thumbnails without
-  visible option labels. Preset growth must preserve swatch size instead of shrinking cards to fit;
-  overflow must remain mouse-accessible through lightweight step controls, including click-and-hold
-  repeated movement for long preset lists.
-- The app uses macOS to find the current wallpaper. The core crate owns bounded wallpaper thumbnail
-  decoding and caching.
-- Apply To must be disabled while Frame Preset is Off.
+- Files includes the save location, filename prefix and suffix, image format, frame preset
+  and frame scope. Show the PNG compression options for SDR. If HDR is unavailable, give
+  the hardware and system requirements the full width of the row.
+- Show one row of labeled frame samples. Use the same miniature window in each sample
+  so the user can compare backgrounds. Select a preset from its sample or its name.
+  **None** shows the window without a frame and disables **Apply to**. Keep the saved scope.
+- Use the export renderer for preset backgrounds. For **Wallpaper**, show an illustration
+  until the preset is selected. Load the wallpaper thumbnail off the main thread so the
+  other samples stay available. If the thumbnail is unavailable, use the same Aurora
+  fallback as the exporter. The core crate owns thumbnail decoding and caching.
 - The default frame scope covers all known capture sources, including display and scroll capture.
   The file settings also offer narrower scopes for users who want them.
 
@@ -210,12 +235,9 @@ In **Settings > General**, the **App** group places the **Language** row with **
 ## About Settings
 
 - Settings must include an About section.
-- The About section must identify Yvette Carlisle as the creator and describe Rsnap as an
-  open-source macOS capture tool.
-- The About section must include external links to `https://github.com/acg-box/rsnap` and
-  `https://x.com/hackink`.
-- The X link may encourage following for ongoing Rsnap updates and may state that follows
-  help support future work.
+- Show the Rsnap icon, version and creator, Yvette Carlisle. Make the entire row
+  clickable for each link to the [project](https://github.com/acg-box/rsnap),
+  [issue tracker](https://github.com/acg-box/rsnap/issues) and [X account](https://x.com/acgski).
 - Release builds must use Sparkle's standard updater UI and appcast format for macOS self-updates.
   GitHub Releases remains the distribution surface, but the Sparkle appcast at
   `https://github.com/acg-box/rsnap/releases/latest/download/appcast.xml` is the update-version
@@ -255,8 +277,9 @@ In **Settings > General**, the **App** group places the **Language** row with **
   Use an ellipsis for long folder names, parent paths, and example filenames. Keep the
   Change button and the naming options visible.
 - Measure localized segment labels before the first layout. Reserve the total width in
-  NativeShell and use the same measurements in AppKit. Keep each control inside its row
-  throughout a page transition.
+  NativeShell and use the same measurements in AppKit. Align adjacent controls to a shared
+  column where the labels fit. Expand the click targets without stretching text. Keep each
+  control inside its row throughout a page transition.
 - Segmented controls and pill-like options must make the full visible option area clickable, not
   only the text glyphs.
 - Settings must remain usable and legible in both light and dark macOS appearances.

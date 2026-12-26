@@ -79,6 +79,7 @@ pub(super) struct Label {
 	title: String,
 	width: f64,
 	height: f64,
+	slot: f64,
 }
 impl Label {
 	pub fn measure(choices: Choices) -> Vec<Self> {
@@ -92,13 +93,43 @@ impl Label {
 				let title = label();
 				let size = unsafe { NSString::from_str(title).sizeWithAttributes(Some(&attrs)) };
 
-				Self { title: title.into(), width: size.width, height: size.height }
+				Self {
+					title: title.into(),
+					width: size.width,
+					height: size.height,
+					slot: (size.width.ceil() + 16.).max(34.),
+				}
 			})
 			.collect()
 	}
 
 	pub fn segment_width(&self) -> f64 {
-		(self.width.ceil() + 16.).max(34.)
+		self.slot
+	}
+
+	pub fn paired_width(options: Choices, minimum: f64) -> f64 {
+		Self::measure(options).iter().map(|label| label.slot * 2.).fold(minimum, f64::max)
+	}
+
+	// Expand hit areas, never glyph metrics. Prefer equal segments where every
+	// translation fits. Otherwise distribute the spare space across the row.
+	pub fn in_column(options: Choices, width: f64) -> Vec<Self> {
+		let mut labels = Self::measure(options);
+		let natural = labels.iter().map(Self::segment_width).sum::<f64>();
+		let count = labels.len() as f64;
+
+		if width > natural {
+			let equal = labels.iter().all(|label| label.slot * count <= width);
+			let spare = if equal { width } else { width - natural };
+
+			for (i, label) in labels.iter_mut().enumerate() {
+				let edge = |index: usize| (index as f64 * spare / count).round();
+
+				label.slot = if equal { 0. } else { label.slot } + edge(i + 1) - edge(i);
+			}
+		}
+
+		labels
 	}
 }
 

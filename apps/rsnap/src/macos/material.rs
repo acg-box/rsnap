@@ -40,6 +40,38 @@ pub(super) enum Backdrop<'a> {
 	Scrolling(&'a CGImage, Option<(ScreenPixels, RectPoints)>),
 }
 
+// Read the same material and tint for the capture surfaces and the settings sample.
+pub(super) struct OverlayStyle {
+	pub classic: Option<ClassicStyle>,
+	pub liquid: bool,
+	pub clear: bool,
+	pub tint: Hsla,
+	pub strength: f64,
+}
+impl OverlayStyle {
+	pub fn read() -> Self {
+		let enabled = flag("hudGlassEnabled", true);
+		let liquid = enabled && liquid_glass_class().is_some() && prefers_liquid_glass();
+		let clear = platform::preference("liquidGlassStyle").as_deref() != Some("regular");
+		let (h, s, v, t) = (
+			number("hudTintHue", 0.6399985),
+			number("hudTintSaturation", 0.991548),
+			number("hudTintBrightness", 0.574993),
+			tint_strength(),
+		);
+		let l = v * (1. - s * 0.5);
+		let sat = if l <= 0. || l >= 1. { 0. } else { (v - l) / l.min(1. - l) };
+		let tint = color::hsla(h as f32, sat as f32, l as f32, 1.);
+		let classic = (enabled && !liquid).then(ClassicStyle::read);
+
+		Self { classic, liquid, clear, tint, strength: t }
+	}
+
+	pub fn liquid_tint_alpha(&self) -> Option<f64> {
+		(self.strength > 0.).then_some(self.strength * if self.clear { 0.38 } else { 0.12 })
+	}
+}
+
 pub(super) struct Material {
 	appearance: Option<PickerAppearance>,
 	viewport: Option<viewport::Viewport>,
@@ -50,10 +82,7 @@ pub(super) struct Material {
 	pub foreground: Retained<super::foreground::Foreground>,
 	glass: Option<LiquidGlass>,
 	classic: Option<classic::ClassicGlass>,
-	pub tint: Hsla,
-	pub strength: f32,
-	pub clear: bool,
-	pub liquid: bool,
+	pub style: OverlayStyle,
 }
 impl Material {
 	pub fn new(canvas: &NSView, sampling_scale: Option<f64>) -> Option<Self> {
@@ -77,25 +106,13 @@ impl Material {
 		);
 
 		let hover = super::hover::Hover::new(&selection);
-		let enabled = flag("hudGlassEnabled", true);
-		let class = liquid_glass_class().filter(|_| prefers_liquid_glass());
-		let clear = platform::preference("liquidGlassStyle").as_deref() != Some("regular");
-		let (h, s, v, t) = (
-			number("hudTintHue", 0.6399985),
-			number("hudTintSaturation", 0.991548),
-			number("hudTintBrightness", 0.574993),
-			tint_strength(),
-		);
-		let l = v * (1. - s * 0.5);
-		let sat = if l <= 0. || l >= 1. { 0. } else { (v - l) / l.min(1. - l) };
-		let tint = color::hsla(h as f32, sat as f32, l as f32, 1.);
-		let glass = class.filter(|_| enabled).map(|class| {
-			let tint = (t > 0.).then(|| tint_color(t * if clear { 0.38 } else { 0.12 }));
+		let style = OverlayStyle::read();
+		let glass = liquid_glass_class().filter(|_| style.liquid).map(|class| {
+			let tint = style.liquid_tint_alpha().map(tint_color);
 
-			LiquidGlass::new(class, canvas, &parent, clear, tint.as_deref(), mtm)
+			LiquidGlass::new(class, canvas, &parent, style.clear, tint.as_deref(), mtm)
 		});
-		let classic = (enabled && class.is_none())
-			.then(|| classic::ClassicGlass::new(&parent, canvas, ClassicStyle::read()));
+		let classic = style.classic.map(|style| classic::ClassicGlass::new(&parent, canvas, style));
 		let sampling_halo =
 			sampling_scale.map(|scale| (selection.layer().expect("layer-backed selection"), scale));
 		let live_chrome = live::LiveChrome::new(
@@ -118,17 +135,14 @@ impl Material {
 			foreground,
 			glass,
 			classic,
-			tint,
-			strength: t as f32,
-			clear,
-			liquid: enabled && class.is_some(),
+			style,
 		})
 	}
 
 	pub fn begin_live(&mut self, canvas: &NSView) {
 		let Some(glass) = &self.glass else { return };
 
-		if self.clear {
+		if self.style.clear {
 			self.appearance = self.backing.window().and_then(PickerAppearance::acquire);
 		}
 
@@ -201,10 +215,6 @@ impl Material {
 
 		unsafe { self.foreground.superview() }
 			.map_or(r, |v| v.convertRect_fromView(r, Some(&self.backing)))
-	}
-
-	pub fn has_classic_glass(&self) -> bool {
-		self.classic.is_some()
 	}
 
 	pub fn place(&self, primary: Option<Frame>, loupe: Option<Frame>, desktop: Backdrop<'_>) {

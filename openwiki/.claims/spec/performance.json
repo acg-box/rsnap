@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:a48b2a42e89466a6c6ec3be3fc2159ba732256830259b2c2f766f56386ae31f2",
+  "pageVersion": "sha256:5bb3cf85ceb2aa3e19a2a29cf685b879885597e8ce9a94fe710b85cb47aad9dd",
   "claims": [
     {
       "id": "claim_540a5c390ae04490a5c65b8c0128eee1",
       "statement": "The scroll-only native smoke checks hit ownership at keyboard entry and manual handoff, upward rewind, and pixel continuity at export. Direct source scrolling is the default test, with an opt-in check for wheel forwarding across the desktop.",
       "evidence": [
         {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L249-L306",
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L252-L309",
           "version": "repo-lines-v1:sha256:0bc368b324387a8639d2a4b84915425eda194e09c9f85bad28a1055c4f9ee891:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5MzljOTYzNzc2ZDM3YWVkM2Y3YzNlNDhlZGQxZTJlNjU5YTZmNmM4NGYzNzY5Y2NlMmEwODhhY2VkODFiYTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NzMyMmVmZmJlMGExMDZkYjIyZGViMWUxZDBiNTlmOTExZTVkZGU5OGIwMjBjNmVkM2U0YTA0MGQyYzUwZTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2OTJiZmVhYmIxZmExNjdjMWFjN2YyZDBlODg5MmZhZTYxN2Y2ZDNiZjY3MmFkY2ViNjE3MmE4MGUwMGE2NGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA5MGM2NDMyYTc4NzhiYWRkMjJkY2I5ODY3MzRlYWNiMzkwY2NmMGZmMDA2MjM3YWE1ODg0MDg4NGE4ZWRkNjIifQ"
         },
         {
-          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L314-L390",
+          "resource": "repo://scripts/smoke/native-edit-scroll-macos.py#L317-L393",
           "version": "repo-lines-v1:sha256:854f68392587e4a9a3ef21ab845b85f3f8ab5a06c0de8a796a67fbbe66a18875:eyJzZWxlY3RlZExpbmVDb3VudCI6NzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkYTZhYmUwZmQ4YTdhNjY5YjUyN2ExYzA3MzFhNGUyNjViMjViOWUxMjMzYzI4MWJkODRiY2M0OTAzMmQzZGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlODk4YTMyMGJkYWQxNmMxYTIxOTZjY2Q0M2FlNjEzM2RkNDM1NGMxZjgxMTVlYzcxY2ZhZmUxNzBjODI1NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc2NjNjODYxNzk4MWJhYTVkYmI0MmNhODY3MTRkYjg5ODA1MzA4MzVhZWExMTZkY2FmOWM5MWE3MzhmZGE5N2MifQ"
         }
       ]
@@ -66,7 +66,7 @@
         },
         {
           "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L255-L285",
-          "version": "repo-lines-v1:sha256:f9ccff9feb18aa986b212ac66e98594374c33212aaab7ba2d86958fe3c16a7c3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwZTM0MmM3ODYyYjFiZGRlZDRhNDI4N2M3M2ViOWEwZWVkMDkzZTZjYjM3YzUwMTVhNDM5ZWQ1N2VjNzk1YjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYWQxMjFmZGRlZGRmNGU0NzJmYzUyZDgxNDU3Y2VmMThjYmU2ZDg0MzNiMjQ0Y2NmMmYxMjYyNmRmNjc5YzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkMDg0ZGEwNjQ5OTA5NjVjMTU2Y2NkNDdkNDk4ZTlhYzNmMTM2NzY2NmQ5YjBiMDM4ZDllNTkzMzkxNTIxMDcifQ"
+          "version": "repo-lines-v1:sha256:fdcf477d8fc3da4944b80a5cfa74d2a8ee33509bde251c43f9e91846866efcfd:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwZTM0MmM3ODYyYjFiZGRlZDRhNDI4N2M3M2ViOWEwZWVkMDkzZTZjYjM3YzUwMTVhNDM5ZWQ1N2VjNzk1YjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYWQxMjFmZGRlZGRmNGU0NzJmYzUyZDgxNDU3Y2VmMThjYmU2ZDg0MzNiMjQ0Y2NmMmYxMjYyNmRmNjc5YzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkMDg0ZGEwNjQ5OTA5NjVjMTU2Y2NkNDdkNDk4ZTlhYzNmMTM2NzY2NmQ5YjBiMDM4ZDllNTkzMzkxNTIxMDcifQ"
         },
         {
           "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L298-L328",
@@ -124,17 +124,21 @@
     },
     {
       "id": "claim_185f4c67f65a4554954d3d9524272293",
-      "statement": "Settings animations follow the system Reduce Motion preference.",
+      "statement": "With Reduce Motion on, Settings applies animation targets immediately and skips scaling the frame preview tiles.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/motion.rs#L126-L146",
-          "version": "repo-lines-v1:sha256:548159a4003d45b325876aa635bc993c03e77a01326bf437e6b229a434681ebd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2MzhhMDg1OTA2Yzg5MGZmYTZjOTUzYjM0ODIxNTcwYmUzM2E1ZjU2NjhhZjU5OWNmMWQ3MWUyMjQ2ZTc5NzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhMDUzNTMxYTkyMzhhMjkzYmFiZGFkNWVkNTM2NDBjNjFmYzM5ZTM2MmMyYzFhNTc2OWExYWQxMDdjZjAwN2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJiNWU3MmQ2YzljMjczNDk1NDlkNTllNjJmZjVlYjc1MzkyODc1NDg1NmIyNGNkZTE1MDU1N2U2N2Y1OWFkYzMifQ"
+          "resource": "repo://apps/rsnap/src/macos/settings/motion.rs#L138-L160",
+          "version": "repo-lines-v1:sha256:9c461df68d1fa33ebed6e3050890c4027f8c9bb0f562e1664587ce6d565a2b24:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ2NjA4YjU1N2Q1YjdhZTAzZDVlNWNhMzIxMTQ5MDhkNzMyMWRjMGFhZDZmNDI5MmJhYzkwZjk4NDZhMDVmMTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcxN2M2Y2E0MWRhZjA0NWE5MjVkMjUyNGZkMTVhODY4NDFlOGI4NzM0MTZkNGQwMjY3MmZmZjk5YTQxZThhNGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIwMWFkNjg2MmRhMzFmMDEzNDQyN2I0NDA4OTEyYmRlZTM5ZDcwZTE1MTYxNWI4YWNkNTVmOGJlZThkNzk5YzEifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/settings/swatches.rs#L86-L98",
+          "version": "repo-lines-v1:sha256:70da90ffc0cceeb989b77e48ddea227677b3d40009ad5bc91f2521356b564da1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3MjIyZTFjNjM5MDgzNmJkYWNlYTBjNTQ5ODBiMTk1ZDE2ZWE5NGZiYmJlMjcxN2E0NDUyMDJiMmQ2YTI5ODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiZjM3NDM4NWYzNTNhZDc4MzFmNDZmYzA3NDFhZDRlNWU1ODc4ODgxNDc2MzAzOWI5YWQ5ZjQ3Mzk3MTYzNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY4NmVhNjE1YzA0Y2U5NzdmNmJkYWQ4OGNiMmUxNmI4YTU5MzM2ZjU0NWZlODgxZmIyZjc1NWZhMTQ4NTM1NWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwNjllMmE2MGUzZjE5NGRlNTg5NzMyYTI0YzU2MDQwODcyNDA4NTBlYzZkNWIxNDEzYTIwZTNjZTMxNTk4NjAifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-25T19:11:18.493Z"
+    "at": "2026-12-26T07:40:50.282Z"
   }
 }

@@ -7,7 +7,7 @@ authority: normative
 owner: acg-box/rsnap
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T04:36:54.509Z
+    at: 2026-12-26T07:40:50.282Z
 sources:
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs

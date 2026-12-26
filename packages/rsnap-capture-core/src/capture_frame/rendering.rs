@@ -35,22 +35,15 @@ pub fn render_capture_frame_effect(
 	};
 	let canvas_width = finite_canvas_dimension(plan.canvas_width)?;
 	let canvas_height = finite_canvas_dimension(plan.canvas_height)?;
-	let canvas_len = model::expected_rgba_len(canvas_width, canvas_height)?;
-	let mut canvas = vec![0_u8; canvas_len];
-
-	draw_capture_frame_background(
-		&mut canvas,
-		canvas_width,
-		canvas_height,
-		background_kind,
-		wallpaper,
-	)?;
+	let mut image =
+		render_capture_frame_background(canvas_width, canvas_height, background_kind, wallpaper)?;
+	let canvas = image.as_image_mut().as_mut();
 
 	match render_kind {
 		CaptureFrameRenderKind::FramedCapture | CaptureFrameRenderKind::FramedWindow => {
 			for shadow in plan.shadows {
 				draw_soft_rounded_shadow(
-					&mut canvas,
+					canvas,
 					canvas_width,
 					canvas_height,
 					plan.image_rect,
@@ -60,7 +53,7 @@ pub fn render_capture_frame_effect(
 			}
 
 			draw_capture_source(
-				&mut canvas,
+				canvas,
 				canvas_width,
 				canvas_height,
 				source,
@@ -71,7 +64,7 @@ pub fn render_capture_frame_effect(
 		},
 		CaptureFrameRenderKind::WindowSnapshot => {
 			draw_capture_source(
-				&mut canvas,
+				canvas,
 				canvas_width,
 				canvas_height,
 				source,
@@ -81,7 +74,35 @@ pub fn render_capture_frame_effect(
 		},
 	}
 
-	RgbaExportImage::from_raw(canvas_width, canvas_height, canvas).map(Some)
+	Ok(Some(image))
+}
+
+/// Renders the background shared by exported screenshots and settings previews.
+pub fn render_capture_frame_background(
+	canvas_width: u32,
+	canvas_height: u32,
+	background_kind: CaptureFrameBackgroundKind,
+	wallpaper: Option<CaptureFrameRenderImageRef<'_>>,
+) -> Result<RgbaExportImage> {
+	let canvas_len = model::expected_rgba_len(canvas_width, canvas_height)?;
+	let mut canvas = vec![0_u8; canvas_len];
+	let background = capture_frame::capture_frame_background_plan(background_kind);
+
+	if background.prefers_wallpaper
+		&& let Some(wallpaper) = wallpaper
+	{
+		draw_wallpaper_background(
+			&mut canvas,
+			canvas_width,
+			canvas_height,
+			wallpaper,
+			background.wallpaper_overlay_alpha,
+		)?;
+	} else {
+		draw_gradient_background(&mut canvas, canvas_width, canvas_height, background);
+	}
+
+	RgbaExportImage::from_raw(canvas_width, canvas_height, canvas)
 }
 
 fn finite_canvas_dimension(value: f64) -> Result<u32> {
@@ -90,34 +111,6 @@ fn finite_canvas_dimension(value: f64) -> Result<u32> {
 	}
 
 	Ok(value.ceil() as u32)
-}
-
-fn draw_capture_frame_background(
-	canvas: &mut [u8],
-	canvas_width: u32,
-	canvas_height: u32,
-	background_kind: CaptureFrameBackgroundKind,
-	wallpaper: Option<CaptureFrameRenderImageRef<'_>>,
-) -> Result<()> {
-	let background = capture_frame::capture_frame_background_plan(background_kind);
-
-	if background.prefers_wallpaper
-		&& let Some(wallpaper) = wallpaper
-	{
-		draw_wallpaper_background(
-			canvas,
-			canvas_width,
-			canvas_height,
-			wallpaper,
-			background.wallpaper_overlay_alpha,
-		)?;
-
-		return Ok(());
-	}
-
-	draw_gradient_background(canvas, canvas_width, canvas_height, background);
-
-	Ok(())
 }
 
 fn draw_gradient_background(

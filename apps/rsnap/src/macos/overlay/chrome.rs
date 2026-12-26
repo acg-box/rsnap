@@ -16,7 +16,7 @@ use objc2_foundation::{NSPoint, NSSize};
 use crate::macos::{
 	foreground,
 	host::Host,
-	material::{self, Frame, Material},
+	material::{self, Frame, OverlayStyle},
 	overlay::{
 		Finish, Overlay,
 		options::{self, Change},
@@ -474,9 +474,9 @@ impl Overlay {
 
 	pub(super) fn toolbar_model(&self, frame: Frame, above: bool, dark: bool) -> Model {
 		let material = self.material.as_ref();
-		let mut appearance = surface_style(material, dark);
+		let mut appearance = surface_style(material.map(|m| &m.style), dark);
 
-		if material.is_none_or(|m| !m.liquid && !m.has_classic_glass()) {
+		if material.is_none_or(|m| !m.style.liquid && m.style.classic.is_none()) {
 			appearance.0 = prelude::rgba(if dark { 0x22242bd4 } else { 0xf9faffce }).into();
 		}
 
@@ -575,7 +575,7 @@ pub(in crate::macos) fn surface(f: Frame, (fill, border, _): (Hsla, Rgba, f32)) 
 	frame(f).rounded(prelude::px(18.)).bg(fill).border(prelude::px(1.)).border_color(border)
 }
 
-pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hsla, Rgba, f32) {
+pub(in crate::macos) fn surface_style(mat: Option<&OverlayStyle>, dark: bool) -> (Hsla, Rgba, f32) {
 	let base = Hsla::from(prelude::rgb(if dark { 0x1c1c20 } else { 0xe8ecf3 }));
 	let mut radius = 0.;
 	let fill = match mat {
@@ -584,8 +584,8 @@ pub(in crate::macos) fn surface_style(mat: Option<&Material>, dark: bool) -> (Hs
 			return (color::transparent_black(), prelude::rgba(0), 0.),
 		Some(m) if m.liquid => color::transparent_black(),
 		Some(m) => {
-			let amount = m.strength * if dark { 0.72 } else { 0.62 };
-			let opacity = if m.has_classic_glass() { 0.16 } else { 0.5 };
+			let amount = m.strength as f32 * if dark { 0.72 } else { 0.62 };
+			let opacity = if m.classic.is_some() { 0.16 } else { 0.5 };
 
 			radius = 10.;
 

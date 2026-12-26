@@ -28,7 +28,7 @@ impl Overlay {
 
 	// Choose foreground contrast from the document under Clear glass, not the system theme.
 	fn glass_dark(&self, frame: Frame, above: bool, default: bool) -> bool {
-		if !self.material.as_ref().is_some_and(|m| m.liquid && m.clear) {
+		if !self.material.as_ref().is_some_and(|m| m.style.liquid && m.style.clear) {
 			return default;
 		}
 
@@ -281,7 +281,7 @@ impl host::Content for Overlay {
 
 		if let Some(mat) = &self.material {
 			mat.selection.set_hit_region(
-				self.scroll.is_some() || (!frozen && (!self.shows_sampler() || !mat.liquid)),
+				self.scroll.is_some() || (!frozen && (!self.shows_sampler() || !mat.style.liquid)),
 			);
 
 			if let (Some(r), Some(editor)) = (current, &self.editor) {

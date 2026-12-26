@@ -13,7 +13,8 @@ use nsh_core::prelude::{
 
 use crate::macos::settings::{Pane, dashboard};
 
-const DURATION: f32 = 160.;
+const PAGE_MS: f32 = 160.;
+const SELECTION_MS: f32 = 140.;
 const CURVE: Easing = Easing::Curve(Curve::Cubic, EaseMode::Out);
 
 // A dashboard refresh replaces the dynamic region. Keep tracks under the
@@ -38,7 +39,12 @@ impl Motion {
 
 	pub fn page(&self, pane: Pane) -> AnimatedValue {
 		if self.section.replace(Some(pane)).is_some_and(|old| old != pane) {
-			for pointer in self.pointers.borrow().values() {
+			// The sidebar stays under the pointer while the page changes.
+			for (&key, pointer) in self.pointers.borrow().iter() {
+				if Pane::ALL.iter().any(|pane| pane.key() == key) {
+					continue;
+				}
+
 				pointer.over.set(false);
 				pointer.pressed.set(false);
 				pointer.amount.set(0.);
@@ -46,7 +52,7 @@ impl Motion {
 
 			self.page.set(0.62);
 
-			aim(&self.page, 1.);
+			aim(&self.page, 1., PAGE_MS);
 		}
 
 		self.page
@@ -61,7 +67,7 @@ impl Motion {
 		if *last != target {
 			*last = target;
 
-			aim(value, target);
+			aim(value, target, SELECTION_MS);
 		}
 
 		*value
@@ -131,15 +137,25 @@ struct Pointer {
 }
 impl Pointer {
 	fn refresh(&self) {
-		aim(&self.amount, emphasis(self.over.get(), self.pressed.get()));
+		let over = self.over.get();
+		let pressed = self.pressed.get();
+		let duration = if pressed {
+			65.
+		} else if over {
+			100.
+		} else {
+			145.
+		};
+
+		aim(&self.amount, emphasis(over, pressed), duration);
 	}
 }
 
-fn aim(track: &AnimatedValue, target: f32) {
+fn aim(track: &AnimatedValue, target: f32, duration: f32) {
 	if prelude::reduce_motion() {
 		track.set(target);
 	} else {
-		drop(track.timing(target, DURATION, CURVE));
+		drop(track.timing(target, duration, CURVE));
 	}
 }
 

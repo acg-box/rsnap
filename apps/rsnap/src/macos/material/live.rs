@@ -138,7 +138,7 @@ impl LiveChrome {
 			}
 		}
 		if self.dark.replace(Some(dark)) != Some(dark) {
-			let (fill, border, shadow) = chrome::surface_style(Some(mat), dark);
+			let (fill, border, shadow) = chrome::surface_style(Some(&mat.style), dark);
 
 			for panel in [&self.hud, &self.loupe] {
 				panel.setBackgroundColor(Some(&color(fill.into()).CGColor()));
