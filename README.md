@@ -21,7 +21,11 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 ## Feature Highlights
 
-### What’s new in v0.6.1
+### What’s new in v0.6.2
+
+When you reopen Rsnap from the Dock or Finder during an update, Settings no longer covers the update window. Once the download is ready, choose **Install and Relaunch**.
+
+### Scrolling screenshots and live previews
 
 1. **Scroll back to shorten a screenshot.** If you go past the last line you want, scroll up. The preview and pixel dimensions change together. Scroll down to restore rows or capture more.
 2. **Keep drawing as you scroll.** Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** without ending the capture. Your annotations move with the page.

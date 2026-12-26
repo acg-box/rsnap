@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T12:00:27.415Z
+    at: 2026-12-26T13:10:28.771Z
 sources:
   - id: openwiki-source-013aad9c90c8a08b77d02da2
     resource: repo://apps/rsnap/assets/Localizable.xcstrings
@@ -59,7 +59,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/capture_frame.rs
   - id: openwiki-source-9fdd2cb5d2420778c6016ae8
     resource: repo://packages/rsnap-capture-core/src/capture_frame/rendering.rs
-generated: { by: "codex", at: "2026-12-26T11:32:57.094Z" }
+generated: { by: "codex", at: "2026-12-26T13:04:25.140Z" }
 ---
 # Settings and App Shell Contract
 
@@ -90,6 +90,9 @@ Defines:
   in the idle menubar state.
 - Opening Settings may temporarily promote Rsnap to an ordinary app-window activation state so the
   Settings window participates in normal macOS focus, keyboard, and window management.
+- When the user reopens Rsnap from the Dock or Finder, let AppKit restore existing windows.
+  This keeps Settings from covering the Sparkle update window. Open Settings only if AppKit
+  reports no visible windows. The **Settings** menu command still brings Settings to the front.
 - Closing Settings must return Rsnap to the background menubar state when no other ordinary app
   window is visible.
 - Capture sessions must not require visible Dock activation artifacts to begin, complete, cancel,
