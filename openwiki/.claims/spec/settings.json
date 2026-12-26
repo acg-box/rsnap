@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:ed9cf508df287f888b5a182e9d11010ff41afd107b2423d05184e98b9a7b3f6c",
+  "pageVersion": "sha256:2ad4e3b36d9d200c0983d0609bda9d582533bc20c43a35f2590c4b280d8e9330",
   "claims": [
     {
       "id": "claim_7302f37d3a0c43ecbe49883b4bb709b9",
@@ -135,11 +135,11 @@
       "statement": "Settings retains animation state on its NSH surface. Pages fade from 62% over 160 ms, selections change over 140 ms, and a press responds faster than a hover. Reduce Motion applies the final state immediately.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L722-L753",
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L725-L756",
           "version": "repo-lines-v1:sha256:e262ae991d92efecdcf079c87150bfc96defaf8657b83b3d21221d862e5a9a1d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjMDlkOTlmYTY0ZTY2NjI4MTY1MGI4OWM4ZWUxNDY4OGFlZmRjNmVjM2Y5OTBiMzY1NjA4NWQ4ZTMxMjIzZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1Mzk1MWZjYWExNzkwY2U0OTY5OTQ2NDk1YTI2ZTk0YjFjNTQ1ZmRjNjJiNTI5OTNhZjU5MjZkN2I3YzNjNGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlNDIwMmE4NmZjZWQ2OTNiYzM3OTIwNTQ5MGQyYjg0ZTk1MzE1ODhhOTAyNGZkYjVlNzMyZDZiY2QwMjRkMTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZjZGEyYjM5NWRhOTU0OWNhY2NmMDczMDI5MzQyYTJjMzM3NWE1ZDU0YzM0YTYyYWY1ODhiYjU4NmQ5ZTc2ODkifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L784-L812",
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L787-L815",
           "version": "repo-lines-v1:sha256:685198edb1978027f4bd260fb9aac0b6c1a686c17433b425ca5f48500a8f4283:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkZWRlZmQwOGJiZDIwZWJhZTY3OTU0YzlmMjk5Mjk3NGFiNzU4M2FjN2Q2ZWM2N2M2MjFiYzAxZjZkM2U4NzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlMjk2NzI5ODZhNjU4YjY5YjViODk1N2E2MTgwMDFkYTE1OTI4NDUxN2M1YmMzZmE0MDE3MjZhMmE0ZTcyZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczZjc4YzcxNjlkZTgwOWE5Njg3M2VkNmExMGM0MmQwMTYxZmZlOGE1MDY0ODljN2EyZjIwZGUzNjQ3M2I4NDEifQ"
         },
         {
@@ -175,7 +175,7 @@
       "statement": "NativeShell and AppKit use the same localized segment widths. Adjacent controls share a column when their labels fit, and any extra width expands the hit areas without scaling the text.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L791-L810",
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L794-L813",
           "version": "repo-lines-v1:sha256:9959bdbb27d1c79d0b324c5bbfaad92c2ca26279996a670fa433244c7e4083b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlMGM4ZGZlMTM0NjE0MWE0MzRiYTk1NDc5YjNmNWM0NTM2MWZkZDMwYTRmMzMyY2ViNDAzNzIyMzA1NjBkZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5N2RlNjE0ZTgzYWU1ZTA2MzAyOWFmY2NmNGIzMTQ5YzU5ZTAwNjYwODhiMDczYjkwOWViNjM4NDNlNDRmYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhY2YxYzgxY2E4MDVlMGZlYmQzZWEwODdhNjM5M2U5NjM4OGQwZDgzNmUwYmJiZDY1YmI3YTYxN2YzZjJkMzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxZWEwMDA1MmU2MTU5MjE5ZWI1NDkzNzljNDYwNWJmZTljNTdjOGVmNTlmM2MzMmI4NTFiODc3YjJhNjJmYzgifQ"
         },
         {
@@ -241,11 +241,11 @@
           "version": "repo-lines-v1:sha256:05515c092a4943ff57754071cf9723bf81728bab4e56063dcba6398090e4746e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2NzdkZmZiODdmZDgyZjMxZjVhNWE1YjY3MjRhZTc1ZTE2NGYxNDZlZTg0YTYzYTk1N2QzODZlYzNjOGJlNTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0MjExY2QyNWU2ZjU3OGFmNjMxNTg5NWM1MmNiOGE0Y2RlYzZmZDRiNWU3ZTM1NjE3Yjc3OTNkMWM0NjI5NWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxOTI1ZGM4ZTQxODkzYTIzNzU4Y2ZiMjk1MTA4ZDBiMjRjMGM2MjllOTBjOGU4NDZiMDZiOGE2YmIwMzkxMjcifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L648-L683",
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L651-L686",
           "version": "repo-lines-v1:sha256:5b76842d53cd8400839c5a24258201f628a8b067f7b7ab7a8d486562388ee9ff:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiN2YyZThkNzY0NGFlZWE5M2M4ODYxOGQxNTc2ODNiMzlhOTg0NzRlNDJlOTI2MWQ5ODAyZTU3ZDYyYmJhYTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhZWU1YmMwMTZjMjMxOGQ2NThhNWI1YTNmNjY5ZTdhMDYxZjU3ODUwZTBiMzIxN2ZkZWYzMzlmNDFhNGFiNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwNGJhNjAxNzhhN2UwNDIzNWJjZTY4ZDI5ZDBhOTE1MThiNjFiNzQyYzM4OTI4MjQyZDgzYzkzMGY3NDdkNzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM1NDQ5MjQ5MTE4NDdjOTQ2NWRkMGFkNzg5YzViYzllZGM0Nzg0MmJkYTg2MGU4NTI2NGE5MzE5ZDQxZmI1ZjMifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L698-L718",
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L701-L721",
           "version": "repo-lines-v1:sha256:15faabbc51542c66b538067fe3a70af6a64cb1adddb633ba17c6cad70027c572:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhYjY4ZGE0OWY4YjFlY2RmZjVjMTg3ODg0MDAyN2MwMDE5YWQyMjFjYWUyODA2YTg3ODU3MTdhYTYzNTRhNTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2NGU3YmNhZDhlNzY3N2Y4ZDZjMWMzMjFjNzE4MTllMWY1NTA3MWMyZjg1NjBhOWI3M2NmOWVlOWE5MGQxYmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlNDIwMmE4NmZjZWQ2OTNiYzM3OTIwNTQ5MGQyYjg0ZTk1MzE1ODhhOTAyNGZkYjVlNzMyZDZiY2QwMjRkMTEifQ"
         }
       ]
@@ -344,7 +344,7 @@
     },
     {
       "id": "claim_4e6c980c317f4acfa195b94ad0d3f71c",
-      "statement": "About shows the app icon, version and creator. Each project, issue tracker and X link has a full clickable row.",
+      "statement": "About shows the app icon, version and creator. Each project, issue tracker and X link has a full clickable row. The translated X label uses the handle from the profile URL https://x.com/acgski.",
       "evidence": [
         {
           "resource": "repo://Cargo.toml#L7-L13",
@@ -355,18 +355,22 @@
           "version": "repo-lines-v1:sha256:f710c8bc4043189c8f6dbcad768f2d0fbbfa8b87e8ce6378dfc4f388b117bec4:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTM3NDRhNWUxYzRmMmNkODc3ZmI2ZTJlOTQ1ZWY1ZTgyZDAwNjA3NjliYjYzODUyYjM1Mjg4NDRhNjY2MWFjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjVhNTcxZDdkOTI5ZGNiN2M2YjNkNGEwMzM5NzA0Mzc4NTVhMDk0MzRlYjk4ZGFlMmZlZTI1ZWY0OGNlMjIxNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWFiNTJhMzQxOWY1OTY1OGU2YzQ3ZGI5YTM4YTllM2E2MmEwZTZlYTIxNzM0OTEzODIwNDgzMTNmMGI3NWU5ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2QwNjZlYzk4M2ZhOGVhN2Q3NWU2NTQwMzUzYTA3MDA5MTliMTZlZGUxMmJmN2NlYWMwNzhmMDQ2MTEyOTEzMSJ9"
         },
         {
+          "resource": "repo://apps/rsnap/assets/Localizable.xcstrings#L4-L56",
+          "version": "repo-lines-v1:sha256:cee7126cdfccd4fc4c7bdedc32ac3f8f5f1da93cad402cccff05822f865ee0a4:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0NDJmYWFhZDNkMTQxNTNiZGU3YWZhYzEzYjA3NjdlY2E5MGFmNjc0ZTJjODY1ZWM1ZTU5ZmZmNTUxMDdlZjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMGNkYjk3MmE3YmZiN2VkMjQ2ZjlmZjY3MjM4NWU1NWY0OTY4ZmMxMTA0M2RjNWI2ODRkNTFkZmEzMWRiY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmYzUwNDljOThjMDRmMzljYjJmNzhjOTdkNmFjMjE0MWY4N2FhZDEyYTUzNzA0ZjJhZDU3ZDIwM2IxMmMzZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlMzQ3YmVjOTM0NTNlNzVmYzllZTQ4MzI0OTNiZThjOGY2YjJmODQyYjk0YjMwN2U1MWI4NjZkYjdjZjE5MjAifQ"
+        },
+        {
           "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L549-L582",
           "version": "repo-lines-v1:sha256:3c28e28289290dc2c2bd0118f48ae98b7d16a9d30530139bebb818f67db2f270:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzZjEwNzI1NWMwNDQ0ZWIxMTljNWU3MjQ4MDAyOWQyMmM5YzQ1ZGEyNzdhYTRjMzk2MjgyNGFlZTJiMmExN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU4YjhjMGVjMzdhZmUzMmRlMWMzZjgzZjI4YWQxYTMzMjk4N2NmYjUwNDZkMDE3NjZjOTJiZWY2ZjQ4NzU3MjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3ODE3NDU0YTM2ZGNjYjUyZDQwZDBjM2MzMWYyYjc4MTdkMTM5NGM3ZWJjODBjZDYyMWRjMmMyM2VlYzMxZWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2NGI5M2RjOTIyMjIyODkyOTdmZjJkYjRjZGZjMDdhOTlkMDY4ODgyNjk3MGM0OTM4NTc1MTM3ZDY0M2I5YTIifQ"
         },
         {
-          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L600-L646",
-          "version": "repo-lines-v1:sha256:9265c10b3df1f10760dfaea55b022b39a84ee5ca41d1c1f741832f1fc17373d5:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3MGM3Y2U3N2YzN2IwZDk1YzAxNjU5NTdhYzY3ZjJkZTczZmIyMDA4NDhiNzZjMzM1Yjc1NDlmMzE5NjViYzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU4NGUyMTQ2ZjdlYmYzN2RhMzFjMzA4ZmFiZTQyNGQzYmUyZjU3OWVlZTc0ZWM5Mzg0Y2Q4MDc2NDRmNzNkNzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ3NDcyMTllOWMwYTJiZmY0ZTViMzI4MGMwNjI0MDkwYmJiMmMzNzZiNDhmMDQ1ZmNkNjQ4OTEwNWJjZDlkZjAifQ"
+          "resource": "repo://apps/rsnap/src/macos/settings/dashboard.rs#L599-L639",
+          "version": "repo-lines-v1:sha256:ba248c77afb55890bab16a3f170958c2fcba28c566a3c5acc99bd4408c9d0319:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjYzRmMGY2ZDQxMTYxMjRlYmFmN2YzOTI0YTRkYmI5MmFhM2Q4ZWQ3ZTU1MGNiMTk1NDY0ZTZkMmU4ZTgxZTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5MWZiMTk3NWFlNGNiYjNmYzM1YmE0NzVjNzhjYjY4MDc5NjYxODFkOTljZDIyNTYwZGNkNTg2MzQyMTM5NTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlMjdlNTg4YzAxNjM0MjU5MzkxYjY5ODA0YzU1MzhkOWE3NjcwMDRhODEzM2RkN2U0MDJhZTM0MDM2MWQ3ZDMifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T07:40:50.282Z"
+    "at": "2026-12-26T08:30:49.229Z"
   }
 }

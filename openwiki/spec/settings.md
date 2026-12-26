@@ -7,8 +7,10 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T07:40:50.282Z
+    at: 2026-12-26T08:30:49.229Z
 sources:
+  - id: openwiki-source-013aad9c90c8a08b77d02da2
+    resource: repo://apps/rsnap/assets/Localizable.xcstrings
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
@@ -57,7 +59,7 @@ sources:
     resource: repo://packages/rsnap-capture-core/src/capture_frame.rs
   - id: openwiki-source-9fdd2cb5d2420778c6016ae8
     resource: repo://packages/rsnap-capture-core/src/capture_frame/rendering.rs
-generated: { by: "codex", at: "2026-12-26T07:40:50.282Z" }
+generated: { by: "codex", at: "2026-12-26T08:30:49.229Z" }
 ---
 # Settings and App Shell Contract
 
@@ -235,7 +237,7 @@ the desktop. The sample needs no input.
 - Settings must include an About section.
 - Show the Rsnap icon, version and creator, Yvette Carlisle. Make the entire row
   clickable for each link to the [project](https://github.com/acg-box/rsnap),
-  [issue tracker](https://github.com/acg-box/rsnap/issues) and [X account](https://x.com/acgbox).
+  [issue tracker](https://github.com/acg-box/rsnap/issues) and [X account](https://x.com/acgski).
 - Release builds must use Sparkle's standard updater UI and appcast format for macOS self-updates.
   GitHub Releases remains the distribution surface, but the Sparkle appcast at
   `https://github.com/acg-box/rsnap/releases/latest/download/appcast.xml` is the update-version
