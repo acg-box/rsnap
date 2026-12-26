@@ -616,7 +616,10 @@ pub(super) fn show(
 		let app = NSApplication::sharedApplication(host::main_thread());
 
 		app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-		app.activate();
+		// Match NativeShell's focus() for an explicit Settings request. AppKit
+		// can decline activate() while another window has the keyboard.
+		#[allow(deprecated)]
+		app.activateIgnoringOtherApps(true);
 		host.window.makeKeyAndOrderFront(None);
 	};
 

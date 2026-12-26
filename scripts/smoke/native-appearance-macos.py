@@ -51,7 +51,7 @@ def require_focus(pid):
 
 
 def overlays(app, processes, prefs, probe, output):
-    display, events, process = edges.start_session(app, processes, prefs, ["scroll-background"], probe)
+    _, events, process = edges.start_session(app, processes, prefs, ["scroll-background"], probe)
     mouse(probe, "waypoints", 400, 220)
     cap = edges.start_capture(events)
     mouse(probe, "waypoints", 400, 220)
@@ -75,7 +75,6 @@ def overlays(app, processes, prefs, probe, output):
         raise RuntimeError("The red swatch is missing from the Pen options.")
     edges.system_events(f"tell {process} to key code 53")
     edges.await_match(events, rf"captureID={cap} event=capture\.teardown ")
-    return display
 
 
 def reopen(pid):
@@ -94,6 +93,22 @@ def reopen(pid):
     subprocess.run(["osascript", "-l", "JavaScript", "-e", script, str(pid)], check=True)
 
 
+def check_settings_open(pid, bounds):
+    # The visible frame excludes the Dock and menu bar. WindowServer reports Y from the top.
+    script = """
+        ObjC.import("AppKit");
+        const screen = $.NSScreen.screens.firstObject;
+        const area = screen.visibleFrame;
+        JSON.stringify([area.origin.x + area.size.width / 2,
+                        screen.frame.size.height - area.origin.y - area.size.height / 2]);
+    """
+    cx, cy = json.loads(subprocess.check_output(["osascript", "-l", "JavaScript", "-e", script]))
+    if (abs(bounds["X"] + bounds["Width"] / 2 - cx) > 1
+            or abs(bounds["Y"] + bounds["Height"] / 2 - cy) > 1):
+        raise RuntimeError(f"Settings opened off center: {bounds}, expected center {(cx, cy)}")
+    require_focus(pid)
+
+
 def settings_window(pid):
     deadline = monotonic() + 4
     while monotonic() < deadline:
@@ -103,7 +118,9 @@ def settings_window(pid):
                     and ((bounds["Width"] == 690 and bounds["Height"] in (380, 430))
                          or (610 <= bounds["Width"] <= 630 and 300 <= bounds["Height"] <= 440)
                          or (710 <= bounds["Width"] <= 730 and 500 <= bounds["Height"] <= 550))):
-                return row["kCGWindowNumber"]
+                if bounds["Width"] == 690 and bounds["Height"] == 430:
+                    check_settings_open(pid, bounds)
+                return row["kCGWindowNumber"], bounds
         sleep(0.04)
     raise RuntimeError("The host did not open its Settings window.")
 
@@ -151,7 +168,7 @@ def check_sidebar(path, section):
         raise RuntimeError(f"Expected {section} to be selected, got {selected} in {path}")
 
 
-def settings(app, processes, prefs, probe, output, display):
+def settings(app, processes, prefs, probe, output):
     with (app / "Contents/Info.plist").open("rb") as plist:
         executable = plistlib.load(plist)["CFBundleExecutable"]
     host = subprocess.Popen([app / "Contents/MacOS" / executable, *prefs])
@@ -162,14 +179,11 @@ def settings(app, processes, prefs, probe, output, display):
         delay 0.04
     end repeat""")
     reopen(host.pid)
-    wid = settings_window(host.pid)
-    left = int(display[0] * 0.08)
-    edges.system_events(f"tell {process} to set position of window 1 to {{{left},100}}")
+    wid, bounds = settings_window(host.pid)
     for section in SECTIONS:
-        edges.system_events(f'tell {process} to perform action "AXRaise" of window 1')
         mouse(probe, "click-point", *settings_tab_point(probe, wid, section))
         # End the hover inside the sidebar. Older hosts can miss a direct exit.
-        mouse(probe, "waypoints", left + 48, 380)
+        mouse(probe, "waypoints", bounds["X"] + 48, bounds["Y"] + 280)
         sleep(0.25)
         path = output / f"settings-{section}.png"
         subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", str(wid), path], check=True)
@@ -184,9 +198,9 @@ def capture(app, probe, output, classic):
     processes = []
     with edges.smoke_host(app, prefs) as (app, overrides):
         try:
-            display = overlays(app, processes, overrides, probe, output)
+            overlays(app, processes, overrides, probe, output)
             stop(processes)
-            settings(app, processes, overrides, probe, output, display)
+            settings(app, processes, overrides, probe, output)
         finally:
             stop(processes)
 
