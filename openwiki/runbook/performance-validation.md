@@ -7,15 +7,23 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
-  - by: openwiki/0.10.0
-    at: 2026-12-18T09:51:49.382Z
+  - by: openwiki/0.11.0
+    at: 2026-12-26T05:16:15.004Z
 sources:
+  - id: openwiki-source-e275c6155ac9d3dc28c32d3b
+    resource: repo://apps/rsnap/src/macos/material/live.rs
+  - id: openwiki-source-ee5cd92bdd89813a4bf4a5d9
+    resource: repo://apps/rsnap/src/macos/material/window_test/bench/compare.rs
+  - id: openwiki-source-00f11eb16f22c019485c3a87
+    resource: repo://apps/rsnap/src/macos/material/window_test/bench/reference.rs
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
     resource: repo://Makefile.toml
   - id: openwiki-source-5b54a58d1b51cd490b0e7162
     resource: repo://package.json
   - id: openwiki-source-fbe750afe6367c830c89ca8d
     resource: repo://scripts/compare-hud-macos.ts
+  - id: openwiki-source-a0077d2389ee311b71042b22
+    resource: repo://scripts/perf/hud-report.ts
   - id: openwiki-source-ba416cac9fd46949f49578cb
     resource: repo://scripts/perf/local.sh
   - id: openwiki-source-e6a1034df7c25156804cf5f4
@@ -32,7 +40,7 @@ sources:
     resource: repo://scripts/smoke/self-check-macos.sh
   - id: openwiki-source-4877f5bfe14c9ae6fbc0744a
     resource: repo://tools/rsnap-perf/src/main.rs
-generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
+generated: { by: "codex", at: "2026-12-26T05:16:15.004Z" }
 ---
 # Performance Validation Runbook
 
@@ -120,6 +128,26 @@ Dedicated macOS smoke:
 - If only the macOS self-check fails, check the session, display and permissions.
 - If only the HUD measurement fails, inspect the background-window report and the display conditions.
 - If the desktop smoke fails, identify which glass, drag, annotation or scroll step failed. A performance result cannot verify those interactions.
+
+## Check HUD motion on a variable refresh rate display
+
+If `acceptance.csv` shows `refresh-opportunities-unknown`, keep the original report.
+Run the affected case again with a Core Animation reference in the same window.
+
+```sh
+node scripts/compare-hud-macos.ts target/telemetry/quick-reference \
+  --rust-only --appkit-input --window-hover --quick --reference \
+  -hudGlassEnabled YES -hudGlassMode liquid_glass -liquidGlassStyle clear
+```
+
+For the live HUD and loupe, replace `--quick` with `--live-source` and use a new output directory.
+Compare `reference.csv` with `presented.csv` by round, mode, and display time during motion.
+Report how often each component moves when the reference moves. Check latency and repeated
+frames separately. A change in the reference shows what the recorder sampled in that window.
+
+The replay reads the solid part of each four-point square. A single row can include extra
+pixels at a moving edge. A position of `-1` means that the mark is absent or unreadable.
+Count unreadable samples separately for the components that the case displays.
 
 ## Related docs
 

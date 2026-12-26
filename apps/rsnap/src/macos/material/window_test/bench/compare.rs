@@ -28,7 +28,7 @@ use crate::macos::{
 	overlay::{Overlay, Phase, display_clock},
 	stream::{Latest, ScreenPixels},
 };
-use rsnap_capture_core::{HostEvent, RectPoints};
+use rsnap_capture_core::{BgraFrameView, HostEvent, RectPoints};
 
 pub(super) const POSITIONS: usize = 120;
 pub(super) const FIRST: i32 = 16;
@@ -362,38 +362,58 @@ fn matches(pixel: &[u8], mark: usize) -> bool {
 	}
 }
 
+// Some display samples extend the edge of a moving mark on a few scanlines.
+// Read the solid core of the four-point square. At odd scales a half-point
+// origin can leave one fewer fully saturated pixel on each axis.
+fn marker_left(p: BgraFrameView<'_>, mark: usize, top: usize) -> Option<i32> {
+	let scale = (p.width / WIDTH) as usize;
+	let side = 4 * scale;
+	let solid = side - scale % 2;
+
+	if solid == 0 || top + solid > p.height as usize {
+		return None;
+	}
+
+	let row = |y: usize| p.bytes[y * p.bytes_per_row..][..p.width as usize * 4].as_chunks::<4>().0;
+	let mut columns = row(top).iter().enumerate().filter_map(|(x, pixel)| {
+		(matches(pixel, mark) && (top + 1..top + solid).all(|y| matches(&row(y)[x], mark)))
+			.then_some(x)
+	});
+	let left = columns.next()?;
+	let mut width = 1;
+
+	for x in columns {
+		if x != left + width || width == side {
+			return None;
+		}
+
+		width += 1;
+	}
+
+	(width >= solid).then_some(left as i32)
+}
+
 fn locate(frame: &ScreenPixels) -> ([Option<(i32, usize)>; 3], f64) {
 	frame
 		.with_pixels(|p| {
-			let scale = (p.width / WIDTH) as usize;
 			let anchors = array::from_fn(|mark| {
-				for y in 0..p.height as usize {
-					let row =
-						&p.bytes[y * p.bytes_per_row..y * p.bytes_per_row + p.width as usize * 4];
-
-					if let Some(x) =
-						row.as_chunks::<4>().0.iter().position(|rgb| matches(rgb, mark))
-					{
-						let y = (y + scale).min(p.height as usize - 1);
-						let row = &p.bytes
-							[y * p.bytes_per_row..y * p.bytes_per_row + p.width as usize * 4];
-						let mid = row
-							.as_chunks::<4>()
-							.0
-							.iter()
-							.position(|rgb| matches(rgb, mark))
-							.unwrap_or(x);
-
-						return Some((mid as i32, y));
-					}
-				}
-
-				None
+				(0..p.height as usize).find_map(|y| marker_left(p, mark, y).map(|x| (x, y)))
 			});
 
-			(anchors, scale as f64)
+			(anchors, f64::from(p.width / WIDTH))
 		})
 		.unwrap_or_default()
+}
+
+fn marker_positions(p: BgraFrameView<'_>, anchors: &[Option<(i32, usize)>; 3]) -> [i32; 3] {
+	let scale = f64::from(p.width / WIDTH);
+
+	array::from_fn(|mark| {
+		let Some((origin, y)) = anchors[mark] else { return -1 };
+
+		marker_left(p, mark, y)
+			.map_or(-1, |x| (f64::from(x - origin) / scale).round() as i32 + CALIBRATION_X)
+	})
 }
 
 fn positions(
@@ -403,22 +423,9 @@ fn positions(
 ) -> ([i32; 3], Option<usize>) {
 	frame
 		.with_pixels(|p| {
-			let scale = (p.width / WIDTH) as i32;
-			let row = |y: usize| {
-				p.bytes[y * p.bytes_per_row..y * p.bytes_per_row + p.width as usize * 4]
-					.as_chunks::<4>()
-					.0
-			};
-			let positions = array::from_fn(|mark| {
-				let Some((origin, y)) = anchors[mark] else { return -1 };
-
-				row(y).iter().position(|rgb| matches(rgb, mark)).map_or(-1, |x| {
-					((x as i32 - origin) as f64 / f64::from(scale)).round() as i32 + CALIBRATION_X
-				})
-			});
 			let clock = if reference { reference::position(p) } else { None };
 
-			(positions, clock)
+			(marker_positions(p, anchors), clock)
 		})
 		.unwrap_or(([-1; 3], None))
 }
@@ -688,4 +695,75 @@ async fn replay(
 	}
 
 	Ok(last_post)
+}
+
+#[cfg(test)]
+mod tests {
+	use crate::macos::material::window_test::bench::compare::{self, CALIBRATION_X, WIDTH};
+	use rsnap_capture_core::BgraFrameView;
+
+	fn paint(
+		bytes: &mut [u8],
+		stride: usize,
+		(x, y, w, h): (usize, usize, usize, usize),
+		bgra: [u8; 4],
+	) {
+		for row in bytes.chunks_exact_mut(stride).skip(y).take(h) {
+			for pixel in row[x * 4..][..w * 4].as_chunks_mut::<4>().0 {
+				pixel.copy_from_slice(&bgra);
+			}
+		}
+	}
+
+	#[test]
+	fn measure_each_mark_independently_when_only_some_rows_extend_left() {
+		let width = WIDTH * 2;
+		let stride = width as usize * 4 + 16;
+		let mut bytes = vec![0; stride * 28];
+		let magenta = [255, 0, 255, 255];
+
+		// This shape appeared on a Retina display. A scan of row 2 saw
+		// eleven magenta pixels instead of the eight in the full square.
+		paint(&mut bytes, stride, (71, 0, 8, 8), magenta);
+		paint(&mut bytes, stride, (68, 1, 3, 6), magenta);
+		paint(&mut bytes, stride, (177, 10, 8, 8), [0, 255, 0, 255]);
+		paint(&mut bytes, stride, (273, 20, 8, 8), [0, 255, 255, 255]);
+
+		let p = BgraFrameView { width, height: 28, bytes_per_row: stride, bytes: &bytes };
+		let anchors = [Some((29, 0)), Some((135, 10)), Some((231, 20))];
+
+		assert_eq!(compare::marker_positions(p, &anchors), [35, 35, 35]);
+
+		// A loupe that stayed two input positions behind must still fail to align.
+		let mut delayed = bytes;
+
+		delayed[20 * stride..].fill(0);
+
+		paint(&mut delayed, stride, (269, 20, 8, 8), [0, 255, 255, 255]);
+
+		let p = BgraFrameView { width, height: 28, bytes_per_row: stride, bytes: &delayed };
+
+		assert_eq!(compare::marker_positions(p, &anchors), [35, 35, 33]);
+	}
+
+	#[test]
+	fn distinguish_a_single_scale_mark_from_a_partial_or_ambiguous_one() {
+		let stride = WIDTH as usize * 4;
+		let mut bytes = vec![0; stride * 12];
+		let green = [0, 255, 0, 255];
+
+		paint(&mut bytes, stride, (10, 0, 3, 3), green);
+		paint(&mut bytes, stride, (10, 4, 4, 1), green);
+		paint(&mut bytes, stride, (10, 8, 6, 4), green);
+
+		let p = BgraFrameView { width: WIDTH, height: 12, bytes_per_row: stride, bytes: &bytes };
+
+		assert_eq!(
+			compare::marker_positions(p, &[None, Some((10, 0)), None]),
+			[-1, CALIBRATION_X, -1]
+		);
+		assert_eq!(compare::marker_left(p, 1, 4), None);
+		assert_eq!(compare::marker_left(p, 1, 8), None);
+		assert_eq!(compare::marker_left(p, 1, 11), None);
+	}
 }
