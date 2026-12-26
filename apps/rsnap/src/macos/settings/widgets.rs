@@ -22,7 +22,7 @@ use crate::macos::{
 	settings::{
 		Change,
 		dashboard::{BODY, CONTROL_HEIGHT, Dashboard},
-		segments::Segments,
+		segments::{Label, Segments},
 	},
 };
 
@@ -62,12 +62,22 @@ pub(super) enum Value {
 
 #[derive(Deserialize, Serialize)]
 enum Kind {
-	Choice(Vec<String>, usize),
+	Choice(Vec<Label>, usize),
 	Language(usize),
 	Switch(bool),
 	Number(f64),
 }
 impl Kind {
+	fn size(&self) -> (f32, f32) {
+		match self {
+			Self::Choice(labels, _) =>
+				(labels.iter().map(Label::segment_width).sum::<f64>() as f32, CONTROL_HEIGHT),
+			Self::Language(_) => (156., 24.),
+			Self::Number(_) => (135., 22.),
+			Self::Switch(_) => (36., 16.),
+		}
+	}
+
 	fn control(&self, mtm: MainThreadMarker) -> Retained<NSControl> {
 		match self {
 			Self::Choice(options, index) =>
@@ -137,10 +147,6 @@ impl Widget {
 			control.setAction(Some(objc2::sel!(rsnapChange:)));
 
 			let _: () = objc2::msg_send![&*control, setAccessibilityLabel: &*NSString::from_str(&spec.title)];
-		}
-
-		if let Kind::Choice(..) = spec.kind {
-			self.target.ivars().set_size(control.frame().size.width as f32, CONTROL_HEIGHT);
 		}
 
 		control.setFrame(self.container.bounds());
@@ -239,16 +245,18 @@ impl Dashboard {
 		enabled: bool,
 	) -> View {
 		let kind = match value {
-			Value::Choice(options, index) =>
-				Kind::Choice(options.iter().map(|(_, label)| label().to_owned()).collect(), index),
+			Value::Choice(options, index) => Kind::Choice(Label::measure(options), index),
 			Value::Language(index) => Kind::Language(index),
 			Value::Switch(on) => Kind::Switch(on),
 			Value::Number(level) => Kind::Number(level),
 		};
+		let (width, height) = kind.size();
 		let tx = self.actions.clone();
 		let spec = Spec { title: title.to_owned(), enabled, dark: self.dark, kind };
 		let control = element::native("RsnapControl")
 			.key(format!("{key}-{}", localization::selected()))
+			.w(prelude::px(width))
+			.h(prelude::px(height))
 			.focusable(enabled)
 			.prop("spec", serde_json::json!(spec))
 			.on_native_event(move |event: &NativeEvent| {
@@ -269,13 +277,10 @@ impl Dashboard {
 				}
 			})
 			.flex_none();
-		let control = match value {
-			Value::Choice(_, index) => control
-				.h(prelude::px(CONTROL_HEIGHT))
-				.bind_animated_prop("position", &self.motion.selection(key, index as f32)),
-			Value::Language(_) => control.w(prelude::px(156.)).h(prelude::px(24.)),
-			Value::Number(_) => control.w(prelude::px(135.)).h(prelude::px(22.)),
-			Value::Switch(_) => control.w(prelude::px(36.)).h(prelude::px(16.)),
+		let control = if let Value::Choice(_, index) = value {
+			control.bind_animated_prop("position", &self.motion.selection(key, index as f32))
+		} else {
+			control
 		};
 
 		view().flex_none().items_end().child(control)
@@ -300,4 +305,22 @@ pub(super) fn register(app: &AppView) {
 			})
 		}),
 	);
+}
+
+#[cfg(test)]
+mod tests {
+	use crate::macos::settings::widgets::{CONTROL_HEIGHT, Choices, Kind, Label};
+
+	#[test]
+	fn choice_reserves_all_localized_segments_before_appkit_mounts() {
+		const OPTIONS: Choices = &[("short", || "X"), ("long", || "Liquid Glass")];
+
+		let first = Kind::Choice(Label::measure(&OPTIONS[..1]), 0);
+		let second = Kind::Choice(Label::measure(&OPTIONS[1..]), 0);
+		let both = Kind::Choice(Label::measure(OPTIONS), 1);
+
+		assert_eq!(first.size(), (34., CONTROL_HEIGHT));
+		assert!(second.size().0 > first.size().0);
+		assert_eq!(both.size(), (first.size().0 + second.size().0, CONTROL_HEIGHT));
+	}
 }
