@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T04:17:10.903Z
+    at: 2026-12-26T04:36:54.509Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -43,7 +43,7 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/widgets.rs
   - id: openwiki-source-c421ef106086b833257e7e73
     resource: repo://apps/rsnap/src/macos/settings/window.rs
-generated: { by: "codex", at: "2026-12-26T04:17:10.903Z" }
+generated: { by: "codex", at: "2026-12-26T04:36:54.509Z" }
 ---
 # Settings and App Shell Contract
 
@@ -107,6 +107,9 @@ In **Settings > General**, the **App** group places the **Language** row with **
   immediately when Reduce Motion is active.
 - Settings uses one fixed 690 × 430 pt window. The sidebar lists General, Appearance, Capture,
   Files, and About in that order. It opens General until the user selects a different page.
+- Center a new Settings window in the visible area of the primary display. When the user
+  opens Settings, bring the window to the front and give it keyboard focus so the first
+  click selects a control. Reuse an open window without changing its position.
 - Settings must be selectable by system screenshot/window-picking tools and by Rsnap's own window
   selector so normal selection effects can apply to it.
 - Settings must support standard macOS shortcuts: `Command-W` closes the Settings window and
