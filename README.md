@@ -21,9 +21,9 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 ## Feature Highlights
 
-### What’s new in v0.6.2
+### What’s new in v0.6.3
 
-When you reopen Rsnap from the Dock or Finder during an update, Settings no longer covers the update window. Once the download is ready, choose **Install and Relaunch**.
+Rsnap now starts in the menu bar without flashing an icon in the Dock. Open **Settings** to show the Dock icon. Close the window to hide it.
 
 ### Scrolling screenshots and live previews
 
