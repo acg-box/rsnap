@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T19:11:18.493Z
+    at: 2026-12-26T07:40:50.282Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -29,6 +29,8 @@ sources:
     resource: repo://apps/rsnap/src/macos/scroll.rs
   - id: openwiki-source-160506cb20bac47c4f462304
     resource: repo://apps/rsnap/src/macos/settings/motion.rs
+  - id: openwiki-source-918b0137947486e209ce5ca6
+    resource: repo://apps/rsnap/src/macos/settings/swatches.rs
   - id: openwiki-source-b190f13019461e62b45c869f
     resource: repo://apps/rsnap/src/macos/stream.rs
   - id: openwiki-source-fbe750afe6367c830c89ca8d

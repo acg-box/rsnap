@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9a7c8b35e11d3bcbfb546efbe7320b01ed68f050ac7ecc2b1d95b9430d12d1f2",
+  "pageVersion": "sha256:7457f9fbcbadc3c960ae3a290b3fac907b207329959c660b8cdb6544a26b49f1",
   "claims": [
     {
       "id": "claim_f0163ab703494f0eb37d8f8ccf8d153b",
@@ -38,14 +38,14 @@
     },
     {
       "id": "claim_7e34396babcb43deaf844a6a603bc3a7",
-      "statement": "The appearance test checks editor focus, the Pen palette and the selected Settings pane. It also checks that the 690 × 430 pt Settings window is centered and active before clicking a tab.",
+      "statement": "The appearance test checks editor focus and the Pen palette. It verifies that the 690 × 430 pt Settings window opens centered and active. For a flat or inset sidebar it compares each row with the gap above it to verify the selected pane.",
       "evidence": [
         {
-          "resource": "repo://scripts/smoke/native-appearance-macos.py#L156-L168",
-          "version": "repo-lines-v1:sha256:0af64726341e06da3b635c8b8c99a2253a754cec83e1af71ca654417cd7a5acd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczYzg0Y2ZkM2ZlNzFlMTg5MWQ1ZTNiYTQ2YmQzN2ZkN2Y2NGY2Mjg0MGZhZGE4ZGQxMDU0OTU1OTViM2UyYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhMzEwMzJkYWVkMTE5NDc0YWNmMTAxMTc1MWU0NmU4MjA5M2NiYjk5ZWY3NjkyMzI5NWM4MDQ0Yzc1MzhkOGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmMjkxMTgyNDBhMjBhZmY5NzBlNTBhMDkxOGZmMGNmYWIzMjlhNGIzNDlmMjY2Y2JiY2M2Yzc4Y2U1NGNmMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwMzE2NjFkZjAyNWQxZWNhOGRlMGZjY2NhOTZhNjZlYjRiZDY4Mjg0YTU1ZDJkOWUwNTFmODllMzEwNWUyMTEifQ"
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L156-L170",
+          "version": "repo-lines-v1:sha256:1ff85147bb6cef840ce32ff759b6363937a99943029216b49ad9333f8aff8254:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczYzg0Y2ZkM2ZlNzFlMTg5MWQ1ZTNiYTQ2YmQzN2ZkN2Y2NGY2Mjg0MGZhZGE4ZGQxMDU0OTU1OTViM2UyYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhMzEwMzJkYWVkMTE5NDc0YWNmMTAxMTc1MWU0NmU4MjA5M2NiYjk5ZWY3NjkyMzI5NWM4MDQ0Yzc1MzhkOGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmMjkxMTgyNDBhMjBhZmY5NzBlNTBhMDkxOGZmMGNmYWIzMjlhNGIzNDlmMjY2Y2JiY2M2Yzc4Y2U1NGNmMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwMzE2NjFkZjAyNWQxZWNhOGRlMGZjY2NhOTZhNjZlYjRiZDY4Mjg0YTU1ZDJkOWUwNTFmODllMzEwNWUyMTEifQ"
         },
         {
-          "resource": "repo://scripts/smoke/native-appearance-macos.py#L171-L191",
+          "resource": "repo://scripts/smoke/native-appearance-macos.py#L173-L193",
           "version": "repo-lines-v1:sha256:70632d798a0602885f6d86a6a149cca195f08ce53d8ca1fc91845d95eeb6827d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1YTYyYjBlNDg1NWZmMjVhY2Y3MmIwMDZjODFiNzJhZTNkODQ3YmZmMDkyNzYyNTRjMmU0MmM0NTViYTYwNWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MjA0NWNlZTUxZDM3YmExMzI3MjliZWYzYzFjNWU2MTAwNzc2MmQwNDcwZDc4NDIxZWE5ZjJmZjk4MThhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhYTQwNTQwOGYxMzcyM2ZhNjIxY2FhZTRiYjk5M2YwMTFmMGRkM2FhMTI0YTJmYjMzMTA3NjQ4ZmIxMWI4NzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3NGNkNjZkYWQ1ZDY3MmNiYjg5NDhjMGE0ODc3ZjVlMThkZTY2MTc3OWQzMzQxNTY4MjlhMjU3ZDIyMDU4YTgifQ"
         },
         {
@@ -71,6 +71,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T04:36:54.509Z"
+    "at": "2026-12-26T07:40:50.282Z"
   }
 }
