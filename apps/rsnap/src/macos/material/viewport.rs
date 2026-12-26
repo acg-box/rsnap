@@ -110,11 +110,15 @@ fn viewport_footprint(
 	halo: Option<NSRect>,
 	panels: [Option<NSRect>; 2],
 ) -> Option<NSRect> {
-	let bounds = halo
+	let mut frames = halo
 		.map(|halo| CGRectInset(halo, -18., -18.))
 		.into_iter()
-		.chain(panels.into_iter().flatten())
-		.reduce(CGRectUnion)?;
+		.chain(panels.into_iter().flatten());
+	let mut bounds = frames.next()?;
+
+	for frame in frames {
+		bounds = CGRectUnion(bounds, frame);
+	}
 
 	Some(CGRectIntersection(CGRectInset(bounds, -8., -8.), screen))
 }
@@ -314,6 +318,17 @@ mod tests {
 
 			assert!(CGRectContainsRect(viewport, local));
 			assert_eq!(CGRectOffset(local, shift.x, shift.y), required);
+		}
+	}
+
+	#[test]
+	fn pads_and_clips_a_single_panel_in_either_slot() {
+		let screen = selection::rect(0., 0., 200., 100.);
+		let panel = selection::rect(140., 75., 56., 20.);
+		let expected = selection::rect(132., 67., 68., 33.);
+
+		for panels in [[Some(panel), None], [None, Some(panel)]] {
+			assert_eq!(viewport::viewport_footprint(screen, None, panels), Some(expected));
 		}
 	}
 
