@@ -8,8 +8,8 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
-  - by: openwiki/0.10.0
-    at: 2026-12-18T09:51:49.382Z
+  - by: openwiki/0.11.0
+    at: 2026-12-26T14:34:44.382Z
 sources:
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
     resource: repo://Makefile.toml
