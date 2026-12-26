@@ -157,12 +157,14 @@ def check_sidebar(path, section):
     width, height, channels, rows = png_rgb_rows(path)
     if width * 430 != height * 690:
         return  # Older releases have different window and tab layouts.
-    # Check the highlight at the left of each icon, independent of language and accent color.
+    # Compare each row with the gap above it, inside both flat and inset glass sidebars.
     scale = width / 690
+    x = round(16 * scale) * channels
     selected = []
     for index, pane in enumerate(SIDEBAR):
         row = rows[round((65 + 30 * index) * scale)]
-        if abs(row[round(11 * scale) * channels] - row[round(4 * scale) * channels]) > 6:
+        gap = rows[round((50 + 30 * index) * scale)]
+        if max(abs(row[x + i] - gap[x + i]) for i in range(3)) > 6:
             selected.append(pane)
     if selected != [section]:
         raise RuntimeError(f"Expected {section} to be selected, got {selected} in {path}")

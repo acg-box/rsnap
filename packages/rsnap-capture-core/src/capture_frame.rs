@@ -9,7 +9,7 @@ pub use self::{
 		CaptureFramePlan, CaptureFrameRenderImageRef, CaptureFrameRenderKind, CaptureFrameShadow,
 		CaptureFrameSourceKind,
 	},
-	rendering::render_capture_frame_effect,
+	rendering::{render_capture_frame_background, render_capture_frame_effect},
 };
 
 use crate::DisplayPointRect;
@@ -400,6 +400,23 @@ mod tests {
 			&rendered.as_raw()[first_source_pixel..first_source_pixel + 4],
 			&[255, 0, 0, 255]
 		);
+	}
+
+	#[test]
+	fn frame_samples_use_the_export_gradient_and_wallpaper_fallback() {
+		let sample = |kind, wallpaper| {
+			capture_frame::render_capture_frame_background(156, 68, kind, wallpaper).unwrap()
+		};
+		let gradient = sample(CaptureFrameBackgroundKind::Aurora, None);
+
+		assert_eq!(sample(CaptureFrameBackgroundKind::SystemWallpaper, None), gradient);
+		assert!(gradient.as_image().get_pixel(0, 67)[0] < gradient.as_image().get_pixel(155, 0)[0]);
+
+		let rgba = [64, 128, 255, 255].repeat(8 * 8);
+		let wallpaper = CaptureFrameRenderImageRef::new(8, 8, &rgba).unwrap();
+		let tile = sample(CaptureFrameBackgroundKind::SystemWallpaper, Some(wallpaper));
+
+		assert_eq!(tile.as_image().get_pixel(155, 67).0, [58, 115, 230, 255]);
 	}
 
 	#[test]

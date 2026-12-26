@@ -159,7 +159,14 @@ async fn settle(h: &Host<Settings>, pane: Pane) -> Result<f32> {
 			// The transition starts when the new page reaches the window.
 			Timer::after(Duration::from_millis(270)).await;
 
-			return Ok(height);
+			// An in-place change (for example, a permission grant) can reflow this pane.
+			if let Some((current, settled)) =
+				h.call(|s, _| s.preview_layout.as_ref()?.measured).map_err(Error::msg)?
+				&& current == pane
+				&& settled > 0.
+			{
+				return Ok(settled);
+			}
 		}
 
 		eyre::ensure!(

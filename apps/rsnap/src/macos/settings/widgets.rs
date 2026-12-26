@@ -68,12 +68,12 @@ enum Kind {
 	Number(f64),
 }
 impl Kind {
-	fn size(&self) -> (f32, f32) {
+	fn size(&self, column: f64) -> (f32, f32) {
 		match self {
 			Self::Choice(labels, _) =>
 				(labels.iter().map(Label::segment_width).sum::<f64>() as f32, CONTROL_HEIGHT),
-			Self::Language(_) => (156., 24.),
-			Self::Number(_) => (135., 22.),
+			Self::Language(_) => (column as f32, 24.),
+			Self::Number(_) => (column as f32 - 49., CONTROL_HEIGHT),
 			Self::Switch(_) => (36., 16.),
 		}
 	}
@@ -245,12 +245,13 @@ impl Dashboard {
 		enabled: bool,
 	) -> View {
 		let kind = match value {
-			Value::Choice(options, index) => Kind::Choice(Label::measure(options), index),
+			Value::Choice(options, index) =>
+				Kind::Choice(Label::in_column(options, self.column), index),
 			Value::Language(index) => Kind::Language(index),
 			Value::Switch(on) => Kind::Switch(on),
 			Value::Number(level) => Kind::Number(level),
 		};
-		let (width, height) = kind.size();
+		let (width, height) = kind.size(self.column);
 		let tx = self.actions.clone();
 		let spec = Spec { title: title.to_owned(), enabled, dark: self.dark, kind };
 		let control = element::native("RsnapControl")
@@ -312,6 +313,24 @@ mod tests {
 	use crate::macos::settings::widgets::{CONTROL_HEIGHT, Choices, Kind, Label};
 
 	#[test]
+	fn aligned_columns_preserve_the_minimum_hit_area_of_each_translation() {
+		const PAIR: Choices = &[("a", || "A"), ("b", || "A much longer translation")];
+		const SHORT: Choices = &[("a", || "A"), ("b", || "B")];
+
+		let width = Label::paired_width(PAIR, 144.);
+		let wide = Label::in_column(PAIR, width);
+		let short = Label::in_column(SHORT, width);
+		let compact = Label::in_column(PAIR, 100.);
+		let natural = Label::measure(PAIR);
+
+		for i in 0..PAIR.len() {
+			assert_eq!(wide[i].segment_width(), width / 2.);
+			assert_eq!(short[i].segment_width(), wide[i].segment_width());
+			assert_eq!(compact[i].segment_width(), natural[i].segment_width());
+		}
+	}
+
+	#[test]
 	fn choice_reserves_all_localized_segments_before_appkit_mounts() {
 		const OPTIONS: Choices = &[("short", || "X"), ("long", || "Liquid Glass")];
 
@@ -319,8 +338,8 @@ mod tests {
 		let second = Kind::Choice(Label::measure(&OPTIONS[1..]), 0);
 		let both = Kind::Choice(Label::measure(OPTIONS), 1);
 
-		assert_eq!(first.size(), (34., CONTROL_HEIGHT));
-		assert!(second.size().0 > first.size().0);
-		assert_eq!(both.size(), (first.size().0 + second.size().0, CONTROL_HEIGHT));
+		assert_eq!(first.size(0.), (34., CONTROL_HEIGHT));
+		assert!(second.size(0.).0 > first.size(0.).0);
+		assert_eq!(both.size(0.), (first.size(0.).0 + second.size(0.).0, CONTROL_HEIGHT));
 	}
 }

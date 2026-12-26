@@ -246,10 +246,10 @@ pub(super) fn register(app: &AppView, tx: Sender<Change>) {
 	app.register_component("RsnapTint", Rc::new(move |_| Box::new(Tint::new(tx.clone()))));
 }
 
-pub(super) fn prefix_field() -> View {
+pub(super) fn prefix_field(width: f32) -> View {
 	let value = super::stored("outputFilenamePrefix", "Rsnap");
 
-	view().flex_none().w(prelude::px(184.)).h(prelude::px(CONTROL_HEIGHT)).child(
+	view().flex_none().w(prelude::px(width)).h(prelude::px(CONTROL_HEIGHT)).child(
 		element::native("RsnapPrefix")
 			.focusable(true)
 			.size_full()

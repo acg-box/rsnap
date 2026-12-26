@@ -2,8 +2,8 @@
 use std::{env, path::Path};
 
 use nsh_core::prelude::{
-	self, Accessible as _, FluentBuilder as _, FontWeight, Interactive as _, IntoElement as _,
-	ParentElement as _, Styled as _, View,
+	self, AccessibilityState, Accessible as _, FluentBuilder as _, FontWeight, Interactive as _,
+	IntoElement as _, ParentElement as _, Styled as _, View,
 };
 
 use crate::macos::{
@@ -13,10 +13,14 @@ use crate::macos::{
 	settings::{
 		self, Change, FORMAT_KEY, PNG_COMPRESSION_KEY, controls,
 		dashboard::{self, BODY, CAPTION, Choices, Dashboard, ROW_INSET},
+		segments::Label,
 		swatches::FRAMES,
 	},
 };
 use rsnap_capture_core::PngCompression;
+
+const NAMING: Choices =
+	&[("timestamp", || t!("Date & time")), ("sequence", || t!("Sequence number"))];
 
 impl Dashboard {
 	pub(super) fn output(&self) -> View {
@@ -100,18 +104,17 @@ impl Dashboard {
 			&self.state.example_timestamp,
 			1,
 		);
-		let append = self.choice_control(
-			"outputNaming",
-			t!("Append to filename"),
-			&[("timestamp", || t!("Date & time")), ("sequence", || t!("Sequence number"))],
-			&naming,
-			true,
-		);
+		let append =
+			self.choice_control("outputNaming", t!("Append to filename"), NAMING, &naming, true);
 
 		dashboard::stack()
 			.child(
-				self.row(t!("Filename prefix"), "", controls::prefix_field().into_element())
-					.px(prelude::px(ROW_INSET)),
+				self.row(
+					t!("Filename prefix"),
+					"",
+					controls::prefix_field(self.column as f32).into_element(),
+				)
+				.px(prelude::px(ROW_INSET)),
 			)
 			.child(self.divider())
 			.child(
@@ -150,13 +153,33 @@ impl Dashboard {
 			settings::screenshot_format().extension(),
 			available,
 		);
-		let hint = if available {
-			t!("HDR preserves bright highlights.")
-		} else {
-			t!("HDR requires Apple silicon and macOS 15 or later.")
-		};
 
-		self.row(t!("Screenshot format"), hint, choice).px(prelude::px(ROW_INSET))
+		if available {
+			return self
+				.row(t!("Screenshot format"), t!("HDR preserves bright highlights."), choice)
+				.gap(prelude::px(6.))
+				.px(prelude::px(ROW_INSET));
+		}
+
+		// Give the longer hardware requirement the full row in every language.
+		dashboard::stack()
+			.min_h(prelude::px(43.))
+			.justify_center()
+			.px(prelude::px(ROW_INSET))
+			.child(
+				dashboard::line()
+					.justify_between()
+					.child(dashboard::text(t!("Screenshot format"), BODY, FontWeight::NORMAL))
+					.child(choice),
+			)
+			.child(
+				dashboard::text(
+					t!("HDR requires Apple silicon and macOS 15 or later."),
+					CAPTION,
+					FontWeight::NORMAL,
+				)
+				.text_color(self.dim()),
+			)
 	}
 
 	fn compression(&self) -> View {
@@ -199,7 +222,7 @@ impl Dashboard {
 					.child(self.swatches.tile(
 						key,
 						self.dark,
-						&self.icons,
+						&self.state.wallpaper,
 						highlight,
 						self.motion.hover(key),
 					))
@@ -213,6 +236,10 @@ impl Dashboard {
 					)
 					.focusable(true)
 					.focus_visible(|s| s.bg(prelude::rgba(dashboard::accent(30))))
+					.accessibility_state(AccessibilityState {
+						selected: active,
+						..Default::default()
+					})
 					.label(name())
 					.on_press(self.send(Change::Frame(key)))
 			},
@@ -257,4 +284,8 @@ impl Dashboard {
 
 		super::bool_pref("captureFrameEffectEnabled", key != "none");
 	}
+}
+
+pub(super) fn column_width() -> f64 {
+	Label::measure(NAMING).iter().map(Label::segment_width).sum::<f64>().max(184.)
 }

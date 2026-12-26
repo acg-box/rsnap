@@ -3,6 +3,7 @@
 mod controls;
 mod dashboard;
 mod motion;
+mod sample;
 mod segments;
 mod swatches;
 mod widgets;
@@ -553,7 +554,11 @@ impl Drop for Settings {
 }
 
 impl Content for Settings {
-	fn sync(&mut self, _: &Host<Self>) {
+	fn sync(&mut self, host: &Host<Self>) {
+		if self.state.section == Pane::Output {
+			self.state.wallpaper.load_if_selected(host);
+		}
+
 		self.state.revision += 1;
 		self.state.chord = self.shortcuts.borrow().active_chord();
 		self.state.shortcut_error = self.shortcuts.borrow().capture.err();
@@ -575,6 +580,7 @@ struct Snapshot {
 	shortcut_error: Option<ShortcutError>,
 	chord: Option<String>,
 	example_timestamp: String,
+	wallpaper: swatches::Wallpaper,
 	updates: Option<&'static str>,
 	login: Option<SMAppServiceStatus>,
 	operation: Operation,
@@ -677,6 +683,7 @@ fn open_settings(
 		shortcut_error: shortcuts.borrow().capture.err(),
 		chord: shortcuts.borrow().active_chord(),
 		example_timestamp: platform::filename_timestamp(),
+		wallpaper: swatches::Wallpaper::default(),
 		updates: updater.as_ref().map(Updater::mode),
 		login: None,
 		operation: text_recognition::operation(),
@@ -688,6 +695,7 @@ fn open_settings(
 		state.clone(),
 		|app| {
 			widgets::register(app);
+			sample::register(app);
 			controls::register(app, tx.clone());
 		},
 		{
@@ -713,6 +721,10 @@ fn open_settings(
 		#[cfg(debug_assertions)]
 		preview_layout: None,
 	});
+
+	if section == Pane::Output {
+		let _ = host.call(|_, h| h.changed());
+	}
 
 	host.run(async move |listener| {
 		while let Ok(change) = rx.recv().await {

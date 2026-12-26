@@ -172,7 +172,7 @@ impl Fixture {
 	fn present(&mut self, window: &NSView) -> Result<()> {
 		let mat = Material::new(window, None).ok_or_eyre("Cannot attach native material")?;
 
-		eyre::ensure!(mat.liquid, "Select Liquid Glass for the fixture");
+		eyre::ensure!(mat.style.liquid, "Select Liquid Glass for the fixture");
 
 		let mtm = MainThreadMarker::new().ok_or_eyre("Expected the main thread")?;
 		let source = NSImageView::initWithFrame(NSImageView::alloc(mtm), mat.backing.frame());
@@ -319,7 +319,7 @@ impl host::Content for Fixture {
 		} else {
 			mat.live_chrome.hide();
 
-			primary.map(|f| (f, chrome::surface_style(Some(mat), false)))
+			primary.map(|f| (f, chrome::surface_style(Some(&mat.style), false)))
 		};
 
 		self.ui.publish(Controls { tick, panel });

@@ -1,5 +1,8 @@
 //! Resolve macOS export preferences before rendering the frame on a worker.
-use std::{path::PathBuf, sync::Arc};
+use std::{
+	path::{Path, PathBuf},
+	sync::Arc,
+};
 
 use color_eyre::eyre::{self, Result};
 use image::RgbaImage;
@@ -100,11 +103,15 @@ impl FrameEffect {
 		}
 	}
 
-	fn wallpaper_path(window: &NSWindow) -> Option<PathBuf> {
+	pub fn wallpaper_path(window: &NSWindow) -> Option<PathBuf> {
 		let screen = window.screen()?;
 		let path = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?.path()?;
 
 		Some(PathBuf::from(path.to_string()))
+	}
+
+	pub fn wallpaper_thumbnail(path: &Path) -> Option<RgbaExportImage> {
+		rsnap_capture_core::capture_frame_wallpaper_png_thumbnail_cached(path, 1_024).ok().flatten()
 	}
 
 	pub fn background_for_hdr(
@@ -132,11 +139,7 @@ impl FrameEffect {
 		scale: u32,
 		window_shape: bool,
 	) -> Result<Arc<RgbaExportImage>> {
-		let wallpaper = self.wallpaper.as_ref().and_then(|path| {
-			rsnap_capture_core::capture_frame_wallpaper_png_thumbnail_cached(path, 1_024)
-				.ok()
-				.flatten()
-		});
+		let wallpaper = self.wallpaper.as_deref().and_then(Self::wallpaper_thumbnail);
 		let frame = rsnap_capture_core::render_capture_frame_effect(
 			CaptureFrameRenderImageRef::from_export(&image),
 			self.background,

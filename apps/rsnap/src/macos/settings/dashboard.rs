@@ -6,9 +6,13 @@ mod getting_started;
 use std::rc::Rc;
 
 use async_channel::Sender;
-use nsh_core::prelude::{
-	self, AccessibilityRole, Accessible, AnyElement, Element, FluentBuilder, FontWeight,
-	Interactive, IntoElement, ParentElement, Rgba, Signal, Styled, Text, View,
+use nsh_core::{
+	GlassEffect,
+	prelude::{
+		self, AccessibilityRole, AccessibilityState, Accessible, AnyElement, Element,
+		FluentBuilder, FontWeight, Interactive, IntoElement, ParentElement, Rgba, Signal, Styled,
+		Text, View,
+	},
 };
 use objc2_app_kit::{NSColor, NSColorSpace};
 use objc2_core_graphics::CGPreflightScreenCaptureAccess;
@@ -22,6 +26,8 @@ use crate::macos::{
 		self, CAPTURE_KEY, CUT_MARKER_KEY, Change, DEFAULT_HOTKEY, Snapshot,
 		controls::{self, Icons},
 		motion::Motion,
+		sample,
+		segments::Label,
 		swatches::Swatches,
 		widgets::{Choices, Value},
 	},
@@ -33,6 +39,9 @@ pub(super) const CONTROL_HEIGHT: f32 = 22.;
 const CAPTION: f32 = 11.;
 const TITLE: f32 = 17.;
 const ROW_INSET: f32 = 12.;
+const MATERIALS: Choices =
+	&[("classic_glass", || t!("Classic Glass")), ("liquid_glass", || t!("Liquid Glass"))];
+const DIRECTIONS: Choices = &[("inward", || t!("Inward")), ("outward", || t!("Outward"))];
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum ScreenAccess {
@@ -99,6 +108,7 @@ pub(super) struct Dashboard {
 	pub(super) actions: Sender<Change>,
 	state: Snapshot,
 	pub(super) dark: bool,
+	pub(super) column: f64,
 	icons: Rc<Icons>,
 	swatches: Rc<Swatches>,
 	pub(super) motion: Rc<Motion>,
@@ -134,9 +144,20 @@ impl Dashboard {
 	}
 
 	fn row(&self, title: &str, note: &str, control: AnyElement) -> View {
+		// Keep space for the permission guide and the optional login approval row.
+		let height = match self.state.section {
+			Pane::Capture | Pane::About => 44.,
+			Pane::Appearance => 34.,
+			Pane::General
+				if !self.state.getting_started
+					&& self.state.screen_access == ScreenAccess::Allowed =>
+				40.,
+			_ => 32.,
+		};
+
 		line()
 			.w_full()
-			.min_h(prelude::px(if note.is_empty() { 32. } else { 43. }))
+			.min_h(prelude::px(if note.is_empty() { height } else { height + 11. }))
 			.py(prelude::px(4.))
 			.gap(prelude::px(12.))
 			.child(
@@ -253,10 +274,7 @@ impl Dashboard {
 			let control = self.choice_control(
 				"hudGlassMode",
 				t!("Material"),
-				&[
-					("classic_glass", || t!("Classic Glass")),
-					("liquid_glass", || t!("Liquid Glass")),
-				],
+				MATERIALS,
 				if liquid { "liquid_glass" } else { "classic_glass" },
 				enabled,
 			);
@@ -304,17 +322,20 @@ impl Dashboard {
 			})
 			.child(controls::tint_field(enabled, self.state.revision));
 
-		groups().child(surface).child(self.group(
-			t!("Tint"),
-			[
-				self.row(t!("Color"), "", tint_control.into_element()),
-				self.row(
-					t!("Strength"),
-					"",
-					self.slider("hudTint", t!("Strength"), material::tint_strength(), enabled),
-				),
-			],
-		))
+		groups()
+			.child(surface)
+			.child(self.group(
+				t!("Tint"),
+				[
+					self.row(t!("Color"), "", tint_control.into_element()),
+					self.row(
+						t!("Strength"),
+						"",
+						self.slider("hudTint", t!("Strength"), material::tint_strength(), enabled),
+					),
+				],
+			))
+			.child(sample::overlay(self.dark))
 	}
 
 	fn capture(&self) -> View {
@@ -371,35 +392,37 @@ impl Dashboard {
 			)
 		};
 
-		groups().child(self.group(t!("Keyboard shortcut"), [shortcut])).child(self.group(
-			t!("Selection tools"),
-			[
-				self.choices(
-					t!("Toolbar position"),
-					"toolbarPlacement",
-					&[("top", || t!("Above")), ("bottom", || t!("Below"))],
-					"bottom",
-					true,
-				),
-				self.choices(
-					t!("Resize handle direction"),
-					"frozenResizeHandleOrientation",
-					&[("inward", || t!("Inward")), ("outward", || t!("Outward"))],
-					"outward",
-					true,
-				),
-				self.switch(
-					"showAltHintKeycap",
-					t!("Show Tab hint next to the color code"),
-					material::flag("showAltHintKeycap", true),
-				),
-				self.switch(
-					CUT_MARKER_KEY,
-					t!("Mark cuts in the middle of the image"),
-					settings::show_cut_marker(),
-				),
-			],
-		))
+		groups().gap(prelude::px(20.)).child(self.group(t!("Keyboard shortcut"), [shortcut])).child(
+			self.group(
+				t!("Selection tools"),
+				[
+					self.choices(
+						t!("Toolbar position"),
+						"toolbarPlacement",
+						&[("top", || t!("Above")), ("bottom", || t!("Below"))],
+						"bottom",
+						true,
+					),
+					self.choices(
+						t!("Resize handle direction"),
+						"frozenResizeHandleOrientation",
+						DIRECTIONS,
+						"outward",
+						true,
+					),
+					self.switch(
+						"showAltHintKeycap",
+						t!("Show Tab hint next to the color code"),
+						material::flag("showAltHintKeycap", true),
+					),
+					self.switch(
+						CUT_MARKER_KEY,
+						t!("Mark cuts in the middle of the image"),
+						settings::show_cut_marker(),
+					),
+				],
+			),
+		)
 	}
 
 	fn request_screen_access(&self) -> View {
@@ -530,11 +553,11 @@ impl Dashboard {
 			.map(|v| v.to_string())
 			.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
 		let project =
-			line().gap(prelude::px(15.)).child(self.icons.icon("Rsnap", 0xffffffff, 44.)).child(
+			line().gap(prelude::px(15.)).child(self.icons.icon("Rsnap", 0xffffffff, 68.)).child(
 				stack()
 					.flex_1()
 					.gap(prelude::px(4.))
-					.child(text("Rsnap", BODY, FontWeight::SEMIBOLD))
+					.child(text("Rsnap", TITLE, FontWeight::SEMIBOLD))
 					.child(
 						text(
 							t!("Version {version}").replace("{version}", &version),
@@ -574,26 +597,48 @@ impl Dashboard {
 			)
 		};
 		let links = [
-			("github", "GitHub", env!("CARGO_PKG_REPOSITORY")),
-			("issues", t!("Report an issue"), concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")),
-			("social", t!("@acgbox on X"), "https://x.com/acgbox"),
+			(
+				"github",
+				"chevron.left.forwardslash.chevron.right",
+				"GitHub",
+				env!("CARGO_PKG_REPOSITORY"),
+			),
+			(
+				"issues",
+				"bubble.left",
+				t!("Report an issue"),
+				concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"),
+			),
+			("social", "at", t!("@acgbox on X"), "https://x.com/acgbox"),
 		];
-		let resources = line().gap(prelude::px(13.)).children(links.map(|(id, title, url)| {
-			self.button(id, title, Change::Open(url))
-				.px(prelude::px(2.))
-				.gap(prelude::px(3.))
-				.bg(prelude::rgba(0))
-				.child(self.icons.icon(
-					"arrow.up.right",
-					if self.dark { 0xb9bdc5ff } else { 0x757982ff },
-					8.,
-				))
-		}));
+		let mut resources = self.surface();
+		let tint = if self.dark { 0xb9bdc5ff } else { 0x757982ff };
+
+		for (i, (id, symbol, title, url)) in links.into_iter().enumerate() {
+			if i > 0 {
+				resources = resources.child(self.divider());
+			}
+
+			resources = resources.child(
+				self.interaction(id, line())
+					.label(title)
+					.focusable(true)
+					.focus_visible(|s| s.bg(prelude::rgba(accent(38))))
+					.h(prelude::px(41.))
+					.px(prelude::px(ROW_INSET))
+					.gap(prelude::px(10.))
+					.rounded(prelude::px(7.))
+					.child(self.icons.icon(symbol, tint, 14.))
+					.child(text(title, BODY, FontWeight::NORMAL).flex_1())
+					.child(self.icons.icon("arrow.up.right", tint, 9.))
+					.on_press(self.send(Change::Open(url))),
+			);
+		}
 
 		groups()
 			.child(
 				self.surface()
-					.child(project.px(prelude::px(ROW_INSET)).py(prelude::px(10.)))
+					.child(project.px(prelude::px(ROW_INSET)).py(prelude::px(15.)))
 					.child(self.divider())
 					.child(updates.px(prelude::px(ROW_INSET))),
 			)
@@ -601,15 +646,23 @@ impl Dashboard {
 	}
 
 	fn sidebar(&self) -> View {
-		let mut sidebar = stack()
-			.flex_none()
-			.w(prelude::px(146.))
-			.h_full()
-			.pt(prelude::px(51.))
-			.px(prelude::px(8.))
-			.gap(prelude::px(2.))
-			.border_r_1()
-			.border_color(ink_for_theme(self.dark, 20));
+		let base = stack().flex_none().gap(prelude::px(2.));
+		let mut sidebar = if material::liquid_glass_class().is_some() {
+			base.ml(prelude::px(6.))
+				.my(prelude::px(6.))
+				.w(prelude::px(140.))
+				.pt(prelude::px(45.))
+				.px(prelude::px(6.))
+				.rounded(prelude::px(12.))
+				.glass_effect(GlassEffect::Regular)
+		} else {
+			base.w(prelude::px(146.))
+				.pt(prelude::px(51.))
+				.px(prelude::px(8.))
+				.border_r_1()
+				.border_color(ink_for_theme(self.dark, 20))
+				.bg(prelude::rgb(if self.dark { 0x1e2024 } else { 0xf2f3f5 }))
+		};
 
 		for pane in Pane::ALL {
 			let selected = self.state.section == pane;
@@ -633,8 +686,8 @@ impl Dashboard {
 						&self.motion.selection(pane.key(), f32::from(selected)).interpolate_colors(
 							&[0., 1.],
 							&[
-								ink_for_theme(self.dark, 0),
-								ink_for_theme(self.dark, if self.dark { 26 } else { 15 }),
+								prelude::rgba(accent(0)),
+								prelude::rgba(accent(if self.dark { 52 } else { 30 })),
 							],
 						),
 					)
@@ -652,12 +705,16 @@ impl Dashboard {
 						})),
 					)
 					.focusable(true)
+					.focus_visible(|s| {
+						s.outline(prelude::px(2.)).outline_color(prelude::rgba(accent(164)))
+					})
+					.accessibility_state(AccessibilityState { selected, ..Default::default() })
 					.label(pane.title())
 					.on_press(self.send(Change::Select(pane))),
 			);
 		}
 
-		sidebar.bg(prelude::rgb(if self.dark { 0x1e2024 } else { 0xf2f3f5 }))
+		sidebar
 	}
 }
 
@@ -712,12 +769,12 @@ impl Dashboard {
 			.min_w(prelude::px(0.))
 			.min_h(prelude::px(0.))
 			.flex_1()
-			.bg(prelude::rgb(if self.dark { 0x25262a } else { 0xfdfdfe }))
 			.child(content);
 
 		prelude::view()
 			.flex_row()
 			.size_full()
+			.bg(prelude::rgb(if self.dark { 0x25262a } else { 0xfdfdfe }))
 			.text_color(prelude::rgb(if self.dark { 0xf2f2f5 } else { 0x222226 }))
 			.child(self.sidebar())
 			.child(page)
@@ -733,7 +790,15 @@ pub(super) fn root(state: Signal<Snapshot>, actions: Sender<Change>) -> AnyEleme
 		.size_full()
 		.child(prelude::dynamic(move || {
 			let state = state.get();
+			let column = match state.section {
+				Pane::General => 184.,
+				Pane::Appearance => Label::paired_width(MATERIALS, 184.),
+				Pane::Capture => Label::paired_width(DIRECTIONS, 144.),
+				Pane::Output => files::column_width(),
+				Pane::About => 0.,
+			};
 			let panel = Dashboard {
+				column,
 				actions: actions.clone(),
 				dark: prelude::dark(),
 				state,

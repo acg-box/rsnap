@@ -29,7 +29,7 @@ pub use self::{
 		CaptureFrameBackgroundKind, CaptureFrameBackgroundPlan, CaptureFrameColorStop,
 		CaptureFramePlan, CaptureFrameRenderImageRef, CaptureFrameRenderKind, CaptureFrameShadow,
 		CaptureFrameSourceKind, capture_frame_aspect_fill_crop_rect, capture_frame_background_plan,
-		capture_frame_plan, render_capture_frame_effect,
+		capture_frame_plan, render_capture_frame_background, render_capture_frame_effect,
 	},
 	export::{
 		DisplayPointRect, PngCompression, RgbaExportImage, crop_export_image, crop_rgba_image,
