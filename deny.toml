@@ -8,6 +8,11 @@ wildcards         = "deny"
 [licenses]
 allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "GPL-3.0-only", "ISC", "MIT", "MPL-2.0", "NCSA", "Unicode-3.0", "Zlib"]
 
+# NativeShell uses winx through cap-primitives on Windows only.
+[[licenses.exceptions]]
+allow = ["Apache-2.0 WITH LLVM-exception"]
+crate = "winx@0.36.5"
+
 [sources]
 unknown-git      = "deny"
 unknown-registry = "deny"
