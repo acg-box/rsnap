@@ -21,19 +21,13 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 ## Feature Highlights
 
-### In development
+### What’s new in v0.6.0
 
-Scroll back up if you capture too much. The side preview and pixel dimensions shrink to match the image you will save. Scroll down to restore rows or keep capturing. You can draw, add text, and cover details as you scroll.
+1. **Scroll back to shorten a screenshot.** If you go past the last line you want, scroll up. The preview and pixel dimensions change together. Scroll down to restore rows or capture more.
+2. **Keep drawing as you scroll.** Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** without ending the capture. Your annotations move with the page.
+3. **Preview changes in Settings.** Try glass styles and tints in **Appearance**. Compare screenshot backgrounds in **Files**.
 
-### What’s new in v0.5.1
-
-1. **Edit a scrolling screenshot.** Use the toolbar on the stitched image. Press **Space** to copy or **⌘S** to save.
-2. **Cut out rows with X.** Press **X** or click the scissors. Drag vertically over the rows to remove and release. The image shrinks to fit. Press **⌘Z** to undo.
-3. **Show where you made a cut.** Turn on **Mark cuts in the middle of the image** in **Settings → Capture** to add a divider. This option is off by default. Cuts at the top or bottom always leave a clean edge.
-
-Clear Liquid Glass keeps its refraction while you select on supported macOS versions. The source app keeps keyboard focus until you finish selecting. Large selections and drawing previews also update more smoothly.
-
-For a build log, keep the command and the error, cut the lines between them, then cover your username with **Mosaic → Solid**. Press **R** to copy text from the edited image. Edited scrolling captures and images with rows removed export as PNG, even if you selected HDR.
+For a build log, cover your username with **Mosaic → Solid**, then scroll to the error. If you go too far, scroll back until the error is the last line in the preview. To remove lines in the middle, press **X** and drag across them. Press **Space** to copy or **⌘S** to save.
 
 ## Status
 
@@ -75,6 +69,8 @@ Open **Getting Started…** from the Rsnap menu bar icon to see these steps and 
 | Copy or save | Use **Space** or **⌘S**. Press **Esc** to close the capture. |
 
 Scroll capture works with Screen Recording access. If the toolbar shows **Hold ⌥ to scroll**, hold **⌥** and scroll inside the selection. Release **⌥** to draw again. With permission to send scroll events, you can scroll anywhere, even during a pen stroke.
+
+Edited scrolling captures and images with rows removed export as PNG, even if you selected HDR.
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
 

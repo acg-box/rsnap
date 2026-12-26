@@ -10,7 +10,7 @@ homepage    = "https://acg-box.github.io/rsnap/"
 license     = "GPL-3.0-only"
 readme      = "README.md"
 repository  = "https://github.com/acg-box/rsnap"
-version     = "0.5.1"
+version     = "0.6.0"
 
 [profile.release]
 lto = "thin"
@@ -73,4 +73,4 @@ serde_json               = { version = "~1.0" }
 smol                     = { version = "~2.0" }
 tempfile                 = { version = "~3.27" }
 
-rsnap-capture-core = { version = "~0.5", path = "packages/rsnap-capture-core" }
+rsnap-capture-core = { version = "~0.6", path = "packages/rsnap-capture-core" }
