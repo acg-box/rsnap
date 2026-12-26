@@ -10,10 +10,14 @@ use objc2_app_kit::{
 	NSView,
 };
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+use serde::{Deserialize, Serialize};
 
 use crate::macos::{
 	selection,
-	settings::dashboard::{BODY, CONTROL_HEIGHT},
+	settings::{
+		dashboard::{BODY, CONTROL_HEIGHT},
+		widgets::Choices,
+	},
 };
 
 objc2::define_class!(
@@ -67,6 +71,36 @@ objc2::define_class!(
 );
 
 const HEIGHT: f64 = CONTROL_HEIGHT as f64;
+
+// Give NSH the final width before it positions the control. Reporting the size
+// after AppKit mounts it leaves the first frame outside the row.
+#[derive(Deserialize, Serialize)]
+pub(super) struct Label {
+	title: String,
+	width: f64,
+	height: f64,
+}
+impl Label {
+	pub fn measure(choices: Choices) -> Vec<Self> {
+		let font = NSFont::systemFontOfSize(BODY.into());
+		let attrs =
+			unsafe { NSDictionary::from_slices(&[NSFontAttributeName], &[&*font as &AnyObject]) };
+
+		choices
+			.iter()
+			.map(|(_, label)| {
+				let title = label();
+				let size = unsafe { NSString::from_str(title).sizeWithAttributes(Some(&attrs)) };
+
+				Self { title: title.into(), width: size.width, height: size.height }
+			})
+			.collect()
+	}
+
+	pub fn segment_width(&self) -> f64 {
+		(self.width.ceil() + 16.).max(34.)
+	}
+}
 
 pub(super) struct Face {
 	items: Vec<Item>,
@@ -145,17 +179,15 @@ impl Segments {
 		}
 	}
 
-	pub fn new(choices: &[String], index: usize, mtm: MainThreadMarker) -> Retained<Self> {
+	pub fn new(choices: &[Label], index: usize, mtm: MainThreadMarker) -> Retained<Self> {
 		let font = NSFont::systemFontOfSize(BODY.into());
-		let attrs =
-			unsafe { NSDictionary::from_slices(&[NSFontAttributeName], &[&*font as &AnyObject]) };
 		let mut left = 0.;
 		let items = choices
 			.iter()
 			.map(|label| {
-				let title = NSString::from_str(label);
-				let text = unsafe { title.sizeWithAttributes(Some(&attrs)) };
-				let width = (text.width.ceil() + 16.).max(34.);
+				let title = NSString::from_str(&label.title);
+				let text = NSSize::new(label.width, label.height);
+				let width = label.segment_width();
 				let item = Item { title, text, left, width };
 
 				left += width;

@@ -52,15 +52,20 @@ impl Dashboard {
 			}
 		});
 		let path = dashboard::line()
-			.min_w(prelude::px(0.))
+			.w_full()
+			.overflow_hidden()
 			.gap(prelude::px(7.))
 			.child(
-				dashboard::text(name, BODY, FontWeight::MEDIUM).min_w(prelude::px(0.)).truncate(),
+				dashboard::text(name, BODY, FontWeight::MEDIUM)
+					.min_w(prelude::px(0.))
+					.flex_shrink(1.)
+					.truncate(),
 			)
 			.when_some(parent, |row, parent| {
 				row.child(
 					dashboard::text(parent, CAPTION, FontWeight::NORMAL)
 						.min_w(prelude::px(0.))
+						.flex_shrink(1.)
 						.truncate()
 						.text_color(self.dim()),
 				)
@@ -127,6 +132,7 @@ impl Dashboard {
 							))
 							.child(
 								dashboard::text(name, CAPTION, FontWeight::NORMAL)
+									.w_full()
 									.truncate()
 									.text_color(self.dim()),
 							),

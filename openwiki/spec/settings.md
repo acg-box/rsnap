@@ -7,7 +7,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T19:11:18.493Z
+    at: 2026-12-26T04:17:10.903Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs
@@ -27,6 +27,8 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings.rs
   - id: openwiki-source-be04fa668d2a7ec4e81d23b9
     resource: repo://apps/rsnap/src/macos/settings/dashboard.rs
+  - id: openwiki-source-3d4e678890ff916302289bba
+    resource: repo://apps/rsnap/src/macos/settings/dashboard/files.rs
   - id: openwiki-source-ee83df585b1a96576f612a93
     resource: repo://apps/rsnap/src/macos/settings/dashboard/getting_started.rs
   - id: openwiki-source-adff3d3c8ad4a14fa699fcf3
@@ -35,9 +37,13 @@ sources:
     resource: repo://apps/rsnap/src/macos/settings/motion.rs
   - id: openwiki-source-d0a393a6fd899c5663bad355
     resource: repo://apps/rsnap/src/macos/settings/preview.rs
+  - id: openwiki-source-d39ca36ffbbc9ddcb40c6474
+    resource: repo://apps/rsnap/src/macos/settings/segments.rs
+  - id: openwiki-source-0c9811a65b9e63e6defbd502
+    resource: repo://apps/rsnap/src/macos/settings/widgets.rs
   - id: openwiki-source-c421ef106086b833257e7e73
     resource: repo://apps/rsnap/src/macos/settings/window.rs
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-26T04:17:10.903Z" }
 ---
 # Settings and App Shell Contract
 
@@ -242,8 +248,12 @@ In **Settings > General**, the **App** group places the **Language** row with **
 
 - Each page must show its standard content without scrolling. This includes Files in SDR and
   Getting Started with or without Screen Recording access, even if the login item needs approval.
-- At the default Settings window size, primary setting labels, selected option labels, and current
-  value summaries must not be truncated.
+- Show primary setting labels, selected options, and standard value summaries in full.
+  Use an ellipsis for long folder names, parent paths, and example filenames. Keep the
+  Change button and the naming options visible.
+- Measure localized segment labels before the first layout. Reserve the total width in
+  NativeShell and use the same measurements in AppKit. Keep each control inside its row
+  throughout a page transition.
 - Segmented controls and pill-like options must make the full visible option area clickable, not
   only the text glyphs.
 - Settings must remain usable and legible in both light and dark macOS appearances.

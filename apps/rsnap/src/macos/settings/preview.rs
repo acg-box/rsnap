@@ -149,14 +149,16 @@ async fn settle(h: &Host<Settings>, pane: Pane) -> Result<f32> {
 	// Wait for a layout on the engine and the 160 ms page transition on AppKit.
 	let deadline = Instant::now() + Duration::from_secs(4);
 
-	Timer::after(Duration::from_millis(270)).await;
-
 	loop {
 		if let Some((actual, height)) =
 			h.call(|s, _| s.preview_layout.as_ref()?.measured).map_err(Error::msg)?
 			&& actual == pane
 			&& height > 0.
 		{
+			// The engine can spend the first few frames preparing fonts and icons.
+			// The transition starts when the new page reaches the window.
+			Timer::after(Duration::from_millis(270)).await;
+
 			return Ok(height);
 		}
 
