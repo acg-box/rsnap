@@ -48,7 +48,7 @@ tracing-subscriber = { version = "~0.3", features = ["env-filter"] }
 
 # macOS app dependencies. Framework features are declared by the app.
 async-channel            = { version = "~2.5" }
-async-task               = { version = "~4.7" }
+async-task               = { version = "~4.8" }
 block2                   = { version = "~0.6" }
 dispatch2                = { version = "~0.3" }
 global-hotkey            = { version = "~0.11" }
