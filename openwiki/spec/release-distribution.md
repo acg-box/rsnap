@@ -7,10 +7,14 @@ owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T18:23:55.131Z
+    at: 2026-12-31T15:27:22.866Z
 sources:
+  - id: openwiki-source-c711018384fa6940abb97659
+    resource: repo://.github/workflows/codeql.yml
   - id: openwiki-source-5bf61b313e40e57a0303e0dd
     resource: repo://.github/workflows/language.yml
+  - id: openwiki-source-5f219f204b3e870beec929d9
+    resource: repo://.github/workflows/pages.yml
   - id: openwiki-source-4d1d392666be6dfdd7a91a2e
     resource: repo://.github/workflows/release.yml
   - id: openwiki-source-7437def7410a3f1ed2549b16
@@ -25,11 +29,13 @@ sources:
     resource: repo://scripts/release/package-macos.sh
   - id: openwiki-source-9d1a5f0d0d6b408b846b6379
     resource: repo://scripts/release/release-contract.ts
+  - id: openwiki-source-d256a77c89317432cb62b9e7
+    resource: repo://scripts/release/tests/test_workflow_contract.py
   - id: openwiki-source-06b039c0939d79e5aedb6eeb
     resource: repo://scripts/release/validate-release-artifacts.py
   - id: openwiki-source-c1277fb4732ffe2caee1bf70
     resource: repo://scripts/release/validate-release-source.ts
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-31T15:27:22.866Z" }
 ---
 # Release Distribution Contract
 
@@ -54,8 +60,12 @@ Defines:
 
 ## Supported workflow shape
 
-- Normal CI runs Rust, TOML, TypeScript, and release-contract checks on Ubuntu for pull requests,
-  `main`, and merge queues.
+- Pushes to `main` run the language and release contract checks on Ubuntu, except for
+  changes limited to Markdown, `.gitignore` or `openwiki/`. Pull requests and merge queues
+  do not start these jobs.
+- CodeQL scans the public repository on pushes to `main` and once a week.
+- To inspect the site without deploying it, run GitHub Pages manually with `preview` selected.
+  Download the `rsnap-pages-preview` artifact. Site pushes to `main` still deploy automatically.
 - The Rust app uses NSH controls and macOS frameworks. The tag workflow runs
   the release-mode Rust tests and builds the macOS app before signing and notarization.
 - A formal release starts only when an authorized operator pushes a stable `vX.Y.Z` tag.

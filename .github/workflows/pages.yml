@@ -14,15 +14,12 @@ on:
       - "apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
       - "index.html"
       - "site/**"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/pages.yml"
-      - "apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png"
-      - "index.html"
-      - "site/**"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Upload a preview artifact without deploying
+        type: boolean
+        default: false
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -73,17 +70,17 @@ jobs:
           test -f _site/apps/rsnap/assets/app-icon/generated/app-icon-default-preview.png
 
       - name: Configure Pages
-        if: github.event_name != 'pull_request'
+        if: ${{ !inputs.preview }}
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
+        if: ${{ !inputs.preview }}
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
 
       - name: Upload preview artifact
-        if: github.event_name == 'pull_request'
+        if: inputs.preview
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rsnap-pages-preview
@@ -92,7 +89,7 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    if: github.event_name != 'pull_request'
+    if: ${{ !inputs.preview }}
     needs: package
     runs-on: ubuntu-latest
     environment:
