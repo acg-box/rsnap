@@ -30,7 +30,7 @@ wildcard_imports = "warn"
 color-eyre         = { version = "~0.6" }
 directories        = { version = "~6.0" }
 fast_image_resize  = { version = "~6.2" }
-flate2             = { version = "~1.1", default-features = false, features = ["zlib-ng"] }
+flate2             = { version = "~1.2", default-features = false, features = ["zlib-ng"] }
 font8x8            = { version = "~0.3" }
 fontdb             = { version = "~0.24" }
 fontdue            = { version = "~0.9" }
