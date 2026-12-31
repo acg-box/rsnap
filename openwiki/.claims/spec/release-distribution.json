@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4c3c41f71510dcc4b86e26213e56f5afc29f46890038e19e60d5c0daaa30e8ad",
+  "pageVersion": "sha256:05d25c06742bc480c04a4bf0c685a1848a7d2d1460d857199365607429acc4ff",
   "claims": [
     {
       "id": "claim_ff4f07964e874206a246ccd94f6e9e98",
@@ -66,19 +66,11 @@
     },
     {
       "id": "claim_b2b5571aea1e4354aa52e7cd04fd8703",
-      "statement": "The release workflow runs its production scripts directly with the Node.js version pinned in .node-version. TypeScript CI installs development dependencies using npm 12.2.3 and npm ci.",
+      "statement": "The release workflow runs its production scripts with the Node.js version pinned in .node-version.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/language.yml#L25-L40",
-          "version": "repo-lines-v1:sha256:610cc29dc1fcfc3e8507fd193fa633e6e13df44d5c3667d8401f34aa2c5622f7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2NzQzY2QxMzJhNjU3Zjg5YTU5NmIwYzkzMGRjYWU5Njc5YzA5Mzg3NjNkYTE5NDQyOTI2ZjFmMGYwMmQ4MDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2M2VmNzY0ODk2NDkzOWM1N2FmMzUxNDFjNzNjYzgyYzk2NjgwY2QwYzA2NmEwYjJiOTg4MjkzZDliNTEwNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5ZGQ1MDJhNWZkMDcxYzg0YzMwMDg0YjQ0ZTVkYWQ2NjBkMzFkZjA0YWFhMGIxNTU0NTg0MWE4OWUwOGQ0OGIifQ"
-        },
-        {
-          "resource": "repo://.github/workflows/release.yml#L43-L61",
-          "version": "repo-lines-v1:sha256:4440099a3abbcbc819e4588dfac213ac703b328d06ef5ae774fa3c1124ed9157:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2NzQzY2QxMzJhNjU3Zjg5YTU5NmIwYzkzMGRjYWU5Njc5YzA5Mzg3NjNkYTE5NDQyOTI2ZjFmMGYwMmQ4MDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2ZTczNzBjNGY3YzQ4NjNhZjhmZTljZjg1NjYxNzE3MGNlM2Q0MmFmMWY3ZDZmNTg1MzdlMGMzNWQwMDk4OGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMxYTE3Nzg5Y2ZhMjYxYmE2YzlkYzM4OWY5M2FkNjVmNjVmZTg0NzEyZmY1MjI3NmFjOGNlN2UzMTA2ZTMxMDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJlNTY5NjkxMWVmMDljZWI3MDQxMmYyMWEyYzQzMzZmOTljMmQ5YTg2ZTY0YmFlOGM2ZDUxMzU2NmUxN2JmNWQifQ"
-        },
-        {
-          "resource": "repo://.node-version#L1-L1",
-          "version": "repo-lines-v1:sha256:5c293036fc0a61ad76e15d85f454c3c7cec157e181e035b69f95058a2c239144:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWMyOTMwMzZmYzBhNjFhZDc2ZTE1ZDg1ZjQ1NGMzYzdjZWMxNTdlMTgxZTAzNWI2OWY5NTA1OGEyYzIzOTE0NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWMyOTMwMzZmYzBhNjFhZDc2ZTE1ZDg1ZjQ1NGMzYzdjZWMxNTdlMTgxZTAzNWI2OWY5NTA1OGEyYzIzOTE0NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+          "resource": "repo://.github/workflows/release.yml#L43-L62",
+          "version": "repo-lines-v1:sha256:044b0710654e3bad1c98f8be34b0f6430813e92c91ffdce939079686660cc29f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2NzQzY2QxMzJhNjU3Zjg5YTU5NmIwYzkzMGRjYWU5Njc5YzA5Mzg3NjNkYTE5NDQyOTI2ZjFmMGYwMmQ4MDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5NjAwNmFlYzhmYTNkOTE5NjI1NDllZjkwNjJjMDc5YWI4MDc0ZTNhZTM2NzMzZmNjZjMzYjMxYTNlOGQyNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMxYTE3Nzg5Y2ZhMjYxYmE2YzlkYzM4OWY5M2FkNjVmNjVmZTg0NzEyZmY1MjI3NmFjOGNlN2UzMTA2ZTMxMDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5ODdkOTQ5NjJlYmE3MTZmOGMyOTg4MGY2ZWFhNmFmZjliNTY3MjBjMWIxNTg4YmViOWU4ZTc5MjExMjFkMDcifQ"
         }
       ]
     },
@@ -98,25 +90,19 @@
     },
     {
       "id": "claim_fb476e6baf904b7ea6cfaea1b198c6f1",
-      "statement": "The language checks run on pushes to main with path exclusions. No workflow listens for pull requests or merge groups.",
+      "statement": "Only release and Pages workflows remain. Neither runs on PRs or merge groups.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/language.yml#L1-L14",
-          "version": "repo-lines-v1:sha256:9051fb530f046858d7508b6ee16fc8dfafa6cd31572a0e1c965e391bac0e64f5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkZjZjNTk1MDc1M2VhYjIyYmMzNTg0M2I2MzY3YTQ4NThlNWVhNzg3Yzg5ZDYyOWNlMDdhMzk4NzFiZTEzNDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwOGU5NmViOThmMDdmZTRhYjA3YzcyYjQyYWM5MWUxZWFhYjQ2YWU4Y2E3N2ZiZjZmMjdjYTJlMjNhZDhiNTkifQ"
+          "resource": "repo://.github/workflows/pages.yml#L8-L21",
+          "version": "repo-lines-v1:sha256:1a7878e0429580ab90ec5091eb0d72b6932a67f802b3d2ee1e235cc27b836629:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5NmRjNDgxNDlmNWE4M2QxZWQ2ZGJiMzliYmM3ZTJiOTAyYWEzZDM0ZDZiZDVhZTRiMjkxYjY4ZGYwY2E3OWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzOGI3NzgxNjFjOWFiNTc4ZmM5MDk5NDU0ZWRhMDQ4MzgxMDc4ZGE0Y2RlYzgyN2I0MzE1NzA4ZTIwNjNkMTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4Y2U4OGEzYWJhMDVhNWEyZDEwYzllYjZkNjEwNGMyOGU1YWQwNTc3NmY5ZWNkNjY5N2JhODkwN2NmNTA3YzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiN2QyZDE3ODdhMTBlOTdkNTYwODU1N2IzOTQ2NmIzNWU4OThhMmYwYWQ4OTk2NGZkZDk5MTJjM2MzOTkzNzAifQ"
         },
         {
-          "resource": "repo://scripts/release/tests/test_workflow_contract.py#L39-L44",
-          "version": "repo-lines-v1:sha256:ad4c3105e4baae1f689b3ce164ba081d54b3ae65a68dc5f8230b5c07b763a620:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzlhMzgyOTUwNmI4YzZjZmFkOGY1OWIxNGY2ZGVhNzUwZWJiYmM4NGUzMTAyMDljMGMwMmVhM2QzNzFkYmViZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzc2MjJmN2NlMzY3NzY2MjhmZTFlMGU3NDI1MzY2NzUzNmU3YmM3MTZhYWYxOTM3MjYxNGUwODhiZGI0ZDdkMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTBiYjAxZWVlNTE5ZjEwNWE0OTNjNzY0M2EyYjYyMzA0ZDI2NzM0YmE1ZTkyMzU1NTRmZTFhMzk3M2ZiMThkMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTIxNWQyNWIxNmQ1YmEyNmI0MDhhNTg2NzgzYTk4YjYzYWVmNmIxYjcxMmMyZjJhMzNiNGZmM2YyN2FkMzdkYiJ9"
-        }
-      ]
-    },
-    {
-      "id": "claim_16a8375531c64f6e904d0d33f4a37c0f",
-      "statement": "The CodeQL workflow scans the public repository on main pushes and on a weekly schedule.",
-      "evidence": [
+          "resource": "repo://.github/workflows/release.yml#L14-L18",
+          "version": "repo-lines-v1:sha256:8c389f4b8aca13747df3b065d295fb9431dea7acf1264a4725833a6c95201dc2:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTk2ZGM0ODE0OWY1YTgzZDFlZDZkYmIzOWJiYzdlMmI5MDJhYTNkMzRkNmJkNWFlNGIyOTFiNjhkZjBjYTc5YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjA0NmIxYTFkMDQ5NDNlZTkxMTI1NGIzZGQ1NzUyOTdlNTBlNjEyN2YzNTliNzkzZTVkYmY4MjFhMjA1ZDc3YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTI2ZWRiMWQwMWQ4OGNlMzY4MGI5OWFjZTA3YjczM2ViNzM0ZTJkNGQyMzEwZmExYzc3ZDQ1ZTI3ZWRkYzU3YiJ9"
+        },
         {
-          "resource": "repo://.github/workflows/codeql.yml#L1-L16",
-          "version": "repo-lines-v1:sha256:f4c01fca7ae44f39f5db7b5ed1083a058fc51984df02fb483294e54068238fa7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0NzZhYzM2NGZiYjU0NmViOWFlMzZmYmRiNTk4MWZjMjg1ZjI3ZDUwNWE1OTE1OTRlMzMwZGQ3YTFiZWU3ZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjY2RlZDQ2M2M4MDBjYjNlMTJjNWY1NTZjNmYxOTVhMjNlOWY0ZTE3ODhhN2ZlYmE3MTU1NGQ0NWMwZWE0YjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxYzE1M2FjZjU5M2U2MDBmM2E5MmI5YWQwZDA5ZTA5MTIxMjhkNzk1ZTYxYTAwODVlYzBlNmJkMmZjNjdiMGIifQ"
+          "resource": "repo://scripts/release/tests/test_workflow_contract.py#L14-L34",
+          "version": "repo-lines-v1:sha256:29df4f16aff6ef2bd2833d4be359607c0b334a694451346b84502000c4b63bd9:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViZjhhOWQ1NmFiMWJhNDdkZDEzMzlmNWFlNmU3YTc4ZjUyZGZiMmFlNTY5MjA1YzliNDQwZWM0YjllYjkyYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkYzNiNzE0ZTZhNGVhNzZkYzAxZTcyMTc0N2ZhZDY2NWVkZjdlNmFiNmU1N2ZmZTIyM2FlMDI4MDcwYzlkMWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiNDYyNDM4MTQzNDc3N2U3NTUxNzMzZmE3M2RhMzhkNzNmMjg1NDI4ZDFjYTM1NmViYTMyZTg3OTBkOWY0YTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjllMzliMzhlM2IxNTJhMWJhNTk5ODJlOTNhYWE0ZDE2OGY2YjFiNDRlZmVkZDkxNTdmMTA4N2YxOGQ1NWRkMTQifQ"
         }
       ]
     },
@@ -137,6 +123,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-31T15:27:22.866Z"
+    "at": "2026-12-31T16:47:17.763Z"
   }
 }

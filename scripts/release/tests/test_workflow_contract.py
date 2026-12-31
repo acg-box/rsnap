@@ -12,29 +12,15 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class WorkflowContractTests(unittest.TestCase):
-	def test_language_checks_keep_all_supported_lanes_on_main(self) -> None:
-		workflow = (ROOT / ".github/workflows/language.yml").read_text(encoding="utf-8")
-		for required in (
-			"push:",
-			"- main",
-			"rust-check:",
-			"toml-check:",
-			"typescript-check:",
-			"cargo make test-release",
-			"npm ci --ignore-scripts",
-			"npm run fmt",
-			"cargo make fmt-rust",
-			"cargo make fmt-toml",
-			"cargo make lint-rust",
-			"npm run typecheck",
-			"npm run lint",
-			"npm test",
-		):
-			self.assertIn(required, workflow)
-		self.assertEqual(workflow.count("runs-on:"), 3)
-		self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
-		self.assertNotIn("swift-check:", workflow)
-		self.assertNotIn("runs-on: xcode-27", workflow)
+	def test_only_release_and_site_deployment_run_in_actions(self) -> None:
+		directory = ROOT / ".github/workflows"
+		self.assertEqual({p.name for p in directory.glob("*.y*ml")}, {"pages.yml", "release.yml"})
+		release = (directory / "release.yml").read_text(encoding="utf-8")
+		self.assertIn("  push:\n    tags:", release)
+		self.assertNotRegex(release, r"(?m)^\s*(branches|schedule|workflow_dispatch):")
+		pages = (directory / "pages.yml").read_text(encoding="utf-8")
+		self.assertIn("    branches:\n      - main\n    paths:", pages)
+		self.assertIn('"site/**"', pages)
 
 	def test_workflows_do_not_run_on_pull_requests(self) -> None:
 		for path in (ROOT / ".github/workflows").glob("*.y*ml"):
