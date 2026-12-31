@@ -100,11 +100,11 @@
       "completedRunId": "e608cce3-5ef5-471e-a1a0-9a17782d2b1a"
     },
     "/openwiki/spec/release-distribution.md": {
-      "pageVersion": "sha256:4c3c41f71510dcc4b86e26213e56f5afc29f46890038e19e60d5c0daaa30e8ad",
+      "pageVersion": "sha256:05d25c06742bc480c04a4bf0c685a1848a7d2d1460d857199365607429acc4ff",
       "completedBy": "codex",
-      "completedRunId": "a77361c0-d371-4a7a-8aa6-4d9e6b720429",
-      "gitHead": "2547e75f2700696cdc854a5ccee88e3896ce3970",
-      "sourceFingerprint": "sha256:d335fbff205d7041fe7dd8cbf983dc171dcb54cedbba3895774ac4af43003f6d"
+      "completedRunId": "c164ad29-cb58-442a-98a1-8208fe6c513b",
+      "gitHead": "a0e91e015fdab6bc7cf955f7085e0f6e98f4a08a",
+      "sourceFingerprint": "sha256:ae42e4d897ea6b7187a0a26fbfcc8019c83154cf7228759237014322cfc79abb"
     },
     "/openwiki/spec/settings.md": {
       "gitHead": "4c0c46565f55f8a9a80a5cf42ee11517ef38456c",

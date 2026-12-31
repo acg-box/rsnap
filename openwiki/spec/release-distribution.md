@@ -7,18 +7,12 @@ owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-31T15:27:22.866Z
+    at: 2026-12-31T16:47:17.763Z
 sources:
-  - id: openwiki-source-c711018384fa6940abb97659
-    resource: repo://.github/workflows/codeql.yml
-  - id: openwiki-source-5bf61b313e40e57a0303e0dd
-    resource: repo://.github/workflows/language.yml
   - id: openwiki-source-5f219f204b3e870beec929d9
     resource: repo://.github/workflows/pages.yml
   - id: openwiki-source-4d1d392666be6dfdd7a91a2e
     resource: repo://.github/workflows/release.yml
-  - id: openwiki-source-7437def7410a3f1ed2549b16
-    resource: repo://.node-version
   - id: openwiki-source-113264ea52f17b4fc8076aee
     resource: repo://apps/rsnap/packaging/sparkle.json
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
@@ -35,7 +29,7 @@ sources:
     resource: repo://scripts/release/validate-release-artifacts.py
   - id: openwiki-source-c1277fb4732ffe2caee1bf70
     resource: repo://scripts/release/validate-release-source.ts
-generated: { by: "codex", at: "2026-12-31T15:27:22.866Z" }
+generated: { by: "codex", at: "2026-12-31T16:47:17.763Z" }
 ---
 # Release Distribution Contract
 
@@ -60,10 +54,8 @@ Defines:
 
 ## Supported workflow shape
 
-- Pushes to `main` run the language and release contract checks on Ubuntu, except for
-  changes limited to Markdown, `.gitignore` or `openwiki/`. Pull requests and merge queues
-  do not start these jobs.
-- CodeQL scans the public repository on pushes to `main` and once a week.
+- Run language and release contract checks locally. Only the release and Pages workflows remain.
+  Neither listens for pull requests or merge groups.
 - To inspect the site without deploying it, run GitHub Pages manually with `preview` selected.
   Download the `rsnap-pages-preview` artifact. Site pushes to `main` still deploy automatically.
 - The Rust app uses NSH controls and macOS frameworks. The tag workflow runs
@@ -82,8 +74,7 @@ Defines:
 - The source checks use `scripts/release/validate-release-source.ts`. They verify the actual
   `GITHUB_REF`, `GITHUB_REPOSITORY`, and `GITHUB_SHA` values.
 - The tag workflow runs production release scripts directly with Node.js 26.13.1, as pinned in
-  `.node-version`. These scripts use the Node.js standard library. TypeScript CI uses npm 12.2.3
-  and installs its development dependencies with `npm ci` from `package-lock.json`.
+  `.node-version`. These scripts use the Node.js standard library.
 - The [Sparkle manifest](../../apps/rsnap/packaging/sparkle.json) pins the source, version,
   revision and SHA-256 digest. The macOS build verifies the archive before it stages the framework.
 - The built app `CFBundleVersion` and `CFBundleShortVersionString` match the tag version.
