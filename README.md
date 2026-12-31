@@ -9,9 +9,9 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 **[Download for macOS](https://github.com/acg-box/rsnap/releases/latest/download/rsnap-aarch64-apple-darwin.zip)** ·
 [Watch the 12s edit](https://acg-box.github.io/rsnap/#edit) ·
 [Watch the 31s narrated walkthrough](https://acg-box.github.io/rsnap/#demo) ·
-[Get started](#take-your-first-screenshot)
+[Quick start](#quick-start) · [Development](#development)
 
-[![License](https://img.shields.io/badge/License-GPLv3%20only-blue.svg)](https://spdx.org/licenses/GPL-3.0-only.html)
+[![License](https://img.shields.io/badge/License-GPLv3%20or%20later-blue.svg)](LICENSE)
 
 [<img src="site/media/scroll.webp" alt="The side preview grows as Rsnap captures a scrolling page. Watch the full walkthrough." width="720">](https://acg-box.github.io/rsnap/#demo)
 
@@ -19,33 +19,14 @@ Capture a long page on your Mac. Keep the lines that matter and optionally mark 
 
 </div>
 
-## Feature Highlights
+## Quick Start
 
-### What’s new in v0.6.3
-
-Rsnap now starts in the menu bar without flashing an icon in the Dock. Open **Settings** to show the Dock icon. Close the window to hide it.
-
-### Scrolling screenshots and live previews
-
-1. **Scroll back to shorten a screenshot.** If you go past the last line you want, scroll up. The preview and pixel dimensions change together. Scroll down to restore rows or capture more.
-2. **Keep drawing as you scroll.** Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** without ending the capture. Your annotations move with the page.
-3. **Preview changes in Settings.** Try glass styles and tints in **Appearance**. Compare screenshot backgrounds in **Files**.
-
-For a build log, cover your username with **Mosaic → Solid**, then scroll to the error. If you go too far, scroll back until the error is the last line in the preview. To remove lines in the middle, press **X** and drag across them. Press **Space** to copy or **⌘S** to save.
-
-## Status
+<a id="status"></a>
 
 Rsnap runs on Apple silicon with macOS 14 or later. Liquid Glass requires macOS 26 or later.
 
-## Workspace Posture
-
-`apps/rsnap` contains the Rust macOS app, its assets, and the Sparkle configuration. NativeShell (NSH) renders the toolbar and Settings. AppKit hosts the windows, Liquid Glass, and native controls. The capture canvas uses Core Animation layers to update the selection, annotations, and preview together. A display link follows the active screen so that motion can use its available refresh rate. Image registration and export run outside the UI thread.
-
-`packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
-
-## Usage
-
-### Take your first screenshot
+<a id="usage"></a>
+<a id="take-your-first-screenshot"></a>
 
 1. Download the ZIP, open it, and move **Rsnap.app** to **Applications**. Open Rsnap from there. Its icon appears in the menu bar.
 2. Press **⌥X**. If Rsnap needs screen access, follow the instructions in **Settings → General → Screen Recording**. In macOS, this permission is under **Privacy & Security → Screen & System Audio Recording**. If macOS asks you to quit and reopen Rsnap, do that before trying again.
@@ -53,7 +34,9 @@ Rsnap runs on Apple silicon with macOS 14 or later. Liquid Glass requires macOS 
 
 Open **Getting Started…** from the Rsnap menu bar icon to see these steps and your current capture shortcut.
 
-### Capture and edit
+## Capture and Edit
+
+<a id="feature-highlights"></a>
 
 | Action | How to use it |
 | --- | --- |
@@ -77,6 +60,18 @@ Scroll capture works with Screen Recording access. If the toolbar shows **Hold �
 Edited scrolling captures and images with rows removed export as PNG, even if you selected HDR.
 
 New installations save to the **Desktop** and apply the **Aurora** frame. Change the folder, file naming, and frame in **Settings → Files**. **Original**, **Fast**, and **Compact** PNG all preserve the captured pixels. **Fast** is the default. On macOS 15 or later, choose **HDR (HEIC)** to retain highlights on compatible displays. The default is **SDR (PNG)**.
+
+### What’s new in v0.6.3
+
+Rsnap now starts in the menu bar without flashing an icon in the Dock. Open **Settings** to show the Dock icon. Close the window to hide it.
+
+### Scrolling screenshots and live previews
+
+1. **Scroll back to shorten a screenshot.** If you go past the last line you want, scroll up. The preview and pixel dimensions change together. Scroll down to restore rows or capture more.
+2. **Keep drawing as you scroll.** Use **Pen**, **Arrow**, **Text**, **Spotlight**, or **Mosaic** without ending the capture. Your annotations move with the page.
+3. **Preview changes in Settings.** Try glass styles and tints in **Appearance**. Compare screenshot backgrounds in **Files**.
+
+For a build log, cover your username with **Mosaic → Solid**, then scroll to the error. If you go too far, scroll back until the error is the last line in the preview. To remove lines in the middle, press **X** and drag across them. Press **Space** to copy or **⌘S** to save.
 
 ### App language
 
@@ -129,6 +124,21 @@ Use `t!("English text")` for macOS interface text. Add the same English key and 
 target/rsnap-native-host/Rsnap.app/Contents/MacOS/RsnapNativeHost --preview-settings target/telemetry/settings-zh -interfaceLanguage zh-Hans
 ```
 
+<a id="workspace-posture"></a>
+
+### Project Layout
+
+`apps/rsnap` contains the Rust macOS app, its assets, and the Sparkle configuration. NativeShell (NSH) renders the toolbar and Settings. AppKit hosts the windows, Liquid Glass, and native controls. The capture canvas uses Core Animation layers to update the selection, annotations, and preview together. A display link follows the active screen so that motion can use its available refresh rate. Image registration and export run outside the UI thread.
+
+`packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
+
+<a id="appreciation"></a>
+<a id="additional-acknowledgements"></a>
+
+## Acknowledgements
+
+[Native Shell](https://nsh.dev/) renders the toolbar and settings. [Sparkle](https://sparkle-project.org/) delivers app updates.
+
 ## Support Me
 
 If you find this project helpful and would like to support its development, you can buy me a coffee!
@@ -148,22 +158,12 @@ Your support is greatly appreciated and motivates me to keep improving this proj
 
 Thank you for your support!
 
-## Appreciation
-
-We would like to extend our heartfelt gratitude to the following projects and contributors:
-
-- The Rust community for their continuous support and development of the Rust ecosystem.
-
-## Additional Acknowledgements
-
-- TODO
-
 ---
 
 <div align="right">
 
 ### License
 
-<sup>Licensed under [GPL-3.0-only](LICENSE).</sup>
+<sup>Licensed under [GPL-3.0-or-later](LICENSE).</sup>
 
 </div>

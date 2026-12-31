@@ -1,7 +1,7 @@
 {
   "name": "rsnap-workspace",
   "private": true,
-  "license": "GPL-3.0-only",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "fmt": "oxfmt scripts/*.ts scripts/perf/*.ts scripts/release/*.ts scripts/release/tests/*.ts",
