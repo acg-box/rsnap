@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f51b480c7763ba9c2a7546164016c5fad4dd2fc15ab65baeaf95a1ddd9cb9944",
+  "pageVersion": "sha256:22ff96b82dbda0e608344f443d4bd98cca2fb1f5923a9079aadf05ae4bbf8a4b",
   "claims": [
     {
       "id": "claim_f090b001ae3e4cd08feeeaf05952f3ca",
-      "statement": "The Cargo workspace contains the Rsnap macOS app, the shared capture core, and the developer performance tool, with the performance executable under tools/rsnap-perf.",
+      "statement": "The Cargo workspace contains the Rsnap macOS app, the shared capture core, and the developer performance tool, with the performance executable under apps/rsnap-perf.",
       "evidence": [
         {
           "resource": "repo://Cargo.toml#L1-L3",
-          "version": "repo-lines-v1:sha256:069d1da479d2e8e8f68fc05aa6ec88da599ff07a13506792eba53095a4205d14:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGNiMTAzMjhkZDUyNTUzODJkNTAzYWNkZmJlNDFmYTFjMzVlODc1MWI5MGMwOTVjMmYwNGM4ZmQ3NzM5ZDc4YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSJ9"
+          "version": "repo-lines-v1:sha256:67514b5499e7a5f905af2fcf4cf396cd849282d65ab01e01c5608d02bea479c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGNiMTAzMjhkZDUyNTUzODJkNTAzYWNkZmJlNDFmYTFjMzVlODc1MWI5MGMwOTVjMmYwNGM4ZmQ3NzM5ZDc4YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQwYmUzMDg1OTg2YWExNGRhMTZmYWVlNDFmMmU2Yzc0M2NmYjUzN2JkZjlhMTkwNzU1YjJlMjgzMmI0ZWViMSJ9"
         },
         {
-          "resource": "repo://apps/rsnap/Cargo.toml",
-          "version": "repo-file-v1:sha256:7d52bf2937110db3df469140cc5426745c933a95da271814c69e14987de9b0e4"
+          "resource": "repo://apps/rsnap-perf/Cargo.toml#L1-L22",
+          "version": "repo-lines-v1:sha256:25ed4d2254d81d2245fb0b473584750e7136dbd161744038efc302cce74c9104:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhM2NkNWE4MWIzZjlhNjIxYWE0OTNkOTBjNDVmNDJhYjU3MWQ0ZTQyYjhhZTVhZmYzNTFjYjBhMDJkMDZkODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1MmU0NjM0YjE2N2RmMGQ0YjVjZjE3ZWYyZDc2YWY5MTc0MjE0NDE1OTJhM2IzYWRhMTBjN2Q0MTk0OTVjNmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://tools/rsnap-perf/Cargo.toml",
-          "version": "repo-file-v1:sha256:25ed4d2254d81d2245fb0b473584750e7136dbd161744038efc302cce74c9104"
+          "resource": "repo://apps/rsnap/Cargo.toml#L1-L19",
+          "version": "repo-lines-v1:sha256:d4d3b6a750524cf74e8fec7da008ca101ac17107d2d033fd0d04553c1c7f8f42:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhM2NkNWE4MWIzZjlhNjIxYWE0OTNkOTBjNDVmNDJhYjU3MWQ0ZTQyYjhhZTVhZmYzNTFjYjBhMDJkMDZkODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1OGY2NTc2NzlhZjQwMWZmOTQwOTRjMzFiMTQ1MzNiNWUyNmZmZTJlNGRlMmJiZTVkMmNiZGI5MmYwNDUyNTUifQ"
         }
       ]
     },
@@ -55,7 +55,7 @@
       "statement": "The app owns the icon preview used by the website and keeps its Sparkle release pin with the app's packaging configuration.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/pages.yml#L39-L73",
+          "resource": "repo://.github/workflows/pages.yml#L36-L70",
           "version": "repo-lines-v1:sha256:d87901d6ac6c6e15715efd0e202507046f877b3f10e96c572c6264fd77832f26:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTU1YWFhNDE4OGQ3YjRjMzJlNDlkYTE2NzZhNThiZmRmMjUyOTQ3YWUzYmEwMDkxZDg2OTlkYWE4ZWFhZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1N2E2OGFjNGQ0N2JlNGI3N2UzMjg5YTViYTEwNDQ2ZDc5NGYzYmViZmViOTc3MDVlY2FjNmUzNDNlMjUzZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNGVlZjUzMTViYmRlZjQyNzBhMDE4M2MzYWNmYmQwOTk2MjEwYWUwZjFhMDVlNWRjY2QyN2VlZDJhM2M2NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYWMyZTc2NWFlZjlhMDEzNjBlYTQzNzcwMmEyOGYwZGNkMmJiZTc4YjZlYThhMDkzMzc1YzA0NmM4OWU3ZmUifQ"
         },
         {
@@ -67,6 +67,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T13:04:25.140Z"
+    "at": "2026-12-31T19:44:29.334Z"
   }
 }

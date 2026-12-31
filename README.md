@@ -130,7 +130,7 @@ target/rsnap-native-host/Rsnap.app/Contents/MacOS/RsnapNativeHost --preview-sett
 
 `apps/rsnap` contains the Rust macOS app, its assets, and the Sparkle configuration. NativeShell (NSH) renders the toolbar and Settings. AppKit hosts the windows, Liquid Glass, and native controls. The capture canvas uses Core Animation layers to update the selection, annotations, and preview together. A display link follows the active screen so that motion can use its available refresh rate. Image registration and export run outside the UI thread.
 
-`packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `tools/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
+`packages/rsnap-capture-core` contains platform-neutral selection, annotations, image export, and scroll stitching. `apps/rsnap-perf` runs local performance checks against that library. Text recognition runs in a separate process.
 
 <a id="appreciation"></a>
 <a id="additional-acknowledgements"></a>

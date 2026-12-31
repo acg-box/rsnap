@@ -7,8 +7,10 @@ authority: normative
 owner: acg-box/rsnap
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T07:40:50.282Z
+    at: 2026-12-31T19:44:29.334Z
 sources:
+  - id: openwiki-source-6e6a9ca2db314d4bc72d3b3a
+    resource: repo://apps/rsnap-perf/src/main.rs
   - id: openwiki-source-c48c9be4d5b0e6c476506eb6
     resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
   - id: openwiki-source-fbe750afe6367c830c89ca8d
@@ -19,9 +21,7 @@ sources:
     resource: repo://scripts/smoke/macos.sh
   - id: openwiki-source-ae3e6001ca88bcae2773c2ea
     resource: repo://scripts/smoke/native-appearance-macos.py
-  - id: openwiki-source-4877f5bfe14c9ae6fbc0744a
-    resource: repo://tools/rsnap-perf/src/main.rs
-generated: { by: "codex", at: "2026-12-26T04:36:54.509Z" }
+generated: { by: "codex", at: "2026-12-31T19:44:29.334Z" }
 ---
 
 # Smoke and Performance Validation
@@ -29,7 +29,7 @@ generated: { by: "codex", at: "2026-12-26T04:36:54.509Z" }
 | Test | Run it to check |
 | --- | --- |
 | `cargo make test-rust` | Workspace tests for all targets and features, including portable capture logic and available app tests. |
-| `scripts/perf/local.sh` | Deterministic export, capture-frame, frozen-edit, and scroll-stitching performance. The script runs `rsnap-perf` from `tools/rsnap-perf`. Its cases check correctness and enforce local timing budgets. |
+| `scripts/perf/local.sh` | Deterministic export, capture-frame, frozen-edit, and scroll-stitching performance. The script runs `rsnap-perf` from `apps/rsnap-perf`. Its cases check correctness and enforce local timing budgets. |
 | `cargo test --locked -p rsnap-capture-core scroll --lib` | Check overlap, rewind, restoration of stored rows and recovery after a gap on fixed images. |
 | `scripts/smoke/macos.sh [APP]` | Native glass, capture edges, editing, and scrolling. With no app argument, the script builds a smoke bundle. The desktop cases use an unlocked graphical session and real input. |
 | `node scripts/compare-hud-macos.ts target/telemetry/hud-check --check` | Quick Screenshot, the live HUD, the expanded 9 × 9 loupe, and both native Liquid Glass styles in test windows. The replay checks the visible halo, HUD, and loupe separately. |

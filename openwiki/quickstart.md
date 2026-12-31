@@ -5,10 +5,12 @@ description: Canonical entry point for Rsnap repository knowledge, routing reade
 tags: [rsnap, routing, openwiki]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T14:34:44.382Z
+    at: 2026-12-31T19:44:29.334Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
+  - id: openwiki-source-afc7d17e253a441efff30854
+    resource: repo://apps/rsnap-perf/Cargo.toml
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
@@ -27,13 +29,11 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-cab15c5ddc9fa1b90859d34e
     resource: repo://scripts/build-macos.ts
-  - id: openwiki-source-31d9daf46116d19a8dfcb1b8
-    resource: repo://tools/rsnap-perf/Cargo.toml
-generated: { by: "codex", at: "2026-12-25T18:23:55.131Z" }
+generated: { by: "codex", at: "2026-12-31T19:44:29.334Z" }
 ---
 # Rsnap OpenWiki Quickstart
 
-Rsnap is a Rust screenshot app for macOS. `apps/rsnap` uses NativeShell (NSH) for the toolbar and Settings. AppKit owns the windows, input and glass effects. The capture canvas presents Core Animation layers. `packages/rsnap-capture-core` owns portable selection, annotation and image operations. Developer performance cases run from `tools/rsnap-perf`.
+Rsnap is a Rust screenshot app for macOS. `apps/rsnap` uses NativeShell (NSH) for the toolbar and Settings. AppKit owns the windows, input and glass effects. The capture canvas presents Core Animation layers. `packages/rsnap-capture-core` owns portable selection, annotation and image operations. Developer performance cases run from `apps/rsnap-perf`.
 
 ## Authority order
 

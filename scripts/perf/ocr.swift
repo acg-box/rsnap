@@ -19,13 +19,14 @@ let lines = verbs.flatMap { verb in
 
 let context = CGContext(
     data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
 )!
 context.setFillColor(CGColor(gray: 0.08, alpha: 1))
 context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
 let attributes: [NSAttributedString.Key: Any] = [
-    .font: NSFont(name: "Menlo", size: 24)!, .foregroundColor: NSColor.white
+    .font: NSFont(name: "Menlo", size: 24)!, .foregroundColor: NSColor.white,
 ]
 let numbers = lines.indices.map { String(format: "%03d", $0 + 1) }
 for (index, line) in lines.enumerated() {
@@ -60,7 +61,9 @@ let seconds = ProcessInfo.processInfo.systemUptime - start
 let observed = text.components(separatedBy: "\n")
 let expected = numbered ? zip(numbers, lines).map { "\($0)\t\($1)" } : lines
 let exact = zip(expected, observed).filter { $0 == $1 }.count
-print("Long image in \(seconds) s, \(exact)/\(lines.count) exact rows by index, \(observed.count) output lines")
+print(
+    "Long image in \(seconds) s, \(exact)/\(lines.count) exact rows by index, \(observed.count) output lines"
+)
 
 let rows = 960
 let sample = pixels.prefix(width * rows * 4)

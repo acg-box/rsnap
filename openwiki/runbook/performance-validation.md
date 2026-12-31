@@ -8,8 +8,10 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T05:16:15.004Z
+    at: 2026-12-31T19:44:29.334Z
 sources:
+  - id: openwiki-source-6e6a9ca2db314d4bc72d3b3a
+    resource: repo://apps/rsnap-perf/src/main.rs
   - id: openwiki-source-e275c6155ac9d3dc28c32d3b
     resource: repo://apps/rsnap/src/macos/material/live.rs
   - id: openwiki-source-ee5cd92bdd89813a4bf4a5d9
@@ -38,8 +40,6 @@ sources:
     resource: repo://scripts/smoke/native-edit-scroll-macos.py
   - id: openwiki-source-9a8d3525a1e8069afd4e6cb0
     resource: repo://scripts/smoke/self-check-macos.sh
-  - id: openwiki-source-4877f5bfe14c9ae6fbc0744a
-    resource: repo://tools/rsnap-perf/src/main.rs
 generated: { by: "codex", at: "2026-12-26T05:16:15.004Z" }
 ---
 # Performance Validation Runbook
