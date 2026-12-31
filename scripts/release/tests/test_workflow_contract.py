@@ -12,12 +12,11 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class WorkflowContractTests(unittest.TestCase):
-	def test_language_checks_keep_all_supported_lanes_and_triggers(self) -> None:
+	def test_language_checks_keep_all_supported_lanes_on_main(self) -> None:
 		workflow = (ROOT / ".github/workflows/language.yml").read_text(encoding="utf-8")
 		for required in (
 			"push:",
-			"pull_request:",
-			"merge_group:",
+			"- main",
 			"rust-check:",
 			"toml-check:",
 			"typescript-check:",
@@ -36,6 +35,17 @@ class WorkflowContractTests(unittest.TestCase):
 		self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
 		self.assertNotIn("swift-check:", workflow)
 		self.assertNotIn("runs-on: xcode-27", workflow)
+
+	def test_workflows_do_not_run_on_pull_requests(self) -> None:
+		for path in (ROOT / ".github/workflows").glob("*.y*ml"):
+			with self.subTest(workflow=path.name):
+				self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^\s*(pull_request(?:_target)?|merge_group):")
+
+	def test_pages_preview_is_manual_and_does_not_deploy(self) -> None:
+		workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+		self.assertIn("workflow_dispatch:\n    inputs:\n      preview:", workflow)
+		self.assertIn("if: inputs.preview", workflow)
+		self.assertIn("if: ${{ !inputs.preview }}", workflow.split("  deploy:", 1)[1])
 
 	def test_release_permissions_and_jobs_are_minimal(self) -> None:
 		workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
