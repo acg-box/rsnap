@@ -17,4 +17,4 @@ EOF
 esac
 
 cd "$ROOT_DIR"
-cargo run -p rsnap-perf --release --quiet
+cargo run --locked -p rsnap-perf --release --quiet

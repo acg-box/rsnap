@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:7457f9fbcbadc3c960ae3a290b3fac907b207329959c660b8cdb6544a26b49f1",
+  "pageVersion": "sha256:d2c6961f88f3f7e4801d0fd9389f4304cddbc9cdead2f60381dcefd7177fb492",
   "claims": [
     {
       "id": "claim_f0163ab703494f0eb37d8f8ccf8d153b",
       "statement": "The deterministic performance executable runs fixed export and scroll capture cases and rejects results that exceed their timing budgets.",
       "evidence": [
         {
-          "resource": "repo://scripts/perf/local.sh",
-          "version": "repo-file-v1:sha256:47b5a21091bf6ab4e7b13be0227bf8ead582a9cb04399c857c4e397005ba3c9a"
+          "resource": "repo://apps/rsnap-perf/src/main.rs#L19-L34",
+          "version": "repo-lines-v1:sha256:44c67db2f9ee70a1e4810e1238919bed5b798fb1099d639b4ae4d2218a7b0c00:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZDRkNjlkMTEwNDNjNmNkOTNjNGJjNmE5YWQ1YjRlODExZDgyNzdkOTI0NTVlZTZkMWU2NjY0MGU5ZWI1M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMTIyNGQzOTRmMDEzNjNjYzA1YmIyN2YwMTRmNmVkZTE3Y2NiZDNiMGZiMDdmNWVmY2M3YWUwMDFjNWU0Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEyOGQxZDE4NDE2NWFkOTA4MmZlOGEyZDllZjlkZjZkNDM4ZTFjNTU0MGQ0ZWVjMzJjZmVjZTBjN2E5ZDBhM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVjOTc4MjU3Zjc4ZWI3YTNjNWQyNTQwZDI2YmY4NGY1YTY5MDZhYjQ5MDk1NWFlYTllYmY1MDJkYmI4YWZlMmMifQ"
         },
         {
-          "resource": "repo://tools/rsnap-perf/src/main.rs#L19-L34",
-          "version": "repo-lines-v1:sha256:44c67db2f9ee70a1e4810e1238919bed5b798fb1099d639b4ae4d2218a7b0c00:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZDRkNjlkMTEwNDNjNmNkOTNjNGJjNmE5YWQ1YjRlODExZDgyNzdkOTI0NTVlZTZkMWU2NjY0MGU5ZWI1M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMTIyNGQzOTRmMDEzNjNjYzA1YmIyN2YwMTRmNmVkZTE3Y2NiZDNiMGZiMDdmNWVmY2M3YWUwMDFjNWU0Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3MjdlMTRkYmJmNDU4NDFkNjVhYjJmMDg3MDE0YThiZWVmMjJlZmQyM2NmYmQ5MjYxZDRkNjhkZDk1ODkzZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVjOTc4MjU3Zjc4ZWI3YTNjNWQyNTQwZDI2YmY4NGY1YTY5MDZhYjQ5MDk1NWFlYTllYmY1MDJkYmI4YWZlMmMifQ"
+          "resource": "repo://scripts/perf/local.sh#L1-L20",
+          "version": "repo-lines-v1:sha256:45139b7d4106aecceccdfd2e9792a5cd42c48c24f5505632c00e87ddd83b3b78:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyNTZjZTEyMjZkNjY5ZDdlNmNjZjMxMWVhM2M2MmFkZTQ1MzNkNWJmN2QzNzk4NDljZTZkZjZlN2Y0MjE4NjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -71,6 +71,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T07:40:50.282Z"
+    "at": "2026-12-31T19:44:29.334Z"
   }
 }

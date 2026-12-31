@@ -12,8 +12,18 @@
     "typeAware": true,
     "typeCheck": false
   },
+  "overrides": [
+    {
+      "files": [
+        "scripts/build-macos.ts",
+        "scripts/release/publish-github-release.ts",
+        "scripts/release/tests/publish-github-release.test.ts"
+      ],
+      "rules": { "no-await-in-loop": "off" }
+    }
+  ],
   "rules": {
-    "no-await-in-loop": "off",
+    "no-await-in-loop": "error",
     "import/no-cycle": "error",
     "typescript/await-thenable": "error",
     "typescript/ban-ts-comment": "error",

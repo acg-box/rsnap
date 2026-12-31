@@ -4,9 +4,9 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "fmt": "oxfmt scripts/*.ts scripts/perf/*.ts scripts/release/*.ts scripts/release/tests/*.ts",
-    "lint": "oxlint --fix --type-aware --type-check --deny-warnings scripts/*.ts scripts/perf/*.ts scripts/release/*.ts scripts/release/tests/*.ts",
-    "test": "node --test scripts/perf/*.test.ts scripts/release/tests/*.test.ts",
+    "fmt": "oxfmt 'scripts/**/*.ts'",
+    "lint": "find scripts -type f -name '*.ts' -exec oxlint --fix --type-aware --type-check --deny-warnings {} +",
+    "test": "node --test 'scripts/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
