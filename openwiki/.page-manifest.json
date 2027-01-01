@@ -65,11 +65,11 @@
       "completedRunId": "39fe9cf0-10bb-4cbb-a3a6-f48cb0caee4a"
     },
     "/openwiki/reference/smoke-perf-validation-surface.md": {
-      "gitHead": "ae7e84104ec1e23ab3cbab8a2242af3d5103923b",
-      "sourceFingerprint": "sha256:1a478d88ed999f5b2579b2a4daa50cd32c6fc3a6a4c61896e33170001be82c26",
-      "pageVersion": "sha256:d2c6961f88f3f7e4801d0fd9389f4304cddbc9cdead2f60381dcefd7177fb492",
+      "pageVersion": "sha256:206da62afcf6ba31e68b718e4fdaf7ecdfa6327cb1101918d85cbcb91b546f28",
       "completedBy": "codex",
-      "completedRunId": "53c28779-54ff-47d2-a78a-2dcdc2ddb507"
+      "completedRunId": "74abb2ee-4579-4854-bda8-4639a4ba51f6",
+      "gitHead": "9d0a893231bedd687fc7f05136cc026ab41dc696",
+      "sourceFingerprint": "sha256:fa55a4fc2f84f9fb18d39b39bed6a33fff4660a8bae271b897426c3b130a34af"
     },
     "/openwiki/reference/window-hit-testing.md": {
       "gitHead": "f382a3ce12a9701da59763dd9361e52d43c250e6",
@@ -191,11 +191,11 @@
       "completedRunId": "39fe9cf0-10bb-4cbb-a3a6-f48cb0caee4a"
     },
     "/openwiki/spec/release-distribution.md": {
+      "gitHead": "5918a00ce9f919dc4f5362bed096065096094cf5",
+      "sourceFingerprint": "sha256:c54c5b81a9ea9d8a9541b0c43fc4bfc8ef0b652ada2f982dabe3d41d0978f528",
       "pageVersion": "sha256:d51964a01575c111710eac7b41d238e38d9b04f9ac518f2eadd06e27e02797e2",
       "completedBy": "codex",
-      "completedRunId": "298a6f81-49dc-4539-a431-29df9902093e",
-      "gitHead": "5918a00ce9f919dc4f5362bed096065096094cf5",
-      "sourceFingerprint": "sha256:c54c5b81a9ea9d8a9541b0c43fc4bfc8ef0b652ada2f982dabe3d41d0978f528"
+      "completedRunId": "298a6f81-49dc-4539-a431-29df9902093e"
     },
     "/openwiki/spec/settings.md": {
       "gitHead": "f382a3ce12a9701da59763dd9361e52d43c250e6",
