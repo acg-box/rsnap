@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, frozen-toolbar-layout]
 title: "Frozen Toolbar Layout Contract"
 description: "Normative requirements and invariants for Frozen Toolbar Layout Contract."
 type: "Spec"
@@ -6,6 +7,13 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Frozen Toolbar Layout Contract
 
@@ -112,3 +120,7 @@ This contract does not define:
 ## Related concepts
 
 The [Frozen Toolbar Stable Anchor decision](../decisions/frozen-toolbar-anchor.md) records the rationale for this geometry contract. The toolbar is part of the Frozen state governed by the [Capture Session Contract](./capture-session.md).
+
+## Current implementation evidence
+
+The macOS toolbar tries the preferred side and checks screen space. The placement test covers both rows. Check anchor stability separately.

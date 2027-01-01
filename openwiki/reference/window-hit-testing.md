@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, reference, window-hit-testing]
 title: "Window Hit-Testing Reference"
 description: "Current-state implementation and ownership reference for Window Hit-Testing Reference."
 type: "Reference"
@@ -6,8 +7,19 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-6c2ae84d0642db6366a3b18c
+    resource: repo://apps/rsnap/src/macos/capture/windows.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Window Hit-Testing Reference
+
+The macOS capture code enumerates on-screen Quartz windows and excludes desktop elements before it resolves candidates. The original procedure and measurements below are historical. The March 2026 comparison does not establish current latency or refresh frequency.
+
+## Historical record
 
 Purpose: Describe the current live-mode window hit-testing strategy and the default choice used by
 Rsnap.

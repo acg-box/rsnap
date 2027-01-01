@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:fdc435d0fce1b1ac4627f1cd0321f69bbe8a7866a2ab5fc1cfb92ad7d2227c80",
+  "claims": [
+    {
+      "id": "claim_441814e9bac5498d83a2a0c698e2752c",
+      "statement": "The desktop smoke preflight checks the session and display before manual verification.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/smoke/self-check-macos.sh#L1-L10",
+          "version": "repo-lines-v1:sha256:d407d6b56c99b983cbda9d78aaaa183be38e00f9cb769aa64c5d6f9b004c1ed5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MjJmYjdjZjRjNmUzYjJhYjNiYTc0NWQ5MzlhMGQ5Zjg3YjI2OTY4MmY3OWJjNDJhYjYwYzcxZDQ5Mzk4NGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}

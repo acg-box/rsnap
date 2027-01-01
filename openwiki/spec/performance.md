@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, performance]
 title: "Rsnap Performance Contract"
 description: "Normative requirements and invariants for Rsnap Performance Contract."
 type: "Spec"
@@ -7,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T07:40:50.282Z
+    at: 2027-01-01T06:35:54.935Z
 sources:
   - id: openwiki-source-6720d39e4143cffb40ffc6c3
     resource: repo://apps/rsnap/src/macos.rs

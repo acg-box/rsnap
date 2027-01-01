@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, host-core-protocol]
 title: "Host/Core Protocol"
 description: "Normative requirements and invariants for Host/Core Protocol."
 type: "Spec"
@@ -6,8 +7,19 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-07
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-46da2df92a0a43251439750a
+    resource: repo://apps/rsnap/Cargo.toml
+  - id: openwiki-source-2a7876f24fe42bd0d888a572
+    resource: repo://packages/rsnap-capture-core/src/protocol.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Host/Core Protocol
+
+The macOS application depends directly on the Rust capture core. The protocol defines host events, requests and reports. The Swift host and FFI bridge in the reset design are historical. Use [workspace layout](../reference/workspace-layout.md) for current paths.
 
 Purpose: Define the canonical protocol surfaces that bridge native platform hosts and the Rust
 product core.
@@ -26,7 +38,7 @@ Defines:
 - the required semantic protocol types exposed by the Rust core
 - the required ABI surface shape for native hosts
 
-## Canonical reset crates
+## Original reset proposal
 
 The active host/core reset uses these checked-in crates:
 
@@ -117,7 +129,7 @@ These types are semantic protocol models. They must not encode:
 - AppKit objects or window handles
 - platform-native event payloads beyond narrow host-owned adapter types
 
-## Native-host ABI surface
+## Historical ABI proposal
 
 `rsnap-host-ffi` is the canonical bridge for native hosts that do not call Rust directly.
 

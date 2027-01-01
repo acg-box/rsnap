@@ -3,8 +3,7 @@
 ## Scope
 
 - Make `openwiki/` the only maintained repository knowledge and agent-routing surface.
-- Treat the existing `docs/` tree as migration input. Preserve as much useful technical
-  content as possible before removing `docs/`.
+- Preserve the technical record from the former `docs/` tree.
 - Preserve the current authority classes and their boundaries: normative specifications,
   procedural runbooks, current-state references, accepted decisions, research provenance,
   drift evidence, and the documentation log.
@@ -30,15 +29,11 @@
   Specifications and runbooks own their declared contracts and procedures. OpenWiki is the
   retrieval and maintenance layer; it does not override a higher-authority source.
 - Keep one canonical owner for each durable claim. Link to it instead of duplicating it.
-- Maintain the wiki generator-first: update the source that owns a claim, run
-  `openwiki code --update --print`, and review the generated diff against source authority.
-  Direct page edits are only for explicit curation or correction.
-- Do not add or authorize recurring OpenWiki automation. Repository automation requires a
-  separate checked-in decision and correctly routed credentials.
-- After every code-mode run, review the OpenWiki blocks in root `AGENTS.md` and `CLAUDE.md`.
-  Keep the conditions for reading OpenWiki in `AGENTS.md` and keep the `@AGENTS.md` import
-  in `CLAUDE.md`. OpenWiki v0.2.3 can restore generic scheduled-workflow wording even when no
-  such workflow is authorized or present. Keep the manual, generator-first update policy.
+- Follow the [project instructions](../AGENTS.md#project-knowledge). Use
+  `$openwiki` through Codex MCP after source changes settle. Verify the
+  generated diff against the owning sources. Codex checks for omissions
+  each Sunday. Keep wiki maintenance out of GitHub workflows.
+- Keep the generated setup blocks and the `@AGENTS.md` import in `CLAUDE.md`.
 - Never include secrets, credentials, private user data, local environment contents, or
   machine-specific secret-routing details.
 

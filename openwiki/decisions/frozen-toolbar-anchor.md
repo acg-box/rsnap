@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, decisions, frozen-toolbar-anchor]
 title: "Frozen Toolbar Stable Anchor"
 description: "Accepted rationale, alternatives, and consequences for Frozen Toolbar Stable Anchor."
 type: "Decision"
@@ -6,6 +7,13 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-5e4ceed454d1b898fdeac2f5
+    resource: repo://apps/rsnap/src/macos/overlay/chrome.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Frozen Toolbar Stable Anchor
 
@@ -57,3 +65,7 @@ Consequences:
 ## Related concepts
 
 The [Frozen Toolbar Layout Contract](../spec/frozen-toolbar-layout.md) owns the resulting normative geometry. The toolbar is surfaced by the Frozen-mode interaction described in the [Capture Session Contract](../spec/capture-session.md).
+
+## Current implementation evidence
+
+The macOS toolbar tries the preferred side and checks screen space. The placement test covers both rows. Check anchor stability separately.

@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, runbook, architecture-reset-implementation]
 title: "Execute Host/Core Reset Slice"
 description: "Executable procedure and verification guidance for Execute Host/Core Reset Slice."
 type: "Runbook"
@@ -6,6 +7,15 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-46da2df92a0a43251439750a
+    resource: repo://apps/rsnap/Cargo.toml
+  - id: openwiki-source-2a7876f24fe42bd0d888a572
+    resource: repo://packages/rsnap-capture-core/src/protocol.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Execute Host/Core Reset Slice
 
@@ -80,7 +90,7 @@ Start with the smallest checked-in command set that matches the slice:
 - Rust logic or cross-platform product behavior:
   run `cargo make test`
 - scroll-capture behavior or stitching logic:
-  run `cargo test -p rsnap-capture-core scroll_capture --lib`
+  run `cargo test -p rsnap-capture-core scroll_stitching --lib`
 - performance-sensitive rendering or interaction:
   run `scripts/perf/local.sh`
 - dedicated macOS desktop readiness without claiming full live acceptance:
@@ -97,3 +107,7 @@ Close the slice by recording:
 - which checked-in commands or manual validations you ran
 - which adjacent slices were intentionally not touched
 - any remaining follow-up that belongs to a later slice rather than the current one
+
+## Current implementation evidence
+
+The macOS application depends directly on the Rust capture core. The protocol defines host events, requests and reports.

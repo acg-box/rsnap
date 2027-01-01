@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, annotation-pen]
 title: "Rsnap Annotation Pen Contract"
 description: "Normative requirements and invariants for Rsnap Annotation Pen Contract."
 type: "Spec"
@@ -6,6 +7,15 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-c4b7a77255b941df436ee763
+    resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export.rs
+  - id: openwiki-source-d3ba43904505c61218487eda
+    resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export/stroke_raster.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Rsnap Annotation Pen Contract
 
@@ -137,3 +147,7 @@ The accepted rationale for this contract lives in:
 ## Related concepts
 
 The [Annotation Pen Style decision](../decisions/annotation-pen-style.md) explains why polished strokes take precedence over raw pointer fidelity. The [Capture Session Contract](./capture-session.md) places pen editing in the wider Frozen-mode lifecycle.
+
+## Current implementation evidence
+
+The export renderer passes pen paths to the stroke rasterizer. A single point produces one zero-length segment. This does not establish full compliance with the pen styling requirements.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0312e3fecef21c1b61e62f514ee1bc710cd00a56aaa2f7890b16439d908e39e5",
+  "pageVersion": "sha256:8d70f9fd70eff7f980e174686f9670fd29f5e9a85a902819f168b6a109810162",
   "claims": [
     {
       "id": "claim_4e2215c6e14a4e949c8ab2f2048934fd",
@@ -19,10 +19,20 @@
           "version": "repo-lines-v1:sha256:ff9ef38180d414fd579f760a34b2cef5b021948f7885190a52f943c60dd26774:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjU2ZDgzMDkwYzZmYjkzNDYzYWQ0ZjJmODVmOGNhNTU3NmY3ZTg1ZTEyMWQ5NThhNTM3MThlMjFkOWY3NmU2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGQ1Y2QyZmI0ZjNkZjg4NDUxNTI1NWIzOTUyM2YyZjhiNTQ3MmJlZWE5ZjU2NmZmY2EyMDRkYjgwMjU2MTA0MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTA5ZjlmOTYwYjEwZGVmZjY3NWI1NWU2MGNlMjhhZWY4YjE3NDNjM2U5Y2U2M2ViZDFkNTRjMzBkZmNmNzU3NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjAzZTljYjliM2MzYWNhZDZlOThhNWZiZGM0NmU0YzdjZWFhZTEwNjEyYTE0NWQ4NzdlOTJmNzkyMjQ1NDhjMCJ9"
         }
       ]
+    },
+    {
+      "id": "claim_b3917e5baf4047d3980240ee4428530d",
+      "statement": "The development session updates the guide and Codex checks for omissions on Sundays.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L23-L31",
+          "version": "repo-lines-v1:sha256:88548255fc04c5182f1acd08ad1d0f35bbc6f9e948c96581ee1990c6526beb72:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDgxZTI2MzRhZDlmODE2YzAwZTZiZDIxYTQ0ZTNkMDVkZDE2N2U4NTFhODlhYjVhMGJiOWZmMTY0ZDZlZTBhOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmQ5NDBhZmE3ZmJmNmExOGEyOTg0NWFjYjk1YmQ5ODg3ZDJjNTk0MDM2ZDJlNmNkMzgxZjgzYjU1ZDJmMjhkYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzQ0NGI0MjQ2OTMyOGE1MTY1OGQ2ZjNmZmRjYjJiZjEwMmZmYTVhMDRlMTIyZjI5ZDc3MWY3ZDQ3Yjg1MTg2NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWIxYmM1YmM0YTIzN2Y1NzhlNmFmNGE0MTVkMDY0N2Y5OTEwYjAzYjM2NGUxZTI3YzFmMWRiYWE3NDNkMDNiYSJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-31T19:44:45.776Z"
+    "at": "2027-01-01T06:35:54.935Z"
   }
 }

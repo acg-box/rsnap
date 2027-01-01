@@ -5,7 +5,7 @@ description: Canonical entry point for Rsnap repository knowledge, routing reade
 tags: [rsnap, routing, openwiki]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-31T19:44:29.334Z
+    at: 2027-01-01T06:35:54.935Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -29,7 +29,7 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-cab15c5ddc9fa1b90859d34e
     resource: repo://scripts/build-macos.ts
-generated: { by: "codex", at: "2026-12-31T19:44:29.334Z" }
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Rsnap OpenWiki Quickstart
 
@@ -87,16 +87,8 @@ cargo make test-macos-native-host-stage
 
 Choose additional smoke and performance checks through [Smoke and Performance Validation Surfaces](reference/smoke-perf-validation-surface.md), not by assuming one aggregate command covers every native path.
 
-## Maintaining this wiki
-
-Update the source that owns a claim. With the local OpenWiki MCP, start a repository update with
-`openwiki_begin`, submit the page jobs, then call `openwiki_finish`. From a terminal, run
-`openwiki code --update --print`. Review the generated diff against the source. For a full
-repository refresh, check that `openwiki/.last-update.json` records `status: complete`.
-
-Direct concept-page edits are reserved for explicit curation or correction. Do not create recurring
-OpenWiki automation without a separate checked-in decision and correctly routed credentials.
-Keep secrets, private user data, local environment contents, and machine-specific secret routing out of the wiki.
+Use the [documentation policy](policy.md) to select the page to update.
+Exclude credentials, private user data and local machine details.
 
 ## Known migration cautions
 
@@ -105,6 +97,10 @@ Keep secrets, private user data, local environment contents, and machine-specifi
 - Some scroll-capture pages describe behavior as of v0.2.5. Use the workspace manifest and published release for current version information.
 - The pen-beautification and frozen-toolbar-anchor contracts have reported implementation gaps. Treat their specifications as requirements and validate current code before claiming compliance.
 
-## Backlog
+## Keep the guide current
 
-- **Automation disposition** — recurring OpenWiki automation is intentionally absent. Add it only through a separate checked-in decision with correctly routed credentials.
+When a decision changes, record its rationale on the page that owns it.
+After implementation, check the behavior against the source and tests.
+Use [the repository instructions](../AGENTS.md#project-knowledge) to update
+affected pages through OpenWiki before delivery. Codex checks for missed
+updates on Sundays.

@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, runbook, architecture-reset-validation]
 title: "Validate Host/Core Reset Work"
 description: "Executable procedure and verification guidance for Validate Host/Core Reset Work."
 type: "Runbook"
@@ -6,6 +7,13 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-9a8d3525a1e8069afd4e6cb0
+    resource: repo://scripts/smoke/self-check-macos.sh
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Validate Host/Core Reset Work
 
@@ -129,3 +137,7 @@ capture-entry latency, or other interaction-sensitive paths, run the relevant ch
 - List which slices were actually validated.
 - List which slices were not touched and were therefore skipped.
 - If a live validation path could not be run, say so explicitly instead of implying full coverage.
+
+## Current implementation evidence
+
+The desktop smoke preflight checks the session and display before manual verification.

@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, research, scroll-capture-prior-art-2026-05-10]
 title: "Scroll-Capture Prior-Art Research"
 description: "Research contract for the scroll-capture prior-art review completed on 2026-05-10."
 type: "Research Contract"
@@ -6,6 +7,13 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-c48c9be4d5b0e6c476506eb6
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 
 # Scroll-Capture Prior-Art Research
@@ -134,3 +142,7 @@ add a new research contract.
 - `https://www.xnipapp.com/scrolling-capture/`
 - `https://cleanshot.com/docs-api`
 - `packages/rsnap-capture-core/src/scroll_capture/tests.rs`
+
+## Current implementation evidence
+
+The retained stitching tests cover recovery from a missed viewport and rejection of ambiguous matches.

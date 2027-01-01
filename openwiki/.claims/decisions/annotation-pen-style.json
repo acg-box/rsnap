@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:90c87d9842e9f5f2e7267da214078070913527e1db23184c6645e12243ec1b2e",
+  "claims": [
+    {
+      "id": "claim_2c6c6ddb622640838237f0fb46a09a98",
+      "statement": "The export renderer passes pen paths to the stroke rasterizer. A single point produces one zero-length segment. This does not establish full compliance with the pen styling requirements.",
+      "evidence": [
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/frozen_overlay_export.rs#L377-L401",
+          "version": "repo-lines-v1:sha256:f420e8b98ffe00cff6d083954883137874e5119e6d1768a714d650ebe4796c0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0NjE0MWZjNjkyY2YyYWFjNjg0YTMzMDRkNzRmNTQ0NzMyOWJlYWQxOWEzY2NiZjFmYWM0Y2FjN2Q4YWNlOGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI1YmIxYWY1MjFiZWNkNTVkNzA1NmE4YTlhMGRkMWViY2RhMWZjNzlmZjIzZjc0NTc3NmY0OTk1ODMzNTI5MjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5MDJjYzlmNDAzNWRmMTA3ZjM1OGE5ZTQyOTM0ZjQ0ODY4YWNmMTk5M2UzMjFlMTc1MDYwMDM4NjJkODYyY2IifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/frozen_overlay_export/stroke_raster.rs#L13-L31",
+          "version": "repo-lines-v1:sha256:d4d4a06e5d2f9ae32f121f85e0e9fef86e5eccf62cfb6c46ebc65750cf93f5e0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5MzQ0YzI5NDgzNzZiYWQyNTZmNzAxNTk5YWVjMWM2MmVmMTliOTExZGQ0MWY4NDY0NWQwNDg4NzU3MzZlODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOThiM2YzMWVlYzBiNzBkYTQ0MTI0NzViYWEzMmVkNzQ3ZWM0Y2JmNGNhNzRlNDdlOTJkZjliMjRiMmY5YjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjNmEyZDI1ZDM3NWU5ZTNlYzZlYmIzYzE5MzEzN2ViMGE2N2YzMjFmMGE2NjUzNDExZDQ0Nzg1M2NmYTA4YzMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}
