@@ -8,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
   - by: openwiki/0.11.0
-    at: 2027-01-01T06:35:54.935Z
+    at: 2027-01-01T08:59:03.074Z
 sources:
   - id: openwiki-source-5f219f204b3e870beec929d9
     resource: repo://.github/workflows/pages.yml
