@@ -73,22 +73,14 @@ class WorkflowContractTests(unittest.TestCase):
 		self.assertNotIn("publish-github-release.py", workflow)
 		self.assertIn("concurrency:\n  group: release\n  cancel-in-progress: false", workflow)
 
-	def test_canonical_repository_has_no_stale_owner_reference(self) -> None:
-		result = subprocess.run(
-			[
-				"git",
-				"-C",
-				str(ROOT),
-				"grep",
-				"-n",
-				"acgxv/rsnap",
-				"--",
-				":!scripts/release/tests/test_workflow_contract.py",
-			],
-			capture_output=True,
+	def test_release_references_use_the_canonical_repository(self) -> None:
+		pattern = r"""(github\.com[/:](repos/)?|CANONICAL_REPOSITORY *= *['"])[[:alnum:]-]+/rsnap([^[:alnum:]_-]|$)"""
+		references = subprocess.check_output(
+			["git", "-C", str(ROOT), "grep", "-nEo", pattern],
 			text=True,
 		)
-		self.assertEqual(result.returncode, 1, result.stdout)
+		for reference in references.splitlines():
+			self.assertRegex(reference, r"(?<![a-zA-Z0-9-])acg-box/rsnap")
 
 
 if __name__ == "__main__":
