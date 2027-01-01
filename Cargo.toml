@@ -30,7 +30,7 @@ wildcard_imports = "warn"
 color-eyre         = { version = "~0.6" }
 directories        = { version = "~6.0" }
 fast_image_resize  = { version = "~6.2" }
-flate2             = { version = "~1.1", default-features = false, features = ["zlib-ng"] }
+flate2             = { version = "~1.2", default-features = false, features = ["zlib-ng"] }
 font8x8            = { version = "~0.3" }
 fontdb             = { version = "~0.24" }
 fontdue            = { version = "~0.9" }
@@ -48,7 +48,7 @@ tracing-subscriber = { version = "~0.3", features = ["env-filter"] }
 
 # macOS app dependencies. Framework features are declared by the app.
 async-channel            = { version = "~2.5" }
-async-task               = { version = "~4.7" }
+async-task               = { version = "~4.8" }
 block2                   = { version = "~0.6" }
 dispatch2                = { version = "~0.3" }
 global-hotkey            = { version = "~0.11" }
