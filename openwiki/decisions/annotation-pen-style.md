@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, decisions, annotation-pen-style]
 title: "Annotation Pen Style"
 description: "Accepted rationale, alternatives, and consequences for Annotation Pen Style."
 type: "Decision"
@@ -6,6 +7,15 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-c4b7a77255b941df436ee763
+    resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export.rs
+  - id: openwiki-source-d3ba43904505c61218487eda
+    resource: repo://packages/rsnap-capture-core/src/frozen_overlay_export/stroke_raster.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Annotation Pen Style
 
@@ -80,3 +90,7 @@ Consequences:
 ## Related concepts
 
 This rationale is implemented as requirements by the [Annotation Pen Contract](../spec/annotation-pen.md) and applies within the Frozen editing lifecycle defined by the [Capture Session Contract](../spec/capture-session.md).
+
+## Current implementation evidence
+
+The export renderer passes pen paths to the stroke rasterizer. A single point produces one zero-length segment. This does not establish full compliance with the pen styling requirements.

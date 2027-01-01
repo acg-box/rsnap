@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, settings]
 title: "Settings and App Shell Contract"
 description: "Normative requirements and invariants for Settings and App Shell Contract."
 type: "Spec"
@@ -7,10 +8,8 @@ owner: acg-box/rsnap
 last_verified: 2026-07-08
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-26T14:34:44.382Z
+    at: 2027-01-01T06:35:54.935Z
 sources:
-  - id: openwiki-source-013aad9c90c8a08b77d02da2
-    resource: repo://apps/rsnap/assets/Localizable.xcstrings
   - id: openwiki-source-46da2df92a0a43251439750a
     resource: repo://apps/rsnap/Cargo.toml
   - id: openwiki-source-6720d39e4143cffb40ffc6c3

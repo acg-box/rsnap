@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:bc575d91b0c309fa49ea0e9d3f3c1db65c361d015df149f7fb5f1e959532d396",
+  "pageVersion": "sha256:8fb0835252ad6b1ca975c4c7c3fd27fc6b4e362e85284747b3dae2c6b719f66a",
   "claims": [
     {
       "id": "claim_86388270eb9f4871905ff8163af18ba6",
@@ -49,8 +49,8 @@
       "statement": "A local install must satisfy the previous designated requirement and retain existing screen access. The verification command checks the production bundle identifier.",
       "evidence": [
         {
-          "resource": "repo://AGENTS.md#L20-L30",
-          "version": "repo-lines-v1:sha256:b0b1739c58a2de23d11fe95e6c40edb91abe44b6379ee4bffd54bf864724643d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNTE5YTc5OTJkMjBjY2EzZGUyODkxMDZjZmM5NThlYzdmODgwMjU4NWZhYzYyMTgxNGZlMzk3MWQ4ZTJjZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3MDZiZjk5YTgwNzRhNTQ3OGYxZGY4MDkzY2U1OWJlZWJlY2Y4ZjY0NGIwZjgwMmRhMzc2OWMwZTJmZWE4MjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NzQzY2EwNzY3ZmMxYjExYjU0YTZhMDk1NWM0NjAxMzE5ZmVmYzA3NmFkMWM1MTg5ZWIyMjNkNTVmOTI1NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://AGENTS.md#L5-L15",
+          "version": "repo-lines-v1:sha256:b0b1739c58a2de23d11fe95e6c40edb91abe44b6379ee4bffd54bf864724643d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNTE5YTc5OTJkMjBjY2EzZGUyODkxMDZjZmM5NThlYzdmODgwMjU4NWZhYzYyMTgxNGZlMzk3MWQ4ZTJjZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3MDZiZjk5YTgwNzRhNTQ3OGYxZGY4MDkzY2U1OWJlZWJlY2Y4ZjY0NGIwZjgwMmRhMzc2OWMwZTJmZWE4MjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NzQzY2EwNzY3ZmMxYjExYjU0YTZhMDk1NWM0NjAxMzE5ZmVmYzA3NmFkMWM1MTg5ZWIyMjNkNTVmOTI1NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAwNGM0OTlkODY4YThiYjBiMjcyNmNlYzEwYzBhYjhmZWQ5NjE2MDZkNWUwOWQ2MjViMmQyMDE3NjJhM2UxNTAifQ"
         },
         {
           "resource": "repo://apps/rsnap/src/macos/identity.rs#L56-L66",
@@ -61,6 +61,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-25T18:23:55.131Z"
+    "at": "2027-01-01T06:35:54.935Z"
   }
 }

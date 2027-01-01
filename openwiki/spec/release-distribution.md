@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, release-distribution]
 title: "Release Distribution Contract"
 description: "Required source, signing, artifact, and publication rules for Rsnap releases."
 type: "Spec"
@@ -7,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-11-28
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-31T16:47:17.763Z
+    at: 2027-01-01T06:35:54.935Z
 sources:
   - id: openwiki-source-5f219f204b3e870beec929d9
     resource: repo://.github/workflows/pages.yml

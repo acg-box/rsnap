@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, decisions, native-host-rust-core-reset]
 title: "Native Host / Rust Core Reset"
 description: "Accepted rationale, alternatives, and consequences for Native Host / Rust Core Reset."
 type: "Decision"
@@ -6,6 +7,15 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-46da2df92a0a43251439750a
+    resource: repo://apps/rsnap/Cargo.toml
+  - id: openwiki-source-2a7876f24fe42bd0d888a572
+    resource: repo://packages/rsnap-capture-core/src/protocol.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Native Host / Rust Core Reset
 
@@ -72,3 +82,7 @@ Consequences:
 ## Related concepts
 
 The [Platform Host Boundary](../spec/platform-host-boundary.md) turns this accepted direction into ownership rules, and the [Host/Core Protocol](../spec/host-core-protocol.md) defines the semantic and ABI surfaces that carry those rules. The current migration posture is described by the [Host/Core Reset Reference](../reference/host-core-reset.md).
+
+## Current implementation evidence
+
+The macOS application depends directly on the Rust capture core. The protocol defines host events, requests and reports. The Swift host and FFI bridge in the reset design are historical. Use [workspace layout](../reference/workspace-layout.md) for current paths.

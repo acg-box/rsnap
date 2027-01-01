@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:b1b3f06ccee0470aeecf4c45f59e3890bc37d993fda659ab46d9f507797de75a",
+  "pageVersion": "sha256:973df7a3400b4ac263d7e36f533f8461edc081ca86f7982af69391424835cc02",
   "claims": [
     {
       "id": "claim_20111b237d93444597ef4ba33bdaa6d4",
@@ -81,18 +81,28 @@
       "statement": "Local installations use the release identity. Staging checks may use development signing.",
       "evidence": [
         {
-          "resource": "repo://AGENTS.md#L20-L30",
-          "version": "repo-lines-v1:sha256:b0b1739c58a2de23d11fe95e6c40edb91abe44b6379ee4bffd54bf864724643d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNTE5YTc5OTJkMjBjY2EzZGUyODkxMDZjZmM5NThlYzdmODgwMjU4NWZhYzYyMTgxNGZlMzk3MWQ4ZTJjZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3MDZiZjk5YTgwNzRhNTQ3OGYxZGY4MDkzY2U1OWJlZWJlY2Y4ZjY0NGIwZjgwMmRhMzc2OWMwZTJmZWE4MjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NzQzY2EwNzY3ZmMxYjExYjU0YTZhMDk1NWM0NjAxMzE5ZmVmYzA3NmFkMWM1MTg5ZWIyMjNkNTVmOTI1NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://AGENTS.md#L5-L15",
+          "version": "repo-lines-v1:sha256:b0b1739c58a2de23d11fe95e6c40edb91abe44b6379ee4bffd54bf864724643d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNTE5YTc5OTJkMjBjY2EzZGUyODkxMDZjZmM5NThlYzdmODgwMjU4NWZhYzYyMTgxNGZlMzk3MWQ4ZTJjZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3MDZiZjk5YTgwNzRhNTQ3OGYxZGY4MDkzY2U1OWJlZWJlY2Y4ZjY0NGIwZjgwMmRhMzc2OWMwZTJmZWE4MjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NzQzY2EwNzY3ZmMxYjExYjU0YTZhMDk1NWM0NjAxMzE5ZmVmYzA3NmFkMWM1MTg5ZWIyMjNkNTVmOTI1NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAwNGM0OTlkODY4YThiYjBiMjcyNmNlYzEwYzBhYjhmZWQ5NjE2MDZkNWUwOWQ2MjViMmQyMDE3NjJhM2UxNTAifQ"
         },
         {
           "resource": "repo://README.md#L103-L105",
           "version": "repo-lines-v1:sha256:6c688d4521d9fe966bd3b28ab6f59583406ab68c7cbc4a85261dfae932174b25:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmM0YjdhNjk3OWY0MzkxNzc4NzQyNTM2NWU5YTk5ZDAxYzA2Y2M3NDExNjE4OTU1MmZhNmNlMDNhYmYwZDkyYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzA1ZjJjYTVkNzkyOWRjNDQyZGE2YzQ3MzRmNDJmNzU5YTRjYjU4NmNjNDM2Y2NjZDlmMjI5MjhmMTUzZTZlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjk3YTI4MzA2MjhmMTRhZDI0ZTQ3M2RjYzFiMzdlMjEwOTA4YTY5MzFjNzgyMGY5NWRkNDQzYzNjNzgxYTFhOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODc3OTY2ZWI3NWQyYzlmZGY3YmU4ZmIzYzcyMjEzMmM4N2JhOTU4MzE1ZWIwNTM3ODE0ODg1ZjQ4MTlmYzBhMiJ9"
         }
       ]
+    },
+    {
+      "id": "claim_a812b1be27db4e7fb6b508849e7335de",
+      "statement": "The implementing agent maintains affected pages during development. Codex checks for omissions on Sundays without adding a pull request check.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L17-L29",
+          "version": "repo-lines-v1:sha256:df48b913fe7a8c0d98694ba60800d390a2e5a1dbceda7a3fb526e087da6f4bf0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0NDEwOTFmMGQ4ZGQ3OTJhNTE5YjRmOTgzOGJmYTVkMmQ0MjI4M2Q2NTUzZWY5N2RjMTdlOWZlNGQ1NzRkMjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5MWEzMTU4M2ZjY2ZkODhkOTAwMmQ4YzRlZmJlYTI3NTc2OThhYzM4YjIxNzRjOGJiOWFlMDM5ZmZhOTE0ZWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNmYTRjODJjN2IxY2NkOWU3OWQxYzU3MTZjYWFkZjE1YjgyNWNjYmIwN2ZmZGNiMDNhN2UxZDQzNjMxNjExNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjllNDI0M2E0MDRlYjU5ZmMxYzZlYzAyZmJiZjZmYTZiOTQzMTQ5MDZiNDFiZTcyNWMzNjNjYjMwNTQxMDA3OWYifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-31T19:44:29.334Z"
+    "at": "2027-01-01T06:35:54.935Z"
   }
 }

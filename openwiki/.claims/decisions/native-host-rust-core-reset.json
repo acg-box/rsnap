@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:cb4aa55a59545ee216a7471c990cfbf5c1b9574f9c36e1c7b444b85065b0ebdd",
+  "claims": [
+    {
+      "id": "claim_27e03d197c8e4f679c7a9fd6279463c6",
+      "statement": "The macOS application depends directly on the Rust capture core. The protocol defines host events, requests and reports.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/Cargo.toml#L53-L59",
+          "version": "repo-lines-v1:sha256:b2e0b4a850cf2eb56d79a4421c8ae2cd28e6c4b279209c350c3bb4f578d568f0:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI2YzIxZGI3ZDI3NmU0NDQwOTE2YmU2ZjE5ODRlMjUzOWIxNDkxYmUzMzVkNDI4N2Q4Y2FiMGM4YjhiNmM1NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzhkMzk1MmVhNGEwNzUwYjFlYjQ2OWQzOWZkYzhmOWU2ZGE5MTRjYTQ4MWJkNWI1ODVmYzRkZjM4NDhhZDYxNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjljOTE2NWQyOTMxODI2YThkODQ1MjE5YTlhMWVmNTE3N2UxYmE5OWRkMDg2NTE1MWQ3M2M4YzM3YTBkYjNmNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDM3ZGUzOWYwNDkwOTI3ODlhYmRlZTQ0ZDBlNGEyOGFhY2IxZWEzOTRmYzA5MDE2ZTg3NTAwNzEzMzExYWNhZSJ9"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/protocol.rs#L103-L112",
+          "version": "repo-lines-v1:sha256:7c5c368cc7e330c6f962c973708e121d3c226f38857891cdd8d01f7d2eb50f75:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2YTY2NDA0OGUxYzBlZjFiNDVjZWZmMmE5Mzc5Zjg1MjQxOWVmMzUzYmFkNWQzOTA4N2IxOWM3YTc4ODRkNmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1MWFjNzhiMDliOTM1ODc1OWE2MDJiNzRiZjFmNjE1ZDQ1MjIyYmI2ZGYwMzQwYmJkM2NkOTk4N2EzZTliZTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE4ZjJmYTZmNTAwZTdhNjEzODAzNzIwMTVjOWJiNWVkMzBmY2RlMGJkOWU1MWViN2RiZTRjNzNiNGQ2NDhiMmYifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/protocol.rs#L165-L193",
+          "version": "repo-lines-v1:sha256:f9c8c5b5804eb538a3c412ec04bb969cdef470be009ff55f48cdfd39804a407f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5M2RmZTBiNzcxNmUzMzc5Y2Y3MWQ3YTA1MGZlNTU0MjQyOWE5MDIwYmU3YjAwNDU1Y2IzYjM2MGRlY2EwMTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlNTAzMjQ5NjI1NjU2ODVhNTljMzk3NWUxYTU0MjRhODE3NWJhNDBmN2RmYTNhMDk2NTc5MTliMjFjZDkyNmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxMTI2YmQ1OWM2NTIzYzQzYzBlYjk3Mzc2OGQxZTA1NjI5OTc0MGI1ODcyYTQyYTM3YWM2MWNlOWI4OGEyY2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4ZWIzY2U0NjczMzcxZWUyNGZhNTJjNjU3NmZhMGIwMWFhMDUzM2ZmOGVhNWU5YTY4NDk2MWZlMTZiOTAzYjMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}

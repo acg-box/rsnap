@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, spec, telemetry]
 title: "Telemetry Schema"
 description: "Normative requirements and invariants for Telemetry Schema."
 type: "Spec"
@@ -6,8 +7,8 @@ authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-29
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-07T09:18:12.953Z
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
 sources:
   - id: openwiki-source-524f05cd36d21b9a28db22b6
     resource: repo://apps/rsnap/src/macos/platform.rs

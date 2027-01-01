@@ -1,3 +1,35 @@
+# Rsnap
+
+## Local macOS installations
+
+- For every local install or update, follow the [release signing and notarization
+  steps](scripts/release/package-macos.sh) without publishing a release. Keep
+  `box.acg.rsnap` and the release team's Developer ID Application identity.
+  Use Apple Development or ad hoc signatures only for staged builds.
+- Before replacing Rsnap, verify the new app against the previous release's
+  designated requirement. Verify the stapled Apple notarization ticket and
+  Gatekeeper acceptance. If a step fails, keep the installed app in place.
+- Run `--verify-local-install` on the installed app through Launch Services
+  (`open -ng` with `--stdout`). If Screen Recording was already granted, confirm
+  `Screen Recording: true`. If access is lost, investigate the signature and
+  bundle identity. Do not reset permissions or ask the user to grant access again.
+
+## Project knowledge
+
+- Use the [quickstart](openwiki/quickstart.md) to find the page for your task.
+- Before host or core changes, read [the platform boundary](openwiki/spec/platform-host-boundary.md)
+  and [workspace layout](openwiki/reference/workspace-layout.md).
+- For release or local installation, read [the release procedure](openwiki/runbook/release.md).
+- For documentation changes, use the [authority rules](openwiki/policy.md).
+  Preserve dated records and distinguish requirements from current behavior.
+- Keep recurring rules here. Record settled decisions and their reasons in the
+  relevant OpenWiki page when they change. Distinguish plans from verified behavior.
+- After the code and tests settle, use `$openwiki` in this session to update
+  affected pages before delivery. Verify the cited source and tests. Skip
+  unchanged content. Report incomplete updates.
+- Sunday maintenance uses Codex to check for omissions. Keep wiki work out
+  of GitHub Actions and PR checks.
+
 <!-- OPENWIKI:START -->
 
 ## OpenWiki
@@ -14,17 +46,3 @@ This repository has a generated `openwiki/` evidence index. It is optional just-
 Use the repository's documented maintenance process to refresh generated pages after source changes. Check its configuration and completed runs before relying on automatic updates. Do not hand-edit generated OpenWiki pages unless explicitly asked; prefer updating source code/docs and letting OpenWiki regenerate.
 
 <!-- OPENWIKI:END -->
-
-## Local macOS installations
-
-- For every local install or update, follow the [release signing and notarization
-  steps](scripts/release/package-macos.sh) without publishing a release. Keep
-  `box.acg.rsnap` and the release team's Developer ID Application identity.
-  Use Apple Development or ad hoc signatures only for staged builds.
-- Before replacing Rsnap, verify the new app against the previous release's
-  designated requirement. Verify the stapled Apple notarization ticket and
-  Gatekeeper acceptance. If a step fails, keep the installed app in place.
-- Run `--verify-local-install` on the installed app through Launch Services
-  (`open -ng` with `--stdout`). If Screen Recording was already granted, confirm
-  `Screen Recording: true`. If access is lost, investigate the signature and
-  bundle identity. Do not reset permissions or ask the user to grant access again.

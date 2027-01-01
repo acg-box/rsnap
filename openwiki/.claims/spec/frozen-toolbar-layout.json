@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:357d357667025829cd45e1996f865be8c2bb0555376a6a19b06f840898c77a2b",
+  "claims": [
+    {
+      "id": "claim_424db45f994a48d88a4cdacc98abe31c",
+      "statement": "The macOS toolbar tries the preferred side and checks screen space. The placement test covers both rows. Check anchor stability separately.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/chrome.rs#L633-L656",
+          "version": "repo-lines-v1:sha256:b77d9869649559aabbd260e81d198a40fccb0f4e40ba391300af523774718b38:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmYmNjOGQ3ZjczZmZiMTVlZjBkMDVhZWRkYTNkYmZkNDQ5ZjdlYjk5NTg2ZDhjNzdkYTk0MDI2NjllMmUxNTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ4YTQyZTAzYWE2NzllNzg5OWY2YmE4ZTEyOTc0YjM1MmI4MjFhZjY1ZmZiNWUwNDUwOTFhNDcxN2U1NDQ5ZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0MDUzMmFmOTNmY2M0NmM5Yzk0ZjE5MWIyNjNlMmY1NTY0OThjZjQxMjgyMjViYzg3Y2U5OTIxZWFhNDc2YTEifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/chrome.rs#L704-L725",
+          "version": "repo-lines-v1:sha256:dcd523c1e02cc85eb6617d8273643d57432d3857e8b548f92d649f164cd2f00f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjOWY2MTljZjQ2Mzc0MzEyZWM1YTk3ZTBkMDQxYTI5YzNlMGE2NGVlOTM2YTcyNTI5ODU5YWI5MWY0NzRhODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkNjQxNGE2MmNlZTJjYTVmN2E2OWUyZTdmNGFlN2EyMGJhODRmMGU1MjMxMTMyMTc1NzAzYjM3N2QyOTExNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwODJhZmMzZTFkMmY0ODY0MDA4MDZhZTVlMDQ4ZGQ2YTY5NDRiOGQ5MDExODI4NmUwYTg3MzllMjYzYjIzNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkOWU1ODdhNDJkY2RlNWU2ZDRjMGFlNDViZjZiNjUwNTBmNTI3ODc1Njk4NjQ3Y2Q1MmVlY2I0MzJlNWJhMzYifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:a334baaede352a6bc90dee70f4b7d8175bf589b6156eb358499f41e1cf64a542",
+  "claims": [
+    {
+      "id": "claim_9a83b66d10694bca97d0c827ba37ee40",
+      "statement": "The macOS overlay requests RGB and optional loupe samples at the pointer on the current monitor.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/overlay/view.rs#L181-L192",
+          "version": "repo-lines-v1:sha256:29992122ba9dc486ccd086892d0a17d86692c630a992f8f2861df248c021a008:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0MWY0NjA5ZDVlODhlMzA0YjE4MDQyY2Y1YjQzYjVkNzgxMjMzOWJmYjY2ZWM3M2IyMzYxYTliZWU5ZTY3ZjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyZjJmZjVmZWVjNjBmNTg3YzhmYWU0ZTg3ZjgwOWE2NjFjZmZlZDZiNDdhYWU1ZjZkNmEyNjUzYWE4OTUyZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyODg4NGU5YTk2NmYwYTgxMjNkZWIzYjc3ODNhMTdmNzcxM2RkMzlmMWI2ZmYwOTAxYWJkMjAzNmQ2ZGJlYzYifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/stream.rs#L474-L482",
+          "version": "repo-lines-v1:sha256:f7c8d572e0950e81d59f1be6c8b5f7e4cd69d24fa8350782ed81d5c9d6fdd98f:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGJlMzk3NGFlN2YzYTE3YjBlZmU5ZDdjOWU2OGUzZWRhNGI3NDRjMWViMjY2OGJmN2VkZWQ4MWUwOTk2ZjVjMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmY3OWEzZDcxMmNjMGVkYjc2ZGJkZDg2OWFlMmY3MmEwMzE5OTVhZTk0YjAwYTdmMDBmNDBmYjc2OGI0MTJiOSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}

@@ -1,13 +1,25 @@
 ---
+tags: [rsnap, runbook, scroll-capture-benchmarks]
 title: "Scroll-Capture Benchmark Runbook"
 description: "Executable procedure and verification guidance for Scroll-Capture Benchmark Runbook."
 type: "Runbook"
-status: active
+status: historical
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-c48c9be4d5b0e6c476506eb6
+    resource: repo://packages/rsnap-capture-core/src/scroll_stitching.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Scroll-Capture Benchmark Runbook
+
+The retained stitching tests cover recovery from a missed viewport and rejection of ambiguous matches. The original procedure and measurements below are historical. The old Criterion target is gone. Run `cargo test -p rsnap-capture-core --lib scroll_stitching` for correctness. This command does not measure performance.
+
+## Historical record
 
 Goal: Run the deterministic `rsnap-capture-core` scroll-capture benchmarks, understand the committed
 fixture shape, and save or compare local baselines without touching a desktop session.

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:54998182b27708239d95011c4e213bcf1042b82fbe183fccf914673b3e1c9c7e",
+  "claims": [
+    {
+      "id": "claim_354fef9be092409e8ca5af8d2348f7cd",
+      "statement": "The retained stitching tests cover recovery from a missed viewport and rejection of ambiguous matches.",
+      "evidence": [
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L826-L839",
+          "version": "repo-lines-v1:sha256:e6c2a323a3b8c502326652973683d3e1cee928c701b2ea1ad88e6b57aab6ce5a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhNTFmODY3ZTg1OWFmOTEzMTE4YTA5OGVlNzFlMjE2MGMzNDkzODY3ZmY3MDhjOGRlNzAyNjE3NTQzYTQyZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZWNjMDdmYmU2ZDM2NGUyMDI0OThlMzBjMDlkYWUyNzE0YjM5NWE1NmRmNzVmNjUzYmZhNTA0NDUzMTE5OGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwODJhZmMzZTFkMmY0ODY0MDA4MDZhZTVlMDQ4ZGQ2YTY5NDRiOGQ5MDExODI4NmUwYTg3MzllMjYzYjIzNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjNzgxYmIzNzBkMDBkOWJiMWM1Y2I3NTYxYTk2MzIyNmRjYmRjYjBhMjVhZGUyOWUzNWY0NDc0ZTg3NWJjZTIifQ"
+        },
+        {
+          "resource": "repo://packages/rsnap-capture-core/src/scroll_stitching.rs#L863-L878",
+          "version": "repo-lines-v1:sha256:79fc0731d860968f789ca049a361a990401f43dae9704289e31118764c669f04:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiOTEwMjY3ZWFkOGZiMTFlZjZhNDJjN2M1YTVkNTFmZTlmZjVkMGJmYzdlNzYxMGYwZmI5MTI0YWQxNWU1OWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI4MjFiZDYwMWFkMDRmZWJmZGZkNjE5ZWFmMjUyNzlkZGI2OGViMGI2Mjk1NTZjNjFiM2I2OGIwOWE1ZDRmZTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwODJhZmMzZTFkMmY0ODY0MDA4MDZhZTVlMDQ4ZGQ2YTY5NDRiOGQ5MDExODI4NmUwYTg3MzllMjYzYjIzNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxNmNhYTJkMGQ2NzJhZTZjOTVkYTJlY2ZjNjVjMmQyYTU4YTZlNTEyNTcwYWYxZGM2ZDk3NWViY2Q4ZjY4NTIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}

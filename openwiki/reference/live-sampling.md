@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, reference, live-sampling]
 title: "Live Sampling Reference"
 description: "Current-state implementation and ownership reference for Live Sampling Reference."
 type: "Reference"
@@ -6,8 +7,21 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-c5ee662e0763779cae2555f8
+    resource: repo://apps/rsnap/src/macos/overlay/view.rs
+  - id: openwiki-source-b190f13019461e62b45c869f
+    resource: repo://apps/rsnap/src/macos/stream.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Live Sampling Reference
+
+The macOS overlay requests RGB and optional loupe samples at the pointer on the current monitor. The original procedure and measurements below are historical. Follow `apps/rsnap/src/macos/overlay/view.rs` for the current path. The Swift implementation has been retired.
+
+## Historical record
 
 Purpose: Describe the current stream-first live RGB/loupe sampling path and why Rsnap uses it.
 

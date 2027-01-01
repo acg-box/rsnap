@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, evidence, legacy-overlay-cleanup-drift-2026-07-06]
 title: "Legacy Overlay Cleanup Drift Audit"
 description: "Drift audit for removal of the retired Rust overlay UI runtime and egui dependency."
 type: "Drift Audit"
@@ -6,6 +7,15 @@ status: active
 authority: normative
 owner: acg-box/rsnap
 last_verified: 2026-07-06
+verified:
+  - by: openwiki/0.11.0
+    at: 2027-01-01T06:35:54.935Z
+sources:
+  - id: openwiki-source-46da2df92a0a43251439750a
+    resource: repo://apps/rsnap/Cargo.toml
+  - id: openwiki-source-2a7876f24fe42bd0d888a572
+    resource: repo://packages/rsnap-capture-core/src/protocol.rs
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 
 # Legacy Overlay Cleanup Drift Audit
@@ -70,3 +80,7 @@ pass
 - [`openwiki/reference/smoke-perf-validation-surface.md`](../reference/smoke-perf-validation-surface.md)
 - [`openwiki/runbook/performance-validation.md`](../runbook/performance-validation.md)
 - `native/macos-host/Sources/RsnapNativeHostKit/FrozenFrameAuthority.swift`
+
+## Current implementation evidence
+
+The macOS application depends directly on the Rust capture core. The protocol defines host events, requests and reports. The Swift host and FFI bridge in the reset design are historical. Use [workspace layout](../reference/workspace-layout.md) for current paths.

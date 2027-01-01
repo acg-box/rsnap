@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:5bb3cf85ceb2aa3e19a2a29cf685b879885597e8ce9a94fe710b85cb47aad9dd",
+  "pageVersion": "sha256:2c5e0ee5f6a4530ebc83a2320f6c688824554a7f952414525d5b5f03d8747fa0",
   "claims": [
     {
       "id": "claim_540a5c390ae04490a5c65b8c0128eee1",
@@ -109,7 +109,7 @@
       "statement": "The app releases the closed host after the AppKit callback. A live feed requests capture stop when dropped.",
       "evidence": [
         {
-          "resource": "repo://apps/rsnap/src/macos.rs#L200-L211",
+          "resource": "repo://apps/rsnap/src/macos.rs#L210-L221",
           "version": "repo-lines-v1:sha256:7273be7115e8e5c262e36f4b1fab8a056385c4d9b64694f0fe03687729bdc399:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0N2Q0ZjkyOTBjZjNkMGZlMjRmOGNmNTFmMTA5MWU4MzFhYWQxNDViMWZlZjgxNTEwNTA5NTIyNDg1ZmExZWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNkNTZhNmFlNmQ3MzkxYjAyY2IyYWYzMjQxZWFhMjc1NjA0MzAwYzRkNDYyMzY1MjAwODdmMDlhMTNkNmIyNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhMGJhNTNmNTMwOTZmYzI3MzRjM2NmNGFhNDUyYTIwN2E3YmM2ODZkNGMzZjczODAxOTA2ZjE3OTUxZjhmNWQifQ"
         },
         {
@@ -139,6 +139,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-26T07:40:50.282Z"
+    "at": "2027-01-01T06:35:54.935Z"
   }
 }

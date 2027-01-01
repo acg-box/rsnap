@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:765fca964e92d6c69da8f874ce20481b8eea407a1694e68ba82bc4052ad3d80f",
+  "claims": [
+    {
+      "id": "claim_1d5cba1a43844df783be2fb61ffe5a8d",
+      "statement": "The macOS capture code enumerates on-screen Quartz windows and excludes desktop elements before it resolves candidates.",
+      "evidence": [
+        {
+          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L31-L45",
+          "version": "repo-lines-v1:sha256:7b185f88fdefb839b66e7907692127ed21a23c220f09877a0c58b905e896d42b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlNzcxMjEwY2VhMWRkYmRkYjczOGYyZjc5MGUyYmMwMjBmNzdkNTg0MzFjZWZlOGFkOWQ0NTJjMjczNjI5ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3MTg0ZTk3NDNhYzI4OTlmYmYxOWQ2MTQ4ZDU0Njk4ZmJmNjA3NjNmYmZlZTY0MjQxNTFlMDJiNmM5ZTYyMTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5MTljMWEwODBlZTY2YWNmZjJlOTUyYTUwOWFlM2I4N2Y5MjQ4NTBjZGJjNWRkOTgyZjg4NmY5OTI0YWZiOWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk4MWM1MzkwYmI1MTk1MDg2NjcwYjI0YTUwZTdkZDVjMDg3MDVkMjJhNmU4OTg3NjNjNzMwMGE5MGM4ZmE2ZDYifQ"
+        },
+        {
+          "resource": "repo://apps/rsnap/src/macos/capture/windows.rs#L76-L96",
+          "version": "repo-lines-v1:sha256:c060e21b509e9f8f087b90645fcdd8849bee903799a7a5d168b0534b3670a26e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0OGMyMDIyYTI0OGQ1N2YxYmRiOTk2Nzc2NzcwNTRlNzFkYmNmNGIwMjg1ZWMyNTlhMGNhOTZiYWI4MmIyMjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkYzc2MDIwYmFlNzA1NzdlNjRiMzMwZGNhODNmZGYyNGYzZDc1OTNhMDE1NGQ4YWJlYzZkYzYzZjU4OTdmZDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlNmI1NDIyZjE0NzZmOGYwOWRhZWJmOGJiM2VkNTFmMzUzZDc5OGFmZTcyODZjNWM2ZGIyNjUzZGJmMzdmNTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI3ZDhiYmQyNDQ0YTU3MmRiZGNmMTY2NjgxMWMzYjI3NDY0Zjg2ZGMzMzllNDc3Yzk0MWQ2MGE0MzRkZDUxOTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2027-01-01T06:35:54.935Z"
+  }
+}

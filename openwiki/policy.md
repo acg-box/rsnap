@@ -9,13 +9,15 @@ owner: acg-box/rsnap
 last_verified: 2026-07-28
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-31T19:44:45.776Z
+    at: 2027-01-01T06:35:54.935Z
 sources:
+  - id: openwiki-source-8037e2358a2c4f9b2c722a11
+    resource: repo://AGENTS.md
   - id: openwiki-source-c8b1a2a9f2113ec43d4066da
     resource: repo://Makefile.toml
   - id: openwiki-source-5b54a58d1b51cd490b0e7162
     resource: repo://package.json
-generated: { by: "codex", at: "2026-12-18T09:51:49.382Z" }
+generated: { by: "codex", at: "2027-01-01T06:35:54.935Z" }
 ---
 # Documentation Policy
 
@@ -167,13 +169,10 @@ When a task needs OpenWiki context under [AGENTS.md](../AGENTS.md):
   to it.
 - When a runbook starts carrying mostly descriptive context instead of executable steps, move that
   content into reference and keep only the runbook in `openwiki/runbook/`.
-- For `update_required`, update the owning source first, run
-  `openwiki code --update --print`, and review the generated `AGENTS.md`, `CLAUDE.md`, and
-  `openwiki/` diff against source authority.
-- Direct page edits are reserved for explicit curation or correction. Recurring OpenWiki
-  automation requires a separate checked-in decision and correctly routed credentials.
-- OpenWiki v0.2.3 can restore generic scheduled-workflow wording in its root routing blocks.
-  Review and correct those blocks after each run when no recurring workflow is authorized.
+- For `update_required`, change the owning source first. Use `$openwiki` with
+  Codex MCP in the development session. Review the result against the source.
+- Codex reviews gaps on Sunday. Keep this work local to Codex. Do not add a
+  GitHub workflow or a pull request check. Preserve the managed routing blocks.
 
 ## OpenWiki migration note
 

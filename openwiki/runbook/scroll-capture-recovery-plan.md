@@ -1,4 +1,5 @@
 ---
+tags: [rsnap, runbook, scroll-capture-recovery-plan]
 title: "Scroll-Capture Recovery Plan"
 description: "Executable procedure and verification guidance for Scroll-Capture Recovery Plan."
 type: "Runbook"
@@ -7,7 +8,7 @@ owner: acg-box/rsnap
 last_verified: 2026-07-06
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-25T19:23:12.606Z
+    at: 2027-01-01T06:35:54.935Z
 sources:
   - id: openwiki-source-79d9b10438446e2566065c9c
     resource: repo://apps/rsnap/examples/desktop_probe/input.rs
